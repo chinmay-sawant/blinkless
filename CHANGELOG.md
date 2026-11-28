@@ -9,6 +9,13 @@ and are not listed here.
 
 ## Unreleased
 
+## 0.1.12 (2026-11-28)
+
+Work after tag `v0.1.11`. Full release note in `plans/v0.1.12/release/v0.1.12.md`.
+
+### Performance
+- **Empty and single-class fast paths in CSS selector matching (`internal/css/match.go`).** Short-circuited `hasClasses` and `hasClassToken` for empty `class` attributes and single-token class values without ASCII whitespace, avoiding token-scanning overhead across dense syntax-highlighted DOMs.
+
 ## 0.1.11 (2026-11-28)
 
 Work after tag `v0.1.10`. Full release note in `plans/v0.1.11/release/v0.1.11.md`.
