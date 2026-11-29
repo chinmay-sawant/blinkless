@@ -112,3 +112,45 @@ func TestOverflowClippingEmitsNoop(t *testing.T) {
 		t.Fatal("the visible content was deactivated too")
 	}
 }
+
+// TestOverflowClipRecordsStraddlingText guards the text case of overflow
+// clipping: a line that crosses the clip edge is kept but carries the clip so a
+// host can cut it, a line wholly below is removed, and a line wholly inside
+// carries no clip.
+func TestOverflowClipRecordsStraddlingText(t *testing.T) {
+	t.Parallel()
+
+	display := displayOf(t, `<div style="height:62px;overflow:hidden;line-height:20px;font-size:14px;padding:6px 0">`+
+		`<p style="margin:0">inside</p><p style="margin:0">middle</p><p style="margin:0">middle2</p><p style="margin:0">straddle</p>`+
+		`<p style="margin:0">below</p><p style="margin:0">farbelow</p></div>`)
+
+	found := map[string]struct {
+		clipped bool
+		active  bool
+	}{}
+
+	for i := range display.Ops {
+		op := &display.Ops[i]
+		if op.Kind != layout.DisplayOpText {
+			continue
+		}
+
+		_, _, _, _, clipped := op.OverflowClip()
+		found[op.Text] = struct {
+			clipped bool
+			active  bool
+		}{clipped, true}
+	}
+
+	if got := found["inside"]; !got.active || got.clipped {
+		t.Errorf("text wholly inside the clip = %+v, want kept with no clip", got)
+	}
+
+	if got := found["straddle"]; !got.active || !got.clipped {
+		t.Errorf("text crossing the clip edge = %+v, want kept with a recorded clip", got)
+	}
+
+	if got := found["farbelow"]; got.active {
+		t.Errorf("text wholly below the clip is still painted: %+v", got)
+	}
+}
