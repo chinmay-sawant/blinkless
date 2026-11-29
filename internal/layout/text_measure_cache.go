@@ -142,6 +142,11 @@ func storeSharedTextWidth(base textWidthKey, scale float64, width float64, bound
 		}
 	}
 
+	// The text is a slice of the page source, and this cache outlives every page
+	// version. A map key keeps its whole backing string alive, so storing the
+	// slice would pin one full copy of an old page per cached text.
+	key.base.text = detach(key.base.text)
+
 	sharedTextWidths.entries[key] = width
 }
 
@@ -357,6 +362,9 @@ func (e *engine) storeTextWidth(key textWidthLocalKey, width float64) {
 		sub := e.ensureTextWidthMap(key.key.styleID)
 		if _, exists := sub[key.key.text]; !exists {
 			e.textWidthCount++
+			// A private copy, so the key does not pin the page source (see
+			// storeSharedTextWidth). The engine is retained across redraws.
+			key.key.text = detach(key.key.text)
 		}
 
 		sub[key.key.text] = width
@@ -374,6 +382,10 @@ func (e *engine) storeTextWidth(key textWidthLocalKey, width float64) {
 
 	if len(e.textWidthCache) >= maxTextWidthCacheEntries {
 		return
+	}
+
+	if _, exists := e.textWidthCache[key]; !exists {
+		key.key.text = detach(key.key.text)
 	}
 
 	e.textWidthCache[key] = width
@@ -609,6 +621,7 @@ func storeTextCoverage(face *pdf.Font, text string, covered bool) {
 		}
 	}
 
+	key.text = detach(key.text) // see detach: this cache outlives every page version
 	sharedTextCoverage.entries[key] = covered
 }
 

@@ -78,7 +78,7 @@ func (cache *svgRasterCache) put(key string, png []byte, width, height int) {
 	}
 
 	cache.entries = append(cache.entries, svgRasterEntry{
-		key: key,
+		key: detach(key), // see detach: the cache outlives every page version
 		png: png,
 		w:   width,
 		h:   height,

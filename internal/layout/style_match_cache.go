@@ -484,7 +484,9 @@ func canonicalSingleAttrKey(name, value string) string {
 			clear(singleAttrCache)
 		}
 
-		singleAttrCache[value] = res
+		// value is a slice of the page source; as a long-lived map key it would
+		// pin the whole old page, so key on a private copy.
+		singleAttrCache[detach(value)] = res
 		singleAttrCacheMu.Unlock()
 	}
 
