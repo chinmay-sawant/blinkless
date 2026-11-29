@@ -40,6 +40,8 @@ type styleResolutionMemo struct {
 	// disabled is the differential-test switch; container passes also skip
 	// the memo without setting it.
 	disabled bool
+	// shared, when set, replaces entries: the memo then lives across layouts.
+	shared *sharedStyleSet
 }
 
 // styleMemoKey is the comparable part of the memo key. Elements that share it
@@ -68,6 +70,10 @@ func (m *styleResolutionMemo) usable(parent *ResolvedStyle) bool {
 // lookup returns the cached style for key when the stored matched-rule
 // sequence equals hits.
 func (m *styleResolutionMemo) lookup(key styleMemoKey, hits []ruleHit) *ResolvedStyle {
+	if m.shared != nil {
+		return m.shared.memoLookup(key, hits)
+	}
+
 	for _, entry := range m.entries[key] {
 		if ruleHitsEqual(entry.hits, hits) {
 			return entry.style
@@ -79,6 +85,12 @@ func (m *styleResolutionMemo) lookup(key styleMemoKey, hits []ruleHit) *Resolved
 
 // insert stores style under key and a private copy of hits.
 func (m *styleResolutionMemo) insert(key styleMemoKey, hits []ruleHit, style *ResolvedStyle) {
+	if m.shared != nil {
+		m.shared.memoInsert(key, hits, style)
+
+		return
+	}
+
 	if m.entries == nil {
 		m.entries = make(map[styleMemoKey][]*styleMemoEntry)
 	}

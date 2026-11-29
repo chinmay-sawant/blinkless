@@ -66,6 +66,101 @@ type sharedCompiled struct {
 	// its sheets together, so no stale key can outlive its addresses.
 	// Bounded by maxSharedCompiledEntries.
 	sheets []*css.Stylesheet
+	// matchSets holds the cross-layout matched-rule cache, one set per pass
+	// environment (see sharedMatchEnv). Guarded by mu.
+	matchSets map[sharedMatchEnv]*sharedMatchSet
+	// styleSets holds the cross-layout resolved-style sets (see
+	// sharedStyleSet), one per environment. Guarded by mu.
+	styleSets map[sharedStyleEnv]*sharedStyleSet
+}
+
+// sharedMatchEnv is everything besides the sheets and the element signature
+// that a cached selector outcome depends on: the media gate and the viewport
+// the media queries are evaluated against. Two layouts with the same sheets
+// and the same environment resolve every element-local selector the same
+// way, so they can share matchCacheEntry values.
+//
+// The interaction state (focus, hover, active ids) belongs here too. The
+// signature carries an element's id only when the state or a selector can
+// read it, and a state-pseudo-class selector such as #a:hover counts as
+// element-local because the state is constant inside one pass. Across passes
+// the same signature can be hovered in one and not in the next, so the state
+// selects the set.
+type sharedMatchEnv struct {
+	media     string
+	viewportW float64
+	viewportH float64
+	focus     string
+	hover     string
+	active    string
+}
+
+// maxSharedMatchEnvs bounds the environments one bundle keeps; a window that
+// is resized continuously would otherwise add one per size.
+const maxSharedMatchEnvs = 8
+
+// maxSharedMatchEntries bounds one environment's signature map. Past the
+// bound new signatures stay pass-local, so memory never grows with the
+// number of distinct elements a long-running document has shown.
+const maxSharedMatchEntries = 8192
+
+// sharedMatchSet is the signature map of one environment. Entries are
+// immutable after publication, so readers need the lock only for the map.
+type sharedMatchSet struct {
+	mu      sync.RWMutex
+	entries map[matchCacheKey]*matchCacheEntry
+}
+
+func (set *sharedMatchSet) load(key matchCacheKey) *matchCacheEntry {
+	set.mu.RLock()
+	entry := set.entries[key]
+	set.mu.RUnlock()
+
+	return entry
+}
+
+func (set *sharedMatchSet) store(key matchCacheKey, entry *matchCacheEntry) {
+	set.mu.Lock()
+	if _, exists := set.entries[key]; !exists && len(set.entries) < maxSharedMatchEntries {
+		set.entries[key] = entry
+	}
+	set.mu.Unlock()
+}
+
+// matchSetFor returns the shared signature set for env, creating it on first
+// use.
+func (b *sharedCompiled) matchSetFor(env sharedMatchEnv) *sharedMatchSet {
+	b.mu.RLock()
+	set := b.matchSets[env]
+	b.mu.RUnlock()
+
+	if set != nil {
+		return set
+	}
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if set = b.matchSets[env]; set != nil {
+		return set
+	}
+
+	if b.matchSets == nil {
+		b.matchSets = make(map[sharedMatchEnv]*sharedMatchSet, 1)
+	}
+
+	if len(b.matchSets) >= maxSharedMatchEnvs {
+		for k := range b.matchSets {
+			delete(b.matchSets, k)
+
+			break
+		}
+	}
+
+	set = &sharedMatchSet{entries: make(map[matchCacheKey]*matchCacheEntry)}
+	b.matchSets[env] = set
+
+	return set
 }
 
 // sheetsCacheKey identifies one sheet set by pointer identity plus rule
@@ -161,8 +256,33 @@ func (ctx *styleContext) sharedRuleIndex() *style.RuleIndex {
 	}
 
 	ctx.index = bundle.index
+	ctx.bundle = bundle
 
 	return ctx.index
+}
+
+// sharedMatches returns the cross-layout signature set for this pass, or nil
+// when the pass must not share. Container re-cascade passes measure their
+// gates, so only the first, container-free pass publishes and reads.
+func (ctx *styleContext) sharedMatches() *sharedMatchSet {
+	if ctx.containers != nil || ctx.sharedMatchOff {
+		return nil
+	}
+
+	if ctx.matchShared != nil {
+		return ctx.matchShared
+	}
+
+	if ctx.sharedRuleIndex() == nil || ctx.bundle == nil {
+		return nil
+	}
+
+	ctx.matchShared = ctx.bundle.matchSetFor(sharedMatchEnv{
+		media: ctx.media, viewportW: ctx.viewportW, viewportH: ctx.viewportH,
+		focus: ctx.state.Focus, hover: ctx.state.Hover, active: ctx.state.Active,
+	})
+
+	return ctx.matchShared
 }
 
 // ruleHit is one selector match from the shared cascade rule walk. rule
@@ -639,6 +759,14 @@ func (ctx *styleContext) matchedRules(node *html.Node, pseudoElem string) []rule
 		return ctx.replayMatches(entry, node, pseudoElem)
 	}
 
+	if set := ctx.sharedMatches(); set != nil {
+		if entry := set.load(key); entry != nil {
+			ctx.storeMatchEntry(key, entry)
+
+			return ctx.replayMatches(entry, node, pseudoElem)
+		}
+	}
+
 	ctx.ruleCands = index.Candidates(ctx.ruleCands[:0], node, pseudoElem)
 	style.SortCandidates(ctx.ruleCands)
 
@@ -694,6 +822,10 @@ func (ctx *styleContext) scanMatches(
 
 	if entry != nil {
 		ctx.storeMatchEntry(key, entry)
+
+		if set := ctx.sharedMatches(); set != nil {
+			set.store(key, entry)
+		}
 	}
 
 	return hits

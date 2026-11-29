@@ -295,6 +295,14 @@ type styleContext struct {
 	// @supports) per rule for this pass, so repeated elements do not
 	// re-parse the same query strings.
 	gateCache map[*css.Rule]bool
+	// bundle and matchShared link this pass to the cross-layout caches for
+	// its sheets and environment (see sharedMatches). sharedMatchOff is the
+	// differential-test switch.
+	bundle         *sharedCompiled
+	matchShared    *sharedMatchSet
+	sharedMatchOff bool
+	// sharedStylesOff is the differential-test switch for sharedStyleSet.
+	sharedStylesOff bool
 }
 
 // pollContext checks cancellation at bounded work intervals. Style matching is
@@ -418,6 +426,13 @@ func resolveStylesCtxCount(root *html.Node, ctx *styleContext) (map[*html.Node]*
 
 	out := make(map[*html.Node]*ResolvedStyle, nodeCount)
 	store := styleStore{}
+
+	// Container re-cascade passes measure their gates, so only the first,
+	// container-free pass shares records across layouts.
+	if set := ctx.sharedStyles(); set != nil {
+		store.shared = set
+		ctx.memo.shared = set
+	}
 
 	var walk func(n *html.Node, parent *ResolvedStyle)
 	walk = func(node *html.Node, parent *ResolvedStyle) {
@@ -669,6 +684,14 @@ type styleStore struct {
 	// customMapCache avoids re-hashing an inherited CustomProps map on every
 	// element when children share :root's copy-on-write custom-property map.
 	customMapCache styleMapHashCache
+	// shared, when set, owns the interned records and the memo across
+	// layouts (see sharedStyleSet). The store then keeps only per-pass
+	// scratch: candidate and customMapCache.
+	shared *sharedStyleSet
+	// private makes newChunk allocate plain backings instead of drawing from
+	// the engine pool. A shared set's records outlive every layout, so the
+	// pool must never recycle them.
+	private bool
 }
 
 type styleMapHashCache struct {
@@ -722,12 +745,22 @@ func styleInternHashStringMapCached(h uint64, m map[string]string, cache *styleM
 func (s *styleStore) append(style ResolvedStyle) *ResolvedStyle {
 	fingerprint := styleInternFingerprintCached(&style, &s.customMapCache)
 
+	if s.shared != nil {
+		return s.shared.intern(fingerprint, &style)
+	}
+
 	for _, stored := range s.intern[fingerprint] {
 		if styleInternEqual(stored, &style) {
 			return stored
 		}
 	}
 
+	return s.store(fingerprint, style)
+}
+
+// store copies style into the next chunk slot and registers it under
+// fingerprint. The caller has already established that no equal record exists.
+func (s *styleStore) store(fingerprint uint64, style ResolvedStyle) *ResolvedStyle {
 	if len(s.chunks) == 0 || len(s.chunks[len(s.chunks)-1]) == cap(s.chunks[len(s.chunks)-1]) {
 		s.chunks = append(s.chunks, s.newChunk())
 	}
@@ -771,6 +804,10 @@ func (s *styleStore) nextChunkSize() int {
 // chunk test pins.
 func (s *styleStore) newChunk() []ResolvedStyle {
 	want := s.nextChunkSize()
+	if s.private {
+		return make([]ResolvedStyle, 0, want)
+	}
+
 	if spare := getStyleStoreChunk(want); spare != nil {
 		return (*spare)[:0]
 	}
