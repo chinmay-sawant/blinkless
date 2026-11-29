@@ -101,6 +101,9 @@ const (
 	unconstrainedClipSpan   = 2e9
 	clipPointTolerance      = 0.01
 	clipZeroLineEpsilon     = 1e-6
+	// clipTextSlackRatio is the share of a text line the line box may overshoot
+	// a clip edge before the line counts as crossing it.
+	clipTextSlackRatio = 0.15
 )
 
 func (e *engine) computeBoxOverflowClip(boxNode *box, current *clipRect) *clipRect {
@@ -586,6 +589,13 @@ func rectIntersects(x0, y0, x1, y1 float64, clip clipRect) bool {
 		maxY >= clip.y && minY <= clip.y+clip.h
 }
 
+// clipTextOp removes a text op that lies wholly outside the clip and records
+// the clip on one that only partly overlaps it. Text cannot be shrunk to fit
+// the way a rectangle can, so geometry alone leaves a straddling line whole;
+// the recorded rect lets the host scissor the glyphs at draw time. The ink box
+// runs from one line height above the descent line to the descent line, the
+// same box the host's paint bounds use, so a line that starts just below the
+// clip is removed instead of kept by a baseline-only test.
 func clipTextOp(op *Op, clip clipRect) {
 	left := op.X
 	right := op.X
@@ -594,13 +604,18 @@ func clipTextOp(op *Op, clip clipRect) {
 		right = op.X + op.W
 	}
 
-	bottom := op.Y
-	top := op.Y
+	bottom := op.Y + op.InkDescent
+	top := bottom
 
-	if op.H > 0 {
-		top = op.Y - op.H
-	} else if op.Size > 0 {
-		top = op.Y - op.Size
+	slack := 0.0
+
+	switch {
+	case op.H > 0:
+		top = bottom - op.H
+		slack = op.H * clipTextSlackRatio
+	case op.Size > 0:
+		top = bottom - op.Size
+		slack = op.Size * clipTextSlackRatio
 	}
 
 	if right < left {
@@ -614,6 +629,14 @@ func clipTextOp(op *Op, clip clipRect) {
 	outside := right <= clip.x || left >= clip.x+clip.w || bottom <= clip.y || top >= clip.y+clip.h
 	if outside {
 		DeactivateOp(op)
+
+		return
+	}
+
+	inside := left >= clip.x-clipPointTolerance && right <= clip.x+clip.w+clipPointTolerance &&
+		top >= clip.y-slack && bottom <= clip.y+clip.h+slack
+	if !inside {
+		op.SetOverflowClip(clip.x, clip.y, clip.w, clip.h)
 	}
 }
 
