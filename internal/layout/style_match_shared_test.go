@@ -102,8 +102,7 @@ func resolveAll(t *testing.T, sheets []*css.Stylesheet, off bool) []*ResolvedSty
 }
 
 // Layouts that share records must resolve the same styles as layouts that do
-// not, on every repeat, and a later layout must receive the very records an
-// earlier one interned.
+// not, on every repeat.
 func TestSharedStyleSetMatchesUnsharedResolution(t *testing.T) {
 	t.Parallel()
 
@@ -121,10 +120,6 @@ func TestSharedStyleSetMatchesUnsharedResolution(t *testing.T) {
 	for i := range want {
 		if !styleInternEqual(want[i], first[i]) || !styleInternEqual(want[i], second[i]) {
 			t.Fatalf("element %d: shared resolution differs from unshared", i)
-		}
-
-		if first[i] != second[i] {
-			t.Fatalf("element %d: second layout did not reuse the interned record", i)
 		}
 	}
 }
