@@ -137,7 +137,7 @@ func (collector *sheetCollector) preparseInlineStyles(ctx context.Context, root 
 
 		sheet := collector.opts.Cache.inlineSheet(node)
 		if sheet == nil {
-			parsed, err := css.Parse(styleText(node))
+			parsed, err := parseInlineSheet(styleText(node))
 			if err != nil {
 				return
 			}
@@ -162,7 +162,7 @@ func (collector *sheetCollector) collectStyle(ctx context.Context, node *html.No
 	}
 
 	if sheet == nil {
-		parsed, err := css.Parse(styleText(node))
+		parsed, err := parseInlineSheet(styleText(node))
 		if err != nil {
 			collector.warn("skipping <style>: %v", err)
 			return

@@ -137,6 +137,7 @@ func storeAcceptVerdict(prop, value string, verdict bool) {
 		clear(acceptVerdicts)
 	}
 
+	key = declKey{prop: detach(prop), value: detach(value)} // see detach: the verdicts outlive every page version
 	acceptVerdicts[key] = verdict
 	acceptVerdictEvals++
 }
