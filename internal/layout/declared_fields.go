@@ -128,6 +128,78 @@ type declaredStyle struct {
 	CopyInto string
 	// block-ellipsis (frag).
 	BlockEllipsis string
+	// block-step (draft).
+	BlockStep string
+	// block-step-align (draft).
+	BlockStepAlign string
+	// block-step-insert (draft).
+	BlockStepInsert string
+	// block-step-round (draft).
+	BlockStepRound string
+	// block-step-size (draft).
+	BlockStepSize string
+	// line-height-step (draft).
+	LineHeightStep string
+	// box-snap (draft).
+	BoxSnap string
+	// line-grid (draft).
+	LineGrid string
+	// line-snap (draft).
+	LineSnap string
+	// flex-line-count (draft).
+	FlexLineCount string
+	// frame-sizing (draft).
+	FrameSizing string
+	// min-intrinsic-sizing (draft).
+	MinIntrinsicSizing string
+	// interpolate-size (draft).
+	InterpolateSize string
+	// math-depth (draft).
+	MathDepth string
+	// math-shift (draft).
+	MathShift string
+	// math-style (draft).
+	MathStyle string
+	// fill-break (svgpaint).
+	FillBreak string
+	// fill-color (svgpaint).
+	FillColor string
+	// fill-image (svgpaint).
+	FillImage string
+	// fill-origin (svgpaint).
+	FillOrigin string
+	// fill-position (svgpaint).
+	FillPosition string
+	// fill-repeat (svgpaint).
+	FillRepeat string
+	// fill-size (svgpaint).
+	FillSize string
+	// stroke-align (svgpaint).
+	StrokeAlign string
+	// stroke-alignment (svgpaint).
+	StrokeAlignment string
+	// stroke-break (svgpaint).
+	StrokeBreak string
+	// stroke-color (svgpaint).
+	StrokeColor string
+	// stroke-dash-corner (svgpaint).
+	StrokeDashCorner string
+	// stroke-dash-justify (svgpaint).
+	StrokeDashJustify string
+	// stroke-dashadjust (svgpaint).
+	StrokeDashAdjust string
+	// stroke-dashcorner (svgpaint).
+	StrokeDashCorner2 string
+	// stroke-image (svgpaint).
+	StrokeImage string
+	// stroke-origin (svgpaint).
+	StrokeOrigin string
+	// stroke-position (svgpaint).
+	StrokePosition string
+	// stroke-repeat (svgpaint).
+	StrokeRepeat string
+	// stroke-size (svgpaint).
+	StrokeSize string
 }
 
 // Declared property groups. A group owns one normalizer file.
@@ -138,6 +210,7 @@ const (
 	declaredGroupSvg    = "svg"
 	declaredGroupMotion = "motion"
 	declaredGroupFrag   = "frag"
+	declaredGroupDraft  = "draft"
 )
 
 // Property names the declared store owns. The five bookmark and footnote
@@ -202,7 +275,7 @@ const (
 )
 
 // declaredPropCount is the number of stored properties.
-const declaredPropCount = 61
+const declaredPropCount = 97
 
 var cachedDeclaredPropNames = buildDeclaredPropNames()
 
@@ -219,6 +292,8 @@ func buildDeclaredPropNames() []string {
 	out = append(out, declaredSvgNames()...)
 	out = append(out, declaredMotionNames()...)
 	out = append(out, declaredFragNames()...)
+	out = append(out, declaredDraftNames()...)
+	out = append(out, declaredSvgPaintNames()...)
 
 	return out
 }
@@ -320,7 +395,7 @@ func declaredFragNames() []string {
 	}
 }
 
-var cachedDeclaredInheritedNames = []string{
+var cachedDeclaredInheritedNames = append([]string{
 	declPropCaretAnimation,
 	declPropCaretShape,
 	declPropWebkitTextSizeAdjust,
@@ -329,7 +404,7 @@ var cachedDeclaredInheritedNames = []string{
 	declPropTextRendering,
 	declPropGlyphOrientationVertical,
 	declPropBlockEllipsis,
-}
+}, append(declaredDraftInheritedNames(), declaredSvgPaintNames()...)...)
 
 // declaredInheritedNames lists the properties that inherit by default.
 func declaredInheritedNames() []string {
@@ -344,7 +419,7 @@ func declaredInheritsByDefault(prop string) bool {
 		return true
 	}
 
-	return false
+	return declaredDraftInherits(prop) || declaredSvgPaintProp(prop)
 }
 
 // declaredGroupOf returns the group of a stored property, or "".
@@ -378,6 +453,14 @@ func declaredGroupOf(prop string) string {
 		return declaredGroupFrag
 	}
 
+	if declaredDraftProp(prop) {
+		return declaredGroupDraft
+	}
+
+	if declaredSvgPaintProp(prop) {
+		return declaredGroupSvgPaint
+	}
+
 	return ""
 }
 
@@ -397,6 +480,10 @@ func declaredField(store *declaredStyle, prop string) *string {
 		return declaredMotionField(store, prop)
 	case declaredGroupFrag:
 		return declaredFragField(store, prop)
+	case declaredGroupDraft:
+		return declaredDraftField(store, prop)
+	case declaredGroupSvgPaint:
+		return declaredSvgPaintField(store, prop)
 	}
 
 	return nil

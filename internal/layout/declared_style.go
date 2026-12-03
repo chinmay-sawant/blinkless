@@ -22,6 +22,10 @@ func normalizeDeclared(prop, value string) (string, bool) {
 		return normalizeMotionDeclared(prop, value)
 	case declaredGroupFrag:
 		return normalizeFragDeclared(prop, value)
+	case declaredGroupDraft:
+		return normalizeDraftDeclared(prop, value)
+	case declaredGroupSvgPaint:
+		return normalizeSvgPaintDeclared(prop, value)
 	default:
 		return "", false
 	}
@@ -93,6 +97,10 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 		}
 	default:
 		if text, ok := normalizeDeclared(prop, value); ok {
+			if prop == declPropMathDepth {
+				text = resolveMathDepthText(text, parent, hasParent)
+			}
+
 			if text != "" || style.Declared != nil {
 				*declaredField(style.ensureDeclared(), prop) = text
 			}
