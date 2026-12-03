@@ -55,8 +55,8 @@ Rules encoded in the exporter:
 
 `frontend/package.json` runs `tsc && vite build`. `frontend/vite.config.ts:9`
 writes the output to `../docs`. The built site is not part of the engine
-build or the CI test gates. `make lint-frontend` is a no-op echo target
-(`Makefile:72-73`).
+build or the CI test gates. `make lint-frontend` runs `tsc --noEmit` inside
+`frontend/` (`Makefile:80-82`).
 
 ## Verification
 
