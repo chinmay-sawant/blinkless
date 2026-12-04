@@ -26,6 +26,10 @@ func normalizeDeclared(prop, value string) (string, bool) {
 		return normalizeDraftDeclared(prop, value)
 	case declaredGroupSvgPaint:
 		return normalizeSvgPaintDeclared(prop, value)
+	case declaredGroupSpeech:
+		return normalizeSpeechDeclared(prop, value)
+	case declaredGroupScroll:
+		return normalizeScrollDeclared(prop, value)
 	default:
 		return "", false
 	}
@@ -87,14 +91,22 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 	case takeParent && hasParent && parent != nil:
 		val := *declaredField(parent.declared(), prop)
 		if val == "" && style.Declared == nil {
+			applySpeechShorthand(style, prop, value, parent, hasParent)
+			applyScrollShorthand(style, prop, value, parent, hasParent)
+
 			return true
 		}
 
 		*declaredField(style.ensureDeclared(), prop) = val
+		applySpeechShorthand(style, prop, value, parent, hasParent)
+		applyScrollShorthand(style, prop, value, parent, hasParent)
 	case takeParent || keyword == cssKeywordInitial || keyword == cssKeywordUnset:
 		if style.Declared != nil {
 			*declaredField(style.Declared, prop) = ""
 		}
+
+		applySpeechShorthand(style, prop, value, parent, hasParent)
+		applyScrollShorthand(style, prop, value, parent, hasParent)
 	default:
 		if text, ok := normalizeDeclared(prop, value); ok {
 			if prop == declPropMathDepth {
@@ -104,6 +116,9 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 			if text != "" || style.Declared != nil {
 				*declaredField(style.ensureDeclared(), prop) = text
 			}
+
+			applySpeechShorthand(style, prop, value, parent, hasParent)
+			applyScrollShorthand(style, prop, value, parent, hasParent)
 		}
 	}
 

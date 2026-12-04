@@ -1,7 +1,7 @@
 {
   "catalog": "blinkless-css-properties",
   "schema_version": 2,
-  "updated": "2026-11-02",
+  "updated": "2026-12-04",
   "scope": "Engine-registered CSS properties plus every property in the pinned upstream inventory. Motion rows marked blinkless+ownframe include tested runtime behavior in OwnFrame; rows marked blinkless-only describe Blinkless metadata without a runtime consumer.",
   "seed": {
     "date": "2026-10-09",
@@ -11,14 +11,14 @@
   "summary": {
     "properties": 785,
     "by_status": {
-      "implemented": 688,
+      "implemented": 777,
       "intentionally ignored": 8,
       "partial": 0,
-      "unsupported": 89
+      "unsupported": 0
     },
     "aliases": 38,
-    "engine_registered": 689,
-    "upstream_only": 96,
+    "engine_registered": 778,
+    "upstream_only": 7,
     "upstream": {
       "inventory": "webref-ed-css",
       "revision": "1f2ec8f74a80c14066b4c7d6822cee59f69fa03b",
@@ -3262,80 +3262,210 @@
     {
       "name": "block-step",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'block-step-size'> || <'block-step-insert'> || <'block-step-align'> || <'block-step-round'>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'block-step-size'> || <'block-step-insert'> || <'block-step-align'> || <'block-step-round'>"
     },
     {
       "name": "block-step-align",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | center | start | end"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | center | start | end"
     },
     {
       "name": "block-step-insert",
       "aliases": [],
-      "values": [],
+      "values": [
+        "margin-box | padding-box | content-box"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "margin-box | padding-box | content-box"
     },
     {
       "name": "block-step-round",
       "aliases": [],
-      "values": [],
+      "values": [
+        "up | down | nearest"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "up | down | nearest"
     },
     {
       "name": "block-step-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | <length [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | <length [0,∞]>"
     },
@@ -6074,16 +6204,42 @@
     {
       "name": "box-snap",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | block-start | block-end | center | baseline | last-baseline"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | block-start | block-end | center | baseline | last-baseline"
     },
@@ -8863,48 +9019,117 @@
     {
       "name": "cue",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'cue-before'> <'cue-after'>?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'cue-before'> <'cue-after'>?"
     },
     {
       "name": "cue-after",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<url> <decibel>? | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<url> <decibel>? | none"
     },
     {
       "name": "cue-before",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<url> <decibel>? | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<url> <decibel>? | none"
     },
@@ -9432,48 +9657,123 @@
     {
       "name": "fill-break",
       "aliases": [],
-      "values": [],
+      "values": [
+        "bounding-box | slice | clone"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "bounding-box | slice | clone"
     },
     {
       "name": "fill-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<color>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<color>"
     },
     {
       "name": "fill-image",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<paint>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<paint>#"
     },
@@ -9503,48 +9803,123 @@
     {
       "name": "fill-origin",
       "aliases": [],
-      "values": [],
+      "values": [
+        "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
     },
     {
       "name": "fill-position",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<position>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<position>#"
     },
     {
       "name": "fill-repeat",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<repeat-style>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<repeat-style>#"
     },
@@ -9582,16 +9957,41 @@
     {
       "name": "fill-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<bg-size>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<bg-size>#"
     },
@@ -9791,16 +10191,42 @@
     {
       "name": "flex-line-count",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<integer [1,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<integer [1,∞]>"
     },
@@ -11018,16 +11444,42 @@
     {
       "name": "frame-sizing",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | content-width | content-height | content-block-size | content-inline-size"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | content-width | content-height | content-block-size | content-inline-size"
     },
@@ -12349,16 +12801,42 @@
     {
       "name": "interpolate-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "numeric-only | allow-keywords"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "numeric-only | allow-keywords"
     },
@@ -12662,16 +13140,42 @@
     {
       "name": "line-grid",
       "aliases": [],
-      "values": [],
+      "values": [
+        "match-parent | create"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "match-parent | create"
     },
@@ -12715,16 +13219,42 @@
     {
       "name": "line-height-step",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length [0,∞]>"
     },
@@ -12754,16 +13284,42 @@
     {
       "name": "line-snap",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | baseline | contain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | baseline | contain"
     },
@@ -14092,48 +14648,126 @@
     {
       "name": "math-depth",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto-add | add(<integer>) | <integer>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto-add | add(<integer>) | <integer>"
     },
     {
       "name": "math-shift",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | compact"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | compact"
     },
     {
       "name": "math-style",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | compact"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | compact"
     },
@@ -14378,16 +15012,42 @@
     {
       "name": "min-intrinsic-sizing",
       "aliases": [],
-      "values": [],
+      "values": [
+        "legacy | zero-if-scroll || zero-if-extrinsic"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "legacy | zero-if-scroll || zero-if-extrinsic"
     },
@@ -15274,16 +15934,35 @@
     {
       "name": "overflow-anchor",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | none"
     },
@@ -15704,80 +16383,175 @@
     {
       "name": "overscroll-behavior",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ contain | none | auto | chain ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ contain | none | auto | chain ]{1,2}"
     },
     {
       "name": "overscroll-behavior-block",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
     {
       "name": "overscroll-behavior-inline",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
     {
       "name": "overscroll-behavior-x",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
     {
       "name": "overscroll-behavior-y",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
@@ -16173,48 +16947,117 @@
     {
       "name": "pause",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'pause-before'> <'pause-after'>?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'pause-before'> <'pause-after'>?"
     },
     {
       "name": "pause-after",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
     {
       "name": "pause-before",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
@@ -17007,48 +17850,117 @@
     {
       "name": "rest",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'rest-before'> <'rest-after'>?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'rest-before'> <'rest-after'>?"
     },
     {
       "name": "rest-after",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
     {
       "name": "rest-before",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
@@ -18073,48 +18985,105 @@
     {
       "name": "scroll-axis-lock",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | none"
     },
     {
       "name": "scroll-behavior",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | smooth"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | smooth"
     },
     {
       "name": "scroll-initial-target",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | nearest"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | nearest"
     },
@@ -18144,48 +19113,105 @@
     {
       "name": "scroll-margin-block",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>{1,2}"
     },
     {
       "name": "scroll-margin-block-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
     {
       "name": "scroll-margin-block-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
@@ -18215,48 +19241,105 @@
     {
       "name": "scroll-margin-inline",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>{1,2}"
     },
     {
       "name": "scroll-margin-inline-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
     {
       "name": "scroll-margin-inline-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
@@ -18332,256 +19415,560 @@
     {
       "name": "scroll-marker-group",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [ [ before | after ] || [ links | tabs ] ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | [ [ before | after ] || [ links | tabs ] ]"
     },
     {
       "name": "scroll-padding",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ auto | <length-percentage [0,∞]> ]{1,4}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ auto | <length-percentage [0,∞]> ]{1,4}"
     },
     {
       "name": "scroll-padding-block",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ auto | <length-percentage [0,∞]> ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ auto | <length-percentage [0,∞]> ]{1,2}"
     },
     {
       "name": "scroll-padding-block-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-block-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-bottom",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-inline",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ auto | <length-percentage [0,∞]> ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ auto | <length-percentage [0,∞]> ]{1,2}"
     },
     {
       "name": "scroll-padding-inline-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-inline-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-left",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-right",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-top",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-snap-align",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ none | start | end | center ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ none | start | end | center ]{1,2}"
     },
     {
       "name": "scroll-snap-stop",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | always"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | always"
     },
     {
       "name": "scroll-snap-type",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [ x | y | block | inline | both | pair ] [ mandatory | proximity ]?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | [ x | y | block | inline | both | pair ] [ mandatory | proximity ]?"
     },
     {
       "name": "scroll-target-group",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | auto"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | auto"
     },
@@ -18750,48 +20137,105 @@
     {
       "name": "scrollbar-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <color>{2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <color>{2}"
     },
     {
       "name": "scrollbar-gutter",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | stable && both-edges?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | stable && both-edges?"
     },
     {
       "name": "scrollbar-width",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | thin | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | thin | none"
     },
@@ -19162,32 +20606,78 @@
     {
       "name": "speak",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | never | always"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | never | always"
     },
     {
       "name": "speak-as",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | spell-out || digits || [ literal-punctuation | no-punctuation ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | spell-out || digits || [ literal-punctuation | no-punctuation ]"
     },
@@ -19325,112 +20815,287 @@
     {
       "name": "stroke-align",
       "aliases": [],
-      "values": [],
+      "values": [
+        "center | inset | outset"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "center | inset | outset"
     },
     {
       "name": "stroke-alignment",
       "aliases": [],
-      "values": [],
+      "values": [
+        "center | inner | outer"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "center | inner | outer"
     },
     {
       "name": "stroke-break",
       "aliases": [],
-      "values": [],
+      "values": [
+        "bounding-box | slice | clone"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "bounding-box | slice | clone"
     },
     {
       "name": "stroke-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<color>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<color>#"
     },
     {
       "name": "stroke-dash-corner",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | <length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | <length>"
     },
     {
       "name": "stroke-dash-justify",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [ stretch | compress ] || [ dashes || gaps ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | [ stretch | compress ] || [ dashes || gaps ]"
     },
     {
       "name": "stroke-dashadjust",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [stretch | compress] [dashes | gaps]?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | [stretch | compress] [dashes | gaps]?"
     },
@@ -19466,16 +21131,41 @@
     {
       "name": "stroke-dashcorner",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | <length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | <length>"
     },
@@ -19511,16 +21201,41 @@
     {
       "name": "stroke-image",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<paint>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<paint>#"
     },
@@ -19637,64 +21352,164 @@
     {
       "name": "stroke-origin",
       "aliases": [],
-      "values": [],
+      "values": [
+        "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
     },
     {
       "name": "stroke-position",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<position>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<position>#"
     },
     {
       "name": "stroke-repeat",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<repeat-style>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<repeat-style>#"
     },
     {
       "name": "stroke-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<bg-size>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<bg-size>#"
     },
@@ -22681,128 +24496,312 @@
     {
       "name": "voice-balance",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<number> | left | center | right | leftwards | rightwards"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<number> | left | center | right | leftwards | rightwards"
     },
     {
       "name": "voice-duration",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <time [0s,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <time [0s,∞]>"
     },
     {
       "name": "voice-family",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ <voice-family-name> | <generic-voice> ]# | preserve"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ <voice-family-name> | <generic-voice> ]# | preserve"
     },
     {
       "name": "voice-pitch",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
     },
     {
       "name": "voice-range",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
     },
     {
       "name": "voice-rate",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ normal | x-slow | slow | medium | fast | x-fast ] || <percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ normal | x-slow | slow | medium | fast | x-fast ] || <percentage [0,∞]>"
     },
     {
       "name": "voice-stress",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | strong | moderate | none | reduced"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | strong | moderate | none | reduced"
     },
     {
       "name": "voice-volume",
       "aliases": [],
-      "values": [],
+      "values": [
+        "silent | [ [ x-soft | soft | medium | loud | x-loud ] || <decibel> ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "silent | [ [ x-soft | soft | medium | loud | x-loud ] || <decibel> ]"
     },

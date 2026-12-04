@@ -305,7 +305,7 @@ func draftMinIntrinsicSizing(text string) (string, bool) {
 		switch {
 		case token == "zero-if-scroll" && !scroll:
 			scroll = true
-		case token == "zero-if-extrinsic" && !extrinsic:
+		case token == "zero-if-extrinsic" && !extrinsic: //nolint:gosec // CSS keyword, not a credential
 			extrinsic = true
 		default:
 			return "", false
