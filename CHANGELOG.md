@@ -9,6 +9,13 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- **SVG fill and stroke draft extensions are painted (`internal/svg/paint_ext_*.go`, `internal/layout/svg_paint_ext.go`).** `stroke-align` and `stroke-alignment` (inner and outer strokes on closed shapes), `stroke-dash-justify`, `stroke-dashadjust`, `stroke-dash-corner` and `stroke-dashcorner`, and the `fill-` and `stroke-` `origin`, `position`, `repeat` and `size` longhands for gradient paints now change pixels, by rewriting shape geometry before canvas parses the SVG (canvas has no `clipPath`, `mask` or general pattern tile). `fill-break` and `stroke-break` stay exported only. The catalog `limitations` text and `documentation/deferred.md` say which cases paint.
+- **`block-step` shorthand expansion (`internal/layout/declared_draft.go`).** `block-step` expands to `block-step-size`, `block-step-insert`, `block-step-align` and `block-step-round`; omitted parts take their CSS Rhythm Level 1 initial values and CSS-wide keywords reach all four longhands.
+
+### Fixed
+- **`stroke-dasharray` and `stroke-dashoffset` are drawn in user units (`internal/svg/dash_renderer.go`).** The canvas rasterizer multiplies dash lengths by the stroke width, so `stroke-width:4` with `stroke-dasharray:"14 8"` drew 56 and 32 instead of 14 and 8. Dashed SVG strokes with a stroke width other than 1 now match the spec and other browsers.
+
 ## 0.1.12 (2026-11-28)
 
 Work after tag `v0.1.11`. Full release note in `plans/v0.1.12/release/v0.1.12.md`.

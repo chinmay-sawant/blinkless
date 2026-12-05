@@ -183,11 +183,13 @@ func TestBehaviorSvgFillStrokeColorInert(t *testing.T) {
 // fill-repeat, fill-size, stroke-align, stroke-image, stroke-origin,
 // stroke-position, stroke-repeat, stroke-size, stroke-break, stroke-boundary,
 // stroke-limit, stroke-dash-corner, stroke-dash-justify, stroke-dashadjust,
-// stroke-dashcorner). Full support needs a paint-server layer subsystem
-// (fill/stroke-image family), a stroking model with inside/outside alignment
-// (stroke-align), and dash-corner/justify shaping. Until then every one of
-// these must leave the raster unchanged. path-length left this list when
-// internal/svg/present.go started rescaling dashes by it.
+// stroke-dashcorner). Every value tried here is either one the property
+// grammar rejects (stroke-align: inside, the round dash values), a paint
+// longhand with no gradient or stroke to act on, or a property with no
+// renderer, and must leave the raster unchanged. path-length left this list
+// when internal/svg/present.go started rescaling dashes by it. A valid
+// stroke-dash-justify moved out too: internal/svg/paint_ext_emulate.go fits
+// the dashes, covered by TestSvgPaintExtDashJustifyPaints.
 func TestBehaviorSvgDraftPaintLonghandsInert(t *testing.T) {
 	t.Parallel()
 
@@ -214,7 +216,6 @@ func TestBehaviorSvgDraftPaintLonghandsInert(t *testing.T) {
 	}
 	lineProps := []string{
 		"stroke-dash-corner:round",
-		"stroke-dash-justify:stretch",
 		"stroke-dashadjust:round",
 		"stroke-dashcorner:round",
 	}

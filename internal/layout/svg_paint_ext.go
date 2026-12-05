@@ -18,7 +18,7 @@ func svgPaintExtTarget(name string) bool {
 }
 
 // writeSVGPaintExtAttrs maps the Fill and Stroke 3 paint longhands onto the
-// fill and stroke attributes the rasterizer reads:
+// attributes the rasterizer reads:
 //
 //	fill-image / stroke-image  the first paint (a color, none, or url(#id))
 //	fill-color / stroke-color  the first color
@@ -26,10 +26,21 @@ func svgPaintExtTarget(name string) bool {
 // An image paint wins over a color, as the spec layers the image over the
 // color. An ordinary fill or stroke (stylesheet, inline style or XML
 // attribute) wins over both, so a page that sets either keeps its look. The
-// rasterizer has one paint per face: the layer lists, box, repeat, size,
-// position, break, alignment and dash adjust values are exported on
-// Box.Declared only. It runs before writeSVGPresentationAttrs and marks the
-// attribute it writes so that function does not write it a second time.
+// rasterizer has one paint per face, so only the first layer of a list
+// paints. It runs before writeSVGPresentationAttrs and marks the attribute it
+// writes so that function does not write it a second time.
+//
+// The longhands that shape a paint are written next to it as attributes of the
+// same name, for internal/svg to paint (paint_ext_emulate.go there):
+//
+//	stroke-alignment                 center, inner or outer
+//	stroke-dash-justify              stretch or compress, dashes or gaps
+//	stroke-dash-corner               a length
+//	fill-/stroke- origin, position, repeat, size
+//	                                 tile a url(#id) gradient paint
+//
+// fill-break and stroke-break only matter for a box split across lines or
+// pages, and an SVG shape is never split, so they stay on Box.Declared only.
 func (e *engine) writeSVGPaintExtAttrs(
 	buf *bytes.Buffer, node *html.Node, written *svgWrittenSet, decls *svgStyleDecls,
 ) {
@@ -60,4 +71,61 @@ func (e *engine) writeSVGPaintExtAttrs(
 
 	write("fill", declared.FillImage, declared.FillColor, st.svg().FillSet)
 	write("stroke", declared.StrokeImage, declared.StrokeColor, st.svg().StrokeSet)
+
+	if svgMarkedShape(node.Name) {
+		writeSVGPaintExtShaping(buf, declared, written)
+	}
+}
+
+// writeSVGPaintExtShaping writes the alignment, dash fitting and tiling
+// longhands of one shape as attributes. The cascaded value already holds the
+// inline style, so only an XML attribute of the same name on the element stays
+// as authored.
+func writeSVGPaintExtShaping(buf *bytes.Buffer, declared *declaredStyle, written *svgWrittenSet) {
+	put := func(attr, value string) {
+		if value == "" || value == "none" || written.has(attr) {
+			return
+		}
+
+		fmt.Fprintf(buf, ` %s="%s"`, attr, escapeXML(value))
+		written.mark(attr)
+	}
+
+	align := declared.StrokeAlignment
+
+	switch declared.StrokeAlign {
+	case "inset":
+		align = "inner"
+	case "outset":
+		align = "outer"
+	case "center":
+		align = ""
+	}
+
+	if align == "inner" || align == "outer" {
+		put("stroke-alignment", align)
+	}
+
+	put("stroke-dash-justify", firstNonEmpty(declared.StrokeDashJustify, declared.StrokeDashAdjust))
+	put("stroke-dash-corner", firstNonEmpty(declared.StrokeDashCorner, declared.StrokeDashCorner2))
+
+	for _, item := range []struct{ attr, value string }{
+		{"fill-origin", declared.FillOrigin}, {"fill-position", declared.FillPosition},
+		{"fill-repeat", declared.FillRepeat}, {"fill-size", declared.FillSize},
+		{"stroke-origin", declared.StrokeOrigin}, {"stroke-position", declared.StrokePosition},
+		{"stroke-repeat", declared.StrokeRepeat}, {"stroke-size", declared.StrokeSize},
+	} {
+		put(item.attr, svgPaintFirst(item.value))
+	}
+}
+
+// firstNonEmpty returns the first argument that is not "".
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+
+	return ""
 }

@@ -9661,7 +9661,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Parsed, normalized, inherited, and exported on Box.Declared only. Nothing paints: a break only matters for a box split across lines or pages, and an SVG shape is never split."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9807,7 +9807,7 @@
         "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9817,11 +9817,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -9835,6 +9840,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -9848,7 +9873,7 @@
         "<position>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9858,11 +9883,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -9876,6 +9906,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -9889,7 +9939,7 @@
         "<repeat-style>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9899,11 +9949,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -9917,6 +9972,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -9961,7 +10036,7 @@
         "<bg-size>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9971,11 +10046,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -9989,6 +10069,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -20819,7 +20919,7 @@
         "center | inset | outset"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted on closed shapes (rect, circle, ellipse, polygon, closed path): inner/inset puts the whole stroke inside the shape and outer/outset puts it all outside, by cutting the stroke outline at double width against the shape (internal/svg/paint_ext_emulate.go). stroke-align wins over stroke-alignment; center keeps the ordinary stroke. Kept centered: open shapes (line, polyline, open path), a round or square cap on a dashed stroke, a tag with clip-path or paint-order, and a value set only on a parent group's non-inherited attribute."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -20829,11 +20929,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -20847,6 +20952,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeAlignmentPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeAlignment"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentAliasesAndKeepsFill"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentLeavesWhatItCannotAlign"
         }
       ],
       "status": "implemented",
@@ -20860,7 +20985,7 @@
         "center | inner | outer"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted on closed shapes (rect, circle, ellipse, polygon, closed path): inner/inset puts the whole stroke inside the shape and outer/outset puts it all outside, by cutting the stroke outline at double width against the shape (internal/svg/paint_ext_emulate.go). stroke-align wins over stroke-alignment; center keeps the ordinary stroke. Kept centered: open shapes (line, polyline, open path), a round or square cap on a dashed stroke, a tag with clip-path or paint-order, and a value set only on a parent group's non-inherited attribute."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -20870,11 +20995,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -20888,6 +21018,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeAlignmentPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeAlignment"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentAliasesAndKeepsFill"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentLeavesWhatItCannotAlign"
         }
       ],
       "status": "implemented",
@@ -20901,7 +21051,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Parsed, normalized, inherited, and exported on Box.Declared only. Nothing paints: a break only matters for a box split across lines or pages, and an SVG shape is never split."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -20983,7 +21133,7 @@
         "none | <length>"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted on dashed strokes of shapes with corners: a bare corner (no dash runs through it) whose nearest dash end lies within the length gets that dash stretched over it, so the join is drawn. This is the engine's reading of the draft: it states no algorithm for the dash that wraps the corner. stroke-dashcorner is read only when stroke-dash-corner is absent. none changes nothing."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -20993,11 +21143,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21011,6 +21166,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashCornerPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashCorner"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtCutDashesMatchNative"
         }
       ],
       "status": "implemented",
@@ -21024,7 +21195,7 @@
         "none | [ stretch | compress ] || [ dashes || gaps ]"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted on dashed strokes (needs stroke-dasharray): stretch or compress, on dashes, gaps or both, fits a whole number of dash periods to each subpath; an open subpath starts and ends on a dash. The dashes are cut out as geometry (internal/svg/paint_ext_emulate.go) at the length the canvas draws them, which is the array times the stroke width. stroke-dashadjust is read only when stroke-dash-justify is absent. Without a dash array nothing changes."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21034,11 +21205,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21052,6 +21228,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashJustifyPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtFitDashesMath"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashJustify"
         }
       ],
       "status": "implemented",
@@ -21065,7 +21257,7 @@
         "none | [stretch | compress] [dashes | gaps]?"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted on dashed strokes (needs stroke-dasharray): stretch or compress, on dashes, gaps or both, fits a whole number of dash periods to each subpath; an open subpath starts and ends on a dash. The dashes are cut out as geometry (internal/svg/paint_ext_emulate.go) at the length the canvas draws them, which is the array times the stroke width. stroke-dashadjust is read only when stroke-dash-justify is absent. Without a dash array nothing changes."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21075,11 +21267,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21093,6 +21290,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashJustifyPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtFitDashesMath"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashJustify"
         }
       ],
       "status": "implemented",
@@ -21135,7 +21348,7 @@
         "none | <length>"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted on dashed strokes of shapes with corners: a bare corner (no dash runs through it) whose nearest dash end lies within the length gets that dash stretched over it, so the join is drawn. This is the engine's reading of the draft: it states no algorithm for the dash that wraps the corner. stroke-dashcorner is read only when stroke-dash-corner is absent. none changes nothing."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21145,11 +21358,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21163,6 +21381,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashCornerPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashCorner"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtCutDashesMatchNative"
         }
       ],
       "status": "implemented",
@@ -21356,7 +21590,7 @@
         "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21366,11 +21600,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21384,6 +21623,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -21397,7 +21656,7 @@
         "<position>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21407,11 +21666,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21425,6 +21689,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -21438,7 +21722,7 @@
         "<repeat-style>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21448,11 +21732,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21466,6 +21755,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",
@@ -21479,7 +21788,7 @@
         "<bg-size>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21489,11 +21798,16 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "writeSVGPaintExtAttrs"
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
       ],
       "tests": [
         {
@@ -21507,6 +21821,26 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
         }
       ],
       "status": "implemented",

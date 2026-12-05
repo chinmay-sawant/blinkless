@@ -51,7 +51,7 @@ func emulateMayRewrite(data []byte) bool {
 	return bytesContainsFold(data, []byte("paint-order")) || bytesContainsFold(data, []byte("pathlength")) ||
 		bytesContainsFold(data, []byte("vector-effect")) || bytesContainsFold(data, []byte("feflood")) ||
 		bytesContainsFold(data, []byte("fediffuselighting")) || bytesContainsFold(data, []byte("clippath")) ||
-		bytesContainsFold(data, []byte("polygon"))
+		bytesContainsFold(data, []byte("polygon")) || paintExtMayRewrite(data)
 }
 
 // emulatePresentation applies both emulations. It returns the input slice
@@ -68,6 +68,11 @@ func emulatePresentation(data []byte) []byte {
 	rootScale := 0.0
 	floods := emulateCollectFloods(data)
 	clips := emulateCollectClips(data)
+
+	var ext *paintExtCtx
+	if paintExtMayRewrite(data) {
+		ext = &paintExtCtx{grads: paintExtCollectGradients(data)}
+	}
 
 	for pos < len(data) {
 		tags++
@@ -93,7 +98,7 @@ func emulatePresentation(data []byte) []byte {
 			rootScale = emulateRootScale(emulateAttrMap(attrs))
 		}
 
-		replaced, modified := emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips)
+		replaced, modified := emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips, ext)
 		if !modified {
 			pos = start + 1
 
@@ -141,7 +146,7 @@ func emulateAttrMap(attrs []emulateAttr) map[string]string {
 // emulateShapeTag rewrites one leaf shape tag, or reports no change.
 func emulateShapeTag(
 	name string, attrs []emulateAttr, selfClose bool, rootScale float64,
-	floods map[string]emulateFlood, clips map[string]*canvas.Path,
+	floods map[string]emulateFlood, clips map[string]*canvas.Path, ext *paintExtCtx,
 ) (string, bool) {
 	if !selfClose || !emulateIsShape(name) {
 		return "", false
@@ -151,6 +156,10 @@ func emulateShapeTag(
 
 	if clipped, ok := emulateClippedShape(name, attrs, index, clips); ok {
 		return clipped, true
+	}
+
+	if drawn, ok := emulatePaintExt(name, attrs, index, ext); ok {
+		return drawn, true
 	}
 
 	if poly, ok := emulateEvenOddPolygon(name, attrs, index); ok {
