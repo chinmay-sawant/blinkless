@@ -77,6 +77,7 @@ func sameExtraMeta(left, right *opExtra) bool {
 		left.TextTransform == right.TextTransform &&
 		left.TextStrokeWidth == right.TextStrokeWidth &&
 		left.TextStrokeColor == right.TextStrokeColor &&
+		left.TextStrokeAlpha == right.TextStrokeAlpha &&
 		sameTextFill(left.TextFill, right.TextFill) &&
 		sameTextFill(left.TextStrokeFill, right.TextStrokeFill)
 }

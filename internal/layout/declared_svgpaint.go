@@ -402,24 +402,29 @@ func svgPaintFirst(text string) string {
 	return strings.TrimSpace(parts[0])
 }
 
-// svgPaintAttr turns one stored paint item into the value of an SVG fill or
-// stroke attribute, or "" when the rasterizer has no equivalent. Only a
-// same-document url(#id) reference can paint: the rasterizer loads no
-// external image for a paint server.
-func svgPaintAttr(item string) string {
+// svgPaintAttrAlpha turns one stored paint item into the value of an SVG fill
+// or stroke attribute, or "" when the rasterizer has no equivalent, plus the
+// alpha of a color item. Only a same-document url(#id) reference can paint: the
+// rasterizer loads no external image for a paint server.
+//
+// The attribute value is always a hex color the rasterizer reads (the engine's
+// color syntaxes, space-separated rgb() and hsl() among them, are resolved
+// here); the alpha travels as the fill-opacity or stroke-opacity attribute,
+// which the rasterizer honors. It is 1 for everything that is not a color.
+func svgPaintAttrAlpha(item string) (string, float64) {
 	switch {
 	case item == "", strings.HasPrefix(item, "context-"):
-		return ""
+		return "", 1
 	case item == "none", strings.HasPrefix(item, "url(#"):
-		return item
+		return item, 1
 	case strings.HasPrefix(item, "url("):
-		return ""
+		return "", 1
 	}
 
-	color, ok := parseUsedColor(item, [3]float64{})
+	color, alpha, ok := parseUsedColorAlpha(item, [3]float64{})
 	if !ok {
-		return ""
+		return "", 1
 	}
 
-	return cssColorHex(color)
+	return cssColorHex(color), alpha
 }

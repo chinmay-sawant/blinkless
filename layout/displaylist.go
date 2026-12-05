@@ -47,7 +47,7 @@ const printFitMinOverflowPt = 0.1
 // ProjectiveTransformValue,
 // BlendModeName, Opacity, Outline, IsCanvasBackground, FontFeatures, TextLanguage, TextAutospace,
 // TextTransformValue, NoFakeBoldValue, PathValue, CornerPathValue, GlyphBasisValue,
-// TextFillImage, TextStrokeFillImage) for the
+// TextFillImage, TextStrokeFillImage, TextStrokeAlpha) for the
 // rare payload rather than the promoted fields: the payload sits behind an embedded pointer to an
 // unexported type, so a caller cannot build or inspect it, and every accessor
 // answers safely when it is absent. The plain fields (Kind, X, Y, W, H, R, G,
@@ -67,9 +67,22 @@ const printFitMinOverflowPt = 0.1
 // TextFillImage (TextStrokeFillImage) with an OpImage-kind op in canvas
 // points: the encoded gradient or image (IsJPEG set for a JPEG) and the
 // rectangle it covers, already placed for the op's fill-break (bounding-box,
-// slice, or clone). A host scales the image to that rectangle, so a url()
-// image is stretched, and draws the glyphs as a mask over it; the op's own R,
-// G, B stays the flat fallback. A plain color fill-image is not an image: it
+// slice, or clone). A host scales the image to that rectangle and draws the
+// glyphs as a mask over it; the op's own R, G, B stays the flat fallback.
+// A paint that sets fill-size, fill-position or fill-repeat (stroke- for the
+// outline) arrives already tiled, sized and positioned: the image covers the
+// rectangle and is composed over the flat color of the run (CSS paints
+// fill-color under fill-image), so a glyph the tiles do not reach keeps its
+// color and the host needs no tiling of its own. A paint that sets none of them
+// stretches a url() image to the rectangle.
+//
+// The alpha of a text paint color (fill-color, a color fill-image, rgba(),
+// hsla(), #rrggbbaa, transparent, and the space-separated forms) is the op's
+// Alpha, which Opacity() folds in. The alpha of the outline color
+// (stroke-color, a color stroke-image) is TextStrokeAlpha, 1 when opaque; a
+// host that draws the outline separately applies it in place of the op's
+// Alpha. A color under a gradient or image is only its fallback, and its alpha
+// is not applied. A plain color fill-image is not an image: it
 // already sits in the op's R, G, B. A run without an image answers false, so
 // a consumer that never asks paints the flat color as before. The text-shadow
 // copies of a run answer false: a shadow is the plain shadow color.

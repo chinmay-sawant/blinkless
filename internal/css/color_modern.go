@@ -512,7 +512,7 @@ func parseColorWideDepth(val string, depth int) ([3]float64, float64, bool) {
 	}
 
 	if strings.HasPrefix(low, "rgb") {
-		red, green, blue, alpha, ok := parseRGBColor(val, low)
+		red, green, blue, alpha, ok := parseRGBAny(val, low)
 		if !ok {
 			return [3]float64{}, 0, false
 		}
@@ -521,7 +521,7 @@ func parseColorWideDepth(val string, depth int) ([3]float64, float64, bool) {
 	}
 
 	if strings.HasPrefix(low, "hsl") {
-		red, green, blue, alpha, ok := parseHSLColor(val, low)
+		red, green, blue, alpha, ok := parseHSLAny(val, low)
 		if !ok {
 			return [3]float64{}, 0, false
 		}

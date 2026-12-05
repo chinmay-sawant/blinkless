@@ -157,3 +157,49 @@ func TestTextFillURLImageReachesTheDisplayList(t *testing.T) {
 		t.Fatalf("saw %d runs, want a wrapped paragraph", runs)
 	}
 }
+
+// TestTextPaintAlphaReachesTheDisplayList pins the public read of a color
+// alpha on text: fill-color alpha is the op's Opacity, the outline alpha is
+// TextStrokeAlpha, a space-separated color parses, and the zero op answers 1.
+func TestTextPaintAlphaReachesTheDisplayList(t *testing.T) {
+	t.Parallel()
+
+	var zero layout.DisplayOp
+	if got := zero.TextStrokeAlpha(); got != 1 {
+		t.Errorf("zero op stroke alpha %v, want 1", got)
+	}
+
+	display := displayOf(t, `<html><body style="margin:0"><p style="margin:0;`+
+		`-webkit-text-stroke-width:1px;fill-color:rgb(0 255 0 / 50%);stroke-color:hsl(240 100% 50% / 25%)">hi</p></body></html>`)
+
+	found := false
+
+	for idx := range display.Ops {
+		op := &display.Ops[idx]
+		if op.Kind != layout.DisplayOpText || op.Text != "hi" {
+			continue
+		}
+
+		found = true
+
+		if op.R != 0 || op.G != 1 || op.B != 0 {
+			t.Errorf("fill color %v %v %v, want green", op.R, op.G, op.B)
+		}
+
+		if got := op.Opacity(); got < 0.49 || got > 0.51 {
+			t.Errorf("fill opacity %v, want 0.5", got)
+		}
+
+		if got := op.TextStrokeAlpha(); got < 0.24 || got > 0.26 {
+			t.Errorf("outline alpha %v, want 0.25", got)
+		}
+
+		if _, color, ok := op.TextStroke(); !ok || color != [3]float64{0, 0, 1} {
+			t.Errorf("outline color %v ok=%v, want blue", color, ok)
+		}
+	}
+
+	if !found {
+		t.Fatal("run not found")
+	}
+}

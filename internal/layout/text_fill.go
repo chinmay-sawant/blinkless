@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"image"
 	"math"
 	"strings"
 )
@@ -12,7 +13,8 @@ import (
 // does not go through it, so an OpText carries the paint itself:
 //
 //   - fill-color, when no ordinary color rule is closer, replaces the run
-//     color (R, G, B) of the op.
+//     color (R, G, B) of the op, and its alpha becomes the op's Alpha (the
+//     alpha of a gradient or image fallback color is not applied).
 //   - fill-image with a CSS gradient (linear, radial or conic, repeating or
 //     not) rides on the op as a TextFill: a PNG of the gradient and the
 //     rectangle it covers. The host draws the glyphs as a mask over that
@@ -21,15 +23,17 @@ import (
 //   - fill-image with a url(...) raster or SVG image rides on the op the same
 //     way. The image comes from the same resolver and decoder as
 //     background-image: url(), so the engine opens nothing a background could
-//     not. It is stretched to the rectangle of its fill-break group; the
-//     fill-repeat, fill-size, fill-position and fill-origin longhands are not
-//     applied to text. A url() that does not load paints its fallback color
-//     (url(x) #rrggbb) when it has one, and the run color otherwise.
+//     not. It is stretched to the rectangle of its fill-break group unless
+//     fill-repeat, fill-size or fill-position is set; then the image arrives
+//     sized, positioned and tiled inside that rectangle (text_fill_tile.go). A
+//     url() that does not load paints its fallback color (url(x) #rrggbb) when
+//     it has one, and the run color otherwise.
 //   - fill-image with a plain color (or none) is a flat paint and obeys the
 //     same precedence as fill-color: it recolors the run unless an ordinary
 //     color rule is closer, and it layers above fill-color on one element.
 //   - stroke-color and stroke-image do the same for the -webkit-text-stroke
-//     outline (Op.TextStrokeFill), when the run has a stroke width.
+//     outline (Op.TextStrokeFill), when the run has a stroke width; the alpha
+//     of the outline color is Op.TextStrokeAlpha.
 //
 // The rectangle depends on fill-break and on how the text wrapped, so an op
 // first records a pending request at emit time and resolveTextFills turns
@@ -92,6 +96,19 @@ type textFillPending struct {
 	asc, desc, lineRel float64
 	// ref is the decoded image of a url() fill; nil for a gradient.
 	ref *imageRef
+	// tile is the first layer of origin, repeat, size and position
+	// (text_fill_tile.go). grow is the half stroke width a stroke-box origin
+	// adds to the rectangle, fsize the font size for em lengths, ppu the image
+	// pixels per point of a tiled image, and natW and natH the natural size of
+	// a url() image in points.
+	tile       textTile
+	grow       float64
+	fsize, ppu float64
+	natW, natH float64
+	// under is the flat color of the run (the outline color for a stroke
+	// layer). A tiled image is composed over it, as CSS paints fill-color under
+	// fill-image, so a glyph the tiles do not reach keeps its color.
+	under [3]float64
 }
 
 // Break values of fill-break and stroke-break.
@@ -143,29 +160,45 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 		return op
 	}
 
-	fillSrc := e.textPaintSource(style, declared.FillImage, declared.FillBreak, ascent, descent, lineTop-baseline)
+	fillTile := textTileOf(declared.FillOrigin, declared.FillRepeat, declared.FillSize, declared.FillPosition)
+	fillSrc := e.textPaintSource(style, declared.FillImage, declared.FillBreak, fillTile, ascent, descent, lineTop-baseline)
+	fillAlpha := 1.0
 
 	if !style.inlineText().TextColorWins {
-		if color, ok := parseUsedColor(declared.FillColor, style.Color); ok {
+		if color, alpha, ok := parseUsedColorAlpha(declared.FillColor, style.Color); ok {
 			op.R, op.G, op.B = color[0], color[1], color[2]
+			fillAlpha = alpha
 		}
 
 		// fill-image paints above fill-color on one element.
 		if fillSrc.hasFlat {
 			op.R, op.G, op.B = fillSrc.flat[0], fillSrc.flat[1], fillSrc.flat[2]
+			fillAlpha = fillSrc.alpha
+		}
+
+		// Under a gradient or image the color is only the fallback behind
+		// transparent stops, so its alpha does not fade the picture.
+		if fillSrc.pending == nil {
+			op = op.withTextAlpha(fillAlpha)
 		}
 	}
 
 	var strokeSrc textPaintSource
 
 	if style.inlineText().TextStrokeWidth > 0 {
-		strokeSrc = e.textPaintSource(style, declared.StrokeImage, declared.StrokeBreak, ascent, descent, lineTop-baseline)
+		strokeTile := textTileOf(declared.StrokeOrigin, declared.StrokeRepeat, declared.StrokeSize, declared.StrokePosition)
+		strokeSrc = e.textPaintSource(
+			style, declared.StrokeImage, declared.StrokeBreak, strokeTile, ascent, descent, lineTop-baseline,
+		)
 		op = op.withStrokeColor(style, strokeSrc)
 	}
 
-	// A rotated or scaled run keeps the flat color: the image rectangle is
-	// axis-aligned in layout space.
-	if op.RotateDeg != 0 || op.XformSet {
+	// A run with a baked transform keeps the flat color. A quarter-turned run
+	// (vertical writing, RotateDeg) keeps its gradient: the rectangle is
+	// stored in the run's own unrotated text space, as for a run under a CSS
+	// transform, and the host turns glyphs and rectangle together about the
+	// baseline origin, so the gradient runs along the text.
+	if op.XformSet {
 		return op
 	}
 
@@ -177,6 +210,14 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 		return op
 	}
 
+	if fill != nil {
+		fill.pend.under = [3]float64{op.R, op.G, op.B}
+	}
+
+	if stroke != nil {
+		_, stroke.pend.under, _ = op.TextStroke()
+	}
+
 	extra := op.detachedExtraCopy()
 	extra.TextFill = fill
 	extra.TextStrokeFill = stroke
@@ -185,18 +226,53 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 	return op
 }
 
+// minTextAlpha is the smallest alpha a text op carries. An Alpha of 0 means
+// "unset" on an op, so a fully transparent paint stores a value below one 8-bit
+// step, which every painter rounds to 0.
+const minTextAlpha = 1.0 / 512
+
+// textAlphaValue maps a color alpha onto the value an op stores.
+func textAlphaValue(alpha float64) float64 {
+	if math.IsNaN(alpha) {
+		return 1
+	}
+
+	return math.Max(alpha, minTextAlpha)
+}
+
+// withTextAlpha applies the alpha of a text paint color to the run. A color
+// with alpha 1 (the common case) leaves the op alone. The op's Alpha is the
+// same factor an element opacity multiplies into, and every painter reads it
+// through Opacity().
+func (op Op) withTextAlpha(alpha float64) Op {
+	if alpha >= 1 {
+		return op
+	}
+
+	alpha = textAlphaValue(alpha)
+	if op.Alpha > 0 && op.Alpha < 1 {
+		alpha *= op.Alpha
+	}
+
+	op.Alpha = alpha
+
+	return op
+}
+
 // withStrokeColor lets stroke-image (a plain color or the fallback of a
 // url() that did not load) and stroke-color color the outline when the run has
-// a stroke width and no -webkit-text-stroke-color of its own.
+// a stroke width and no -webkit-text-stroke-color of its own, and records the
+// alpha of that color (TextStrokeAlpha). An outline with no paint of its own
+// keeps following currentcolor, which is the run color and not fill-color.
 func (op Op) withStrokeColor(style *ResolvedStyle, src textPaintSource) Op {
 	declared := style.Declared
 	if style.inlineText().TextStrokeWidth <= 0 || style.inlineText().TextStrokeColorSet {
 		return op
 	}
 
-	color, ok := src.flat, src.hasFlat
+	color, alpha, ok := src.flat, src.alpha, src.hasFlat
 	if !ok {
-		color, ok = parseUsedColor(svgPaintFirst(declared.StrokeColor), style.Color)
+		color, alpha, ok = parseUsedColorAlpha(svgPaintFirst(declared.StrokeColor), style.Color)
 	}
 
 	if !ok {
@@ -205,6 +281,11 @@ func (op Op) withStrokeColor(style *ResolvedStyle, src textPaintSource) Op {
 
 	extra := op.detachedExtraCopy()
 	extra.TextStrokeColor = color
+
+	if alpha < 1 {
+		extra.TextStrokeAlpha = textAlphaValue(alpha)
+	}
+
 	op.opExtra = extra
 
 	return op
@@ -216,24 +297,26 @@ func (op Op) withStrokeColor(style *ResolvedStyle, src textPaintSource) Op {
 type textPaintSource struct {
 	pending *TextFill
 	flat    [3]float64
+	// alpha is the alpha of flat, 0..1.
+	alpha   float64
 	hasFlat bool
 }
 
-// flatPaintItem reads a plain color item of a <paint> list, or false for
-// none, a gradient, a url() or anything that is no color.
-func flatPaintItem(item string, current [3]float64) ([3]float64, bool) {
+// flatPaintItem reads a plain color item of a <paint> list with its alpha, or
+// false for none, a gradient, a url() or anything that is no color.
+func flatPaintItem(item string, current [3]float64) ([3]float64, float64, bool) {
 	lower := strings.ToLower(strings.TrimSpace(item))
 	if lower == "" || lower == "none" || strings.HasPrefix(lower, "url(") ||
 		strings.HasPrefix(lower, "context-") || isGradientFunc(lower) {
-		return [3]float64{}, false
+		return [3]float64{}, 0, false
 	}
 
-	return parseUsedColor(item, current)
+	return parseUsedColorAlpha(item, current)
 }
 
 // isFlatPaintItem reports whether the first item of a paint list is a color.
 func isFlatPaintItem(images string) bool {
-	_, ok := flatPaintItem(svgPaintFirst(images), [3]float64{})
+	_, _, ok := flatPaintItem(svgPaintFirst(images), [3]float64{})
 
 	return ok
 }
@@ -241,7 +324,7 @@ func isFlatPaintItem(images string) bool {
 // textPaintSource resolves the first layer of an image list. Only the first
 // item paints, as for SVG.
 func (e *engine) textPaintSource(
-	style *ResolvedStyle, images, brk string, ascent, descent, lineRel float64,
+	style *ResolvedStyle, images, brk string, tile textTile, ascent, descent, lineRel float64,
 ) textPaintSource {
 	layer := svgPaintFirst(images)
 	if layer == "" {
@@ -258,20 +341,26 @@ func (e *engine) textPaintSource(
 	pend := textFillPending{
 		layer: layer, current: style.Color, interp: interp, brk: brk,
 		asc: ascent, desc: descent, lineRel: lineRel,
+		tile: tile, fsize: style.FontSize, ppu: textTilePxPerPt * e.scaleOrOne(),
+	}
+
+	if tile.origin == textTileOriginStroke {
+		pend.grow = style.inlineText().TextStrokeWidth / 2
 	}
 
 	switch {
 	case isGradientFunc(layer):
-		pend.key = brk + "|" + layer + "|" + interp
+		pend.key = textTileKey(brk+"|"+layer+"|"+interp, tile, pend.fsize, pend.grow)
+		e.textFillAny = true
 
 		return textPaintSource{pending: &TextFill{pend: &pend}}
 	case strings.HasPrefix(strings.ToLower(layer), "url("):
 		return e.textImageSource(style, layer, &pend)
 	}
 
-	color, ok := flatPaintItem(layer, style.Color)
+	color, alpha, ok := flatPaintItem(layer, style.Color)
 
-	return textPaintSource{flat: color, hasFlat: ok}
+	return textPaintSource{flat: color, alpha: alpha, hasFlat: ok}
 }
 
 // textImageSource loads the image of a url(...) layer through the resolver
@@ -281,7 +370,7 @@ func (e *engine) textImageSource(style *ResolvedStyle, layer string, pend *textF
 	var src textPaintSource
 
 	if end := strings.Index(layer, ")"); end >= 0 {
-		src.flat, src.hasFlat = flatPaintItem(layer[end+1:], style.Color)
+		src.flat, src.alpha, src.hasFlat = flatPaintItem(layer[end+1:], style.Color)
 	}
 
 	target := backgroundImageSrc(layer)
@@ -295,9 +384,15 @@ func (e *engine) textImageSource(style *ResolvedStyle, layer string, pend *textF
 	}
 
 	pend.ref = ref
-	pend.key = pend.brk + "|url|" + imageCacheKey(target, style.content().LinkParameters)
+	pend.natW = e.scalePt(pxToPt(float64(ref.w)))
+	pend.natH = e.scalePt(pxToPt(float64(ref.h)))
+	pend.key = textTileKey(
+		pend.brk+"|url|"+imageCacheKey(target, style.content().LinkParameters), pend.tile, pend.fsize, pend.grow,
+	)
 
 	// A loaded image paints; the fallback color is for a failed load only.
+	e.textFillAny = true
+
 	return textPaintSource{pending: &TextFill{pend: pend}}
 }
 
@@ -361,7 +456,9 @@ type textFragment struct {
 // rectangle and image. layoutInlineFloats calls it once all lines of the
 // formatting context are placed, so the fragments are final.
 func (e *engine) resolveTextFills(start int) {
-	if e.noEmit || start < 0 || start >= len(e.ops) {
+	// Every block calls this once its content is placed, so a page without
+	// gradient text must not rescan the ops.
+	if e.noEmit || !e.textFillAny || start < 0 || start >= len(e.ops) {
 		return
 	}
 
@@ -531,7 +628,9 @@ func sliceTextFragments(fragments []textFragment) {
 }
 
 // renderTextFragments rasterizes the gradient once per distinct rectangle
-// size, so the fragments of a bounding-box or slice group share one image.
+// size, so the fragments of a bounding-box or slice group share one image. A
+// paint that sets fill-size, fill-position or fill-repeat composes its tiles
+// into the image instead (text_fill_tile.go).
 func renderTextFragments(fragments []textFragment, spec *textFillPending) {
 	type size struct{ w, h float64 }
 
@@ -540,12 +639,24 @@ func renderTextFragments(fragments []textFragment, spec *textFillPending) {
 		w, h int
 	}
 
+	growTextFragments(fragments, spec.grow)
+
+	var source image.Image
+
 	if ref := spec.ref; ref != nil {
+		if spec.tile.shapes() {
+			source = decodeTextTileImage(ref.data)
+		}
+
 		// An image is stretched to each rectangle by the host, so the
-		// source bytes serve every fragment as they are.
+		// source bytes serve every fragment that is not tiled as they are.
 		for idx := range fragments {
 			frag := &fragments[idx]
 			frag.image, frag.imgW, frag.imgH, frag.jpeg = ref.data, ref.w, ref.h, ref.isJPEG
+
+			if source != nil {
+				tileTextFragment(frag, spec, source)
+			}
 		}
 
 		return
@@ -562,6 +673,10 @@ func renderTextFragments(fragments []textFragment, spec *textFillPending) {
 			data, imgW, imgH, drawn := renderGradientPNGWithInterp(
 				spec.layer, frag.frameW, frag.frameH, spec.current, spec.interp,
 			)
+			if drawn && spec.tile.shapes() && tileTextFragment(frag, spec, nil) {
+				data, imgW, imgH = frag.image, frag.imgW, frag.imgH
+			}
+
 			if drawn {
 				img = rendered{data: data, w: imgW, h: imgH}
 			}

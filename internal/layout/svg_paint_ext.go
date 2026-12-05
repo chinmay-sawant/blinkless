@@ -3,6 +3,7 @@ package layout
 import (
 	"bytes"
 	"fmt"
+	"strconv"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
@@ -54,14 +55,14 @@ func (e *engine) writeSVGPaintExtAttrs(
 	st := e.stylePtr(node)
 	declared := st.declared()
 
-	write := func(attr, image, color string, ordinary bool) {
+	write := func(attr, image, color string, ordinary bool, cascaded float64) {
 		if ordinary || written.has(attr) || decls.prop(attr) != "" {
 			return
 		}
 
-		value := svgPaintAttr(svgPaintFirst(image))
+		value, alpha := svgPaintAttrAlpha(svgPaintFirst(image))
 		if value == "" {
-			value = svgPaintAttr(svgPaintFirst(color))
+			value, alpha = svgPaintAttrAlpha(svgPaintFirst(color))
 		}
 
 		if value == "" {
@@ -70,10 +71,25 @@ func (e *engine) writeSVGPaintExtAttrs(
 
 		fmt.Fprintf(buf, ` %s="%s"`, attr, escapeXML(value))
 		written.mark(attr)
+
+		// The alpha of a color becomes the opacity attribute. An opacity the
+		// element sets itself multiplies with it. An opacity written as an XML
+		// attribute or an inline style stays as authored.
+		opacityAttr := attr + "-opacity"
+		if alpha >= 1 || written.has(opacityAttr) || decls.prop(opacityAttr) != "" {
+			return
+		}
+
+		if cascaded >= 0 && cascaded < 1 {
+			alpha *= cascaded
+		}
+
+		fmt.Fprintf(buf, ` %s="%s"`, opacityAttr, strconv.FormatFloat(alpha, 'g', 6, 64))
+		written.mark(opacityAttr)
 	}
 
-	write("fill", declared.FillImage, declared.FillColor, st.svg().FillSet)
-	write("stroke", declared.StrokeImage, declared.StrokeColor, st.svg().StrokeSet)
+	write("fill", declared.FillImage, declared.FillColor, st.svg().FillSet, st.svg().FillOpacity)
+	write("stroke", declared.StrokeImage, declared.StrokeColor, st.svg().StrokeSet, st.svg().StrokeOpacity)
 
 	if svgMarkedShape(node.Name) {
 		writeSVGPaintExtShaping(buf, declared, written)

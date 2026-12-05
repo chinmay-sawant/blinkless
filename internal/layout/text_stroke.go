@@ -179,3 +179,15 @@ func (op Op) TextStroke() (float64, [3]float64, bool) {
 
 	return op.opExtra.TextStrokeWidth, op.opExtra.TextStrokeColor, true
 }
+
+// TextStrokeAlpha returns the alpha of the glyph outline of a text op, 1 when
+// the outline color is opaque or the run has no outline. The op's own Alpha is
+// the alpha of the fill; a host that draws the outline separately applies this
+// value in its place.
+func (op Op) TextStrokeAlpha() float64 {
+	if op.opExtra == nil || op.opExtra.TextStrokeAlpha <= 0 {
+		return 1
+	}
+
+	return op.opExtra.TextStrokeAlpha
+}

@@ -31,6 +31,9 @@ type opExtra struct {
 	// TextStrokeWidth and TextStrokeColor are the glyph outline of a text op.
 	TextStrokeWidth float64
 	TextStrokeColor [3]float64
+	// TextStrokeAlpha is the alpha of the outline color. 0 means unset (opaque);
+	// a fully transparent outline stores minTextAlpha.
+	TextStrokeAlpha float64
 	// TextFill and TextStrokeFill are the gradient images that paint the
 	// glyphs and the outline of a text op (text_fill.go). Nil for a flat run.
 	TextFill       *TextFill

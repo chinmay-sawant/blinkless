@@ -243,11 +243,11 @@ func parseColorDepth(val string, depth int) (int, int, int, float64, bool) {
 	}
 
 	if strings.HasPrefix(low, "rgb") {
-		return parseRGBColor(val, low)
+		return parseRGBAny(val, low)
 	}
 
 	if strings.HasPrefix(low, "hsl") {
-		return parseHSLColor(val, low)
+		return parseHSLAny(val, low)
 	}
 
 	return parseModernColor(val, low)
