@@ -316,6 +316,9 @@ func (e *engine) layoutInlineFloats(
 	e.pushInlineDecorationBreak()
 	defer e.popInlineDecorationBreak()
 
+	// Gradient text paint takes its rectangle once every line is placed.
+	defer e.resolveTextFills(len(e.ops))
+
 	if restore := e.applyTextFit(boxNode, nodes, contentW); restore != nil {
 		defer restore()
 	}

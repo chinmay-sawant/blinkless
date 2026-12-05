@@ -453,6 +453,8 @@ func (e *engine) emitInlineTextRun(
 	if widthScale != 1 && textOp.RotateDeg == 0 && !textOp.XformSet {
 		textOp.setXform(Matrix2D{A: widthScale, D: 1})
 	}
+
+	textOp = textOp.withTextPaint(item.style, ascent, descent, item.lineTop, paintBaseline)
 	e.add(textOp)
 
 	if item.href != "" {

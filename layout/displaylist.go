@@ -46,7 +46,8 @@ const printFitMinOverflowPt = 0.1
 // Use the accessor methods (LinkURI, ImageBytes, ImageAlt, Transform,
 // ProjectiveTransformValue,
 // BlendModeName, Opacity, Outline, IsCanvasBackground, FontFeatures, TextLanguage, TextAutospace,
-// TextTransformValue, NoFakeBoldValue, PathValue, CornerPathValue, GlyphBasisValue) for the
+// TextTransformValue, NoFakeBoldValue, PathValue, CornerPathValue, GlyphBasisValue,
+// TextFillImage, TextStrokeFillImage) for the
 // rare payload rather than the promoted fields: the payload sits behind an embedded pointer to an
 // unexported type, so a caller cannot build or inspect it, and every accessor
 // answers safely when it is absent. The plain fields (Kind, X, Y, W, H, R, G,
@@ -60,6 +61,15 @@ const printFitMinOverflowPt = 0.1
 // supported patch contract, so no extra setter is needed. Payload and
 // derived state, and any op of a shared or retained Display, must change only
 // through the Set* methods or a new layout.
+//
+// A text op that paints its glyphs with a CSS gradient (fill-image, or
+// stroke-image for the -webkit-text-stroke outline) answers TextFillImage
+// (TextStrokeFillImage) with an OpImage-kind op in canvas points: the encoded
+// gradient and the rectangle it covers, already placed for the op's
+// fill-break (bounding-box, slice, or clone). A host draws the glyphs as a
+// mask over that image; the op's own R, G, B stays the flat fallback. A run
+// without a gradient answers false, so a consumer that never asks paints the
+// flat color as before.
 //
 // An element group is read through the existing Group, GroupBoundary,
 // IsGroupBegin, and IsGroupEnd methods, which are also nil-safe.

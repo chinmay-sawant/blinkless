@@ -9661,7 +9661,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Painted for an SVG <text> whose content has several text chunks (lines started by a tspan with its own x or y) and a url(#id) fill-image that names a linearGradient or radialGradient in objectBoundingBox units: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A fragment box is the ink bounds of its glyph outlines. The break is read from the <text> element only (attribute, inline style or stylesheet), not from a tspan or an ancestor group, and only the first paint of a list paints (internal/svg/text_outline_break.go). A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. HTML inline text does not paint fill-image at all, so a break has no effect on wrapped HTML text."
+        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) fill-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient fill-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge (internal/layout/text_fill.go)."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9673,7 +9673,10 @@
         "internal/layout/svg_paint_ext.go",
         "internal/layout/layout_svg.go",
         "internal/svg/text_outline.go",
-        "internal/svg/text_outline_break.go"
+        "internal/svg/text_outline_break.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -9707,6 +9710,18 @@
         {
           "file": "internal/svg/text_outline_break_test.go",
           "name": "TestTextBreakStrokeModes"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillBoundingBoxSharesUnionBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillCloneGivesEachLineItsOwnBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillSliceLaysLinesEndToEnd"
         }
       ],
       "status": "implemented",
@@ -9720,7 +9735,7 @@
         "<color>"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: paints a shape or text fill from a color when no ordinary fill is set (internal/layout/svg_paint_ext.go). HTML text: replaces the R, G, B of the element's OpText runs, so the text paints in that color, unless an ordinary color rule is closer: a color on the element itself, or on an ancestor nearer than the fill-color, wins (internal/layout/text_fill.go). A fill-image gradient on the same text paints over it. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9730,7 +9745,10 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -9748,6 +9766,10 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorPrecedence"
         }
       ],
       "status": "implemented",
@@ -9761,7 +9783,7 @@
         "<paint>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient (linear, radial or conic, repeating or not) paints the glyphs of the element's text runs. A run carries it as a TextFill, read through Op.TextFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by fill-break and independent of later translation (internal/layout/text_fill.go). The run color stays on the op as the flat fallback for a host that ignores the gradient. Only the first item of a list paints, and only a gradient paints on HTML text; a color, none or url() leaves the run's own color. The ownframe replay painter draws a run that is rotated or has a CSS transform in its flat color, while its software painter draws the gradient through the glyphs. A run with text-shadow forms a group of its own, because its shadow runs sit between the text runs and end the group. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9771,7 +9793,10 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -9789,6 +9814,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorPrecedence"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillRadialGradientRenders"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillImageReachesTheDisplayList"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillBoundingBoxSharesUnionBox"
         }
       ],
       "status": "implemented",
@@ -21069,7 +21110,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Painted for an SVG <text> whose content has several text chunks (lines started by a tspan with its own x or y) and a url(#id) stroke-image that names a linearGradient or radialGradient in objectBoundingBox units: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A fragment box is the ink bounds of its glyph outlines. The break is read from the <text> element only (attribute, inline style or stylesheet), not from a tspan or an ancestor group, and only the first paint of a list paints (internal/svg/text_outline_break.go). A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. HTML inline text does not paint stroke-image at all, so a break has no effect on wrapped HTML text."
+        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) stroke-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient stroke-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge (internal/layout/text_fill.go)."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21081,7 +21122,10 @@
         "internal/layout/svg_paint_ext.go",
         "internal/layout/layout_svg.go",
         "internal/svg/text_outline.go",
-        "internal/svg/text_outline_break.go"
+        "internal/svg/text_outline_break.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -21115,6 +21159,22 @@
         {
           "file": "internal/svg/text_outline_break_test.go",
           "name": "TestTextBreakStrokeModes"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillBoundingBoxSharesUnionBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillCloneGivesEachLineItsOwnBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillSliceLaysLinesEndToEnd"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeColorAndImage"
         }
       ],
       "status": "implemented",
@@ -21128,7 +21188,7 @@
         "<color>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: paints a shape or text stroke from a color when no ordinary stroke is set (internal/layout/svg_paint_ext.go). HTML text: colors the -webkit-text-stroke outline of the run (Op.TextStroke) when the run has a stroke width and no -webkit-text-stroke-color or -webkit-text-stroke color is in effect (internal/layout/text_fill.go). Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21138,7 +21198,10 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -21156,6 +21219,10 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeColorAndImage"
         }
       ],
       "status": "implemented",
@@ -21475,7 +21542,7 @@
         "<paint>#"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared; fill-color, fill-image (same-document url(#id)), stroke-color, and stroke-image paint onto SVG shapes when no ordinary fill/stroke is set; showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient paints the -webkit-text-stroke outline of the element's text runs, so the run needs a stroke width (-webkit-text-stroke-width or -webkit-text-stroke). A run carries it as a TextFill, read through Op.TextStrokeFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by stroke-break and independent of later translation (internal/layout/text_fill.go). Only the first item of a list paints, and only a gradient paints on HTML text; a color, none or url() leaves the run's own color. The ownframe replay painter draws a run that is rotated or has a CSS transform in its flat color, while its software painter draws the gradient through the glyphs. A run with text-shadow forms a group of its own, because its shadow runs sit between the text runs and end the group. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21485,7 +21552,10 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -21503,6 +21573,14 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillImageReachesTheDisplayList"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeColorAndImage"
         }
       ],
       "status": "implemented",

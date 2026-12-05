@@ -31,6 +31,10 @@ type opExtra struct {
 	// TextStrokeWidth and TextStrokeColor are the glyph outline of a text op.
 	TextStrokeWidth float64
 	TextStrokeColor [3]float64
+	// TextFill and TextStrokeFill are the gradient images that paint the
+	// glyphs and the outline of a text op (text_fill.go). Nil for a flat run.
+	TextFill       *TextFill
+	TextStrokeFill *TextFill
 	// FontFeatures is the canonical OpenType feature list string built from
 	// font-feature-settings / font-kerning / font-variant-* for the shaper.
 	FontFeatures string

@@ -173,7 +173,7 @@ func normalizeSvgPaintDeclared(prop, value string) (string, bool) {
 // empty item makes the whole list invalid.
 func svgPaintList(text string, item func(string) (string, bool)) (string, bool) {
 	parts := splitCommaRespectParens(text)
-	if len(parts) == 0 || strings.Count(text, ",") != len(parts)-1 {
+	if len(parts) == 0 || topLevelCommas(text) != len(parts)-1 {
 		return "", false
 	}
 
@@ -191,6 +191,25 @@ func svgPaintList(text string, item func(string) (string, bool)) (string, bool) 
 	return strings.Join(out, ", "), true
 }
 
+// topLevelCommas counts the commas outside parentheses, so a gradient's own
+// arguments do not read as list separators.
+func topLevelCommas(text string) int {
+	depth, count := 0, 0
+
+	for _, char := range text {
+		switch {
+		case char == '(':
+			depth++
+		case char == ')' && depth > 0:
+			depth--
+		case char == ',' && depth == 0:
+			count++
+		}
+	}
+
+	return count
+}
+
 // svgPaintColorText accepts one color the engine can read, kept as written but
 // lowercase.
 func svgPaintColorText(text string) (string, bool) {
@@ -202,13 +221,23 @@ func svgPaintColorText(text string) (string, bool) {
 }
 
 // svgPaintLayer accepts one <paint>: none, context-fill, context-stroke, a
-// color, or url(...) with an optional none or color fallback.
+// CSS gradient, a color, or url(...) with an optional none or color fallback.
 func svgPaintLayer(text string) (string, bool) {
 	lower := strings.ToLower(text)
 
 	switch lower {
 	case "none", "context-fill", "context-stroke":
 		return lower, true
+	}
+
+	// A CSS gradient is an <image>, which <paint> allows. It paints HTML text
+	// (text_fill.go); an SVG shape has no equivalent and keeps its color.
+	if isGradientFunc(text) {
+		if gradientParses(text) {
+			return text, true
+		}
+
+		return "", false
 	}
 
 	if strings.HasPrefix(lower, "url(") {
@@ -365,9 +394,12 @@ func svgDashAdjust(text string) (string, bool) {
 
 // svgPaintFirst returns the first item of a stored comma list.
 func svgPaintFirst(text string) string {
-	first, _, _ := strings.Cut(text, ",")
+	parts := splitCommaRespectParens(text)
+	if len(parts) == 0 {
+		return ""
+	}
 
-	return strings.TrimSpace(first)
+	return strings.TrimSpace(parts[0])
 }
 
 // svgPaintAttr turns one stored paint item into the value of an SVG fill or

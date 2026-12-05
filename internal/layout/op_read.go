@@ -74,7 +74,35 @@ func sameExtraMeta(left, right *opExtra) bool {
 		left.FontFeatures == right.FontFeatures &&
 		left.TextLanguage == right.TextLanguage &&
 		left.TextAutospace == right.TextAutospace &&
-		left.TextTransform == right.TextTransform
+		left.TextTransform == right.TextTransform &&
+		left.TextStrokeWidth == right.TextStrokeWidth &&
+		left.TextStrokeColor == right.TextStrokeColor &&
+		sameTextFill(left.TextFill, right.TextFill) &&
+		sameTextFill(left.TextStrokeFill, right.TextStrokeFill)
+}
+
+// sameTextFill reports whether two gradient text paints cover the same
+// rectangle with the same image. Ops of one group share the image bytes, so
+// the pointer check settles the common case.
+func sameTextFill(left, right *TextFill) bool {
+	if left == right {
+		return true
+	}
+
+	if left == nil || right == nil {
+		return false
+	}
+
+	if left.X != right.X || left.Y != right.Y || left.W != right.W || left.H != right.H ||
+		len(left.Image) != len(right.Image) {
+		return false
+	}
+
+	if len(left.Image) == 0 || &left.Image[0] == &right.Image[0] {
+		return true
+	}
+
+	return bytes.Equal(left.Image, right.Image)
 }
 
 func sameExtraImages(left, right *opExtra) (bool, bool) {
