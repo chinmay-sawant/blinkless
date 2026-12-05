@@ -231,11 +231,10 @@ func draftPositiveInteger(text string) (string, bool) {
 	return strconv.Itoa(n), true
 }
 
-// draftBlockStep reads the block-step shorthand: each of size, insert, align
-// and round at most once, in any order. The stored text lists them in the
-// order size, insert, align, round. A part left out keeps its initial value
-// and is not written.
-func draftBlockStep(text string) (string, bool) {
+// parseBlockStepParts splits the block-step shorthand into its four longhand
+// values (size, insert, align, round), returning empty strings for omitted
+// parts.
+func parseBlockStepParts(text string) (string, string, string, string, bool) {
 	var size, insert, align, round string
 
 	for _, token := range strings.Fields(text) {
@@ -244,40 +243,57 @@ func draftBlockStep(text string) (string, bool) {
 		switch {
 		case isOneOf(lower, "margin-box", "padding-box", "content-box"):
 			if insert != "" {
-				return "", false
+				return "", "", "", "", false
 			}
 
 			insert = lower
 		case isOneOf(lower, "center", "start", "end"):
 			if align != "" {
-				return "", false
+				return "", "", "", "", false
 			}
 
 			align = lower
 		case isOneOf(lower, "up", "down", "nearest"):
 			if round != "" {
-				return "", false
+				return "", "", "", "", false
 			}
 
 			round = lower
 		case lower == "auto":
 			if align != "" {
-				return "", false
+				return "", "", "", "", false
 			}
 
 			align = lower
 		default:
 			if size != "" {
-				return "", false
+				return "", "", "", "", false
 			}
 
 			part, ok := draftNoneOrLength(lower)
 			if !ok {
-				return "", false
+				return "", "", "", "", false
 			}
 
 			size = part
 		}
+	}
+
+	if size == "" && insert == "" && align == "" && round == "" {
+		return "", "", "", "", false
+	}
+
+	return size, insert, align, round, true
+}
+
+// draftBlockStep reads the block-step shorthand: each of size, insert, align
+// and round at most once, in any order. The stored text lists them in the
+// order size, insert, align, round. A part left out keeps its initial value
+// and is not written.
+func draftBlockStep(text string) (string, bool) {
+	size, insert, align, round, ok := parseBlockStepParts(text)
+	if !ok {
+		return "", false
 	}
 
 	parts := make([]string, 0, 4)
@@ -289,6 +305,55 @@ func draftBlockStep(text string) (string, bool) {
 	}
 
 	return strings.Join(parts, " "), len(parts) > 0
+}
+
+// applyDraftShorthand expands block-step into block-step-size,
+// block-step-insert, block-step-align, and block-step-round. Omitted parts
+// reset to their CSS Rhythm Level 1 initial values (none, margin-box, auto,
+// up), and CSS-wide keywords propagate to all four longhands.
+func applyDraftShorthand(style *ResolvedStyle, prop, value string, parent *ResolvedStyle, hasParent bool) {
+	if prop != declPropBlockStep {
+		return
+	}
+
+	keyword := strings.ToLower(strings.TrimSpace(value))
+	if cssWideKeyword(keyword) {
+		for _, lp := range []string{
+			declPropBlockStepSize, declPropBlockStepInsert,
+			declPropBlockStepAlign, declPropBlockStepRound,
+		} {
+			applyDeclaredProps(style, lp, keyword, parent, hasParent)
+		}
+
+		return
+	}
+
+	size, insert, align, round, ok := parseBlockStepParts(strings.TrimSpace(value))
+	if !ok {
+		return
+	}
+
+	if size == "" {
+		size = "none"
+	}
+
+	if insert == "" {
+		insert = "margin-box"
+	}
+
+	if align == "" {
+		align = "auto"
+	}
+
+	if round == "" {
+		round = "up"
+	}
+
+	store := style.ensureDeclared()
+	store.BlockStepSize = size
+	store.BlockStepInsert = insert
+	store.BlockStepAlign = align
+	store.BlockStepRound = round
 }
 
 // draftMinIntrinsicSizing accepts legacy, or zero-if-scroll and

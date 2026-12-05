@@ -93,6 +93,7 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 		if val == "" && style.Declared == nil {
 			applySpeechShorthand(style, prop, value, parent, hasParent)
 			applyScrollShorthand(style, prop, value, parent, hasParent)
+			applyDraftShorthand(style, prop, value, parent, hasParent)
 
 			return true
 		}
@@ -100,6 +101,7 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 		*declaredField(style.ensureDeclared(), prop) = val
 		applySpeechShorthand(style, prop, value, parent, hasParent)
 		applyScrollShorthand(style, prop, value, parent, hasParent)
+		applyDraftShorthand(style, prop, value, parent, hasParent)
 	case takeParent || keyword == cssKeywordInitial || keyword == cssKeywordUnset:
 		if style.Declared != nil {
 			*declaredField(style.Declared, prop) = ""
@@ -107,6 +109,7 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 
 		applySpeechShorthand(style, prop, value, parent, hasParent)
 		applyScrollShorthand(style, prop, value, parent, hasParent)
+		applyDraftShorthand(style, prop, value, parent, hasParent)
 	default:
 		if text, ok := normalizeDeclared(prop, value); ok {
 			if prop == declPropMathDepth {
@@ -119,6 +122,7 @@ func applyDeclaredProps(style *ResolvedStyle, prop, value string, parent *Resolv
 
 			applySpeechShorthand(style, prop, value, parent, hasParent)
 			applyScrollShorthand(style, prop, value, parent, hasParent)
+			applyDraftShorthand(style, prop, value, parent, hasParent)
 		}
 	}
 

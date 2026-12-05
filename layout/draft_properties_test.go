@@ -121,3 +121,26 @@ func TestFlexLineCountCapsLines(t *testing.T) {
 		t.Errorf("flex-line-count:1: %d lines, want 1", got)
 	}
 }
+
+// TestBlockStepShorthand checks that block-step expands to its four longhands,
+// fills omitted sub-values with their CSS Rhythm 1 initial values, and lets a
+// later longhand override cleanly.
+func TestBlockStepShorthand(t *testing.T) {
+	t.Parallel()
+
+	display := renderDisplay(t, `<div id="a">x</div><div id="b">y</div>`,
+		`#a{block-step:24px margin-box center nearest}`+
+			`#b{block-step:16px;block-step-round:down}`)
+
+	a := boxByID(t, display, "a").Declared
+	if a["block-step-size"] != "24px" || a["block-step-insert"] != "margin-box" ||
+		a["block-step-align"] != "center" || a["block-step-round"] != "nearest" {
+		t.Errorf("block-step full expansion mismatch: %+v", a)
+	}
+
+	b := boxByID(t, display, "b").Declared
+	if b["block-step-size"] != "16px" || b["block-step-insert"] != "margin-box" ||
+		b["block-step-align"] != "auto" || b["block-step-round"] != "down" {
+		t.Errorf("block-step partial + override mismatch: %+v", b)
+	}
+}
