@@ -454,7 +454,7 @@ func (e *engine) emitInlineTextRun(
 		textOp.setXform(Matrix2D{A: widthScale, D: 1})
 	}
 
-	textOp = textOp.withTextPaint(item.style, ascent, descent, item.lineTop, paintBaseline)
+	textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, paintBaseline)
 	e.add(textOp)
 
 	if item.href != "" {
@@ -486,6 +486,8 @@ func (e *engine) emitTextShadowRuns(
 		if opacity > 0 && opacity < 1 {
 			shadowOp.setPaintOpacity(opacity)
 		}
+
+		shadowOp.detachExtra().TextShadow = true
 
 		e.add(shadowOp)
 	}

@@ -35,6 +35,10 @@ type opExtra struct {
 	// glyphs and the outline of a text op (text_fill.go). Nil for a flat run.
 	TextFill       *TextFill
 	TextStrokeFill *TextFill
+	// TextShadow marks a text-shadow copy of a run. Layout reads it to let
+	// shadows sit inside a gradient text group (text_fill.go); it is not a
+	// paint input, so the op comparison and stamp ignore it.
+	TextShadow bool
 	// FontFeatures is the canonical OpenType feature list string built from
 	// font-feature-settings / font-kerning / font-variant-* for the shaper.
 	FontFeatures string

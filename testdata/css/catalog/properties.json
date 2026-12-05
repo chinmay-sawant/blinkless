@@ -9661,7 +9661,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) fill-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient fill-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge (internal/layout/text_fill.go)."
+        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) fill-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient or url() image fill-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge; the text-shadow copies of a run sit inside the group and do not end it (internal/layout/text_fill.go)."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9735,7 +9735,7 @@
         "<color>"
       ],
       "limitations": [
-        "SVG: paints a shape or text fill from a color when no ordinary fill is set (internal/layout/svg_paint_ext.go). HTML text: replaces the R, G, B of the element's OpText runs, so the text paints in that color, unless an ordinary color rule is closer: a color on the element itself, or on an ancestor nearer than the fill-color, wins (internal/layout/text_fill.go). A fill-image gradient on the same text paints over it. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: paints a shape or text fill from a color when no ordinary fill is set (internal/layout/svg_paint_ext.go). HTML text: replaces the R, G, B of the element's OpText runs, so the text paints in that color, unless an ordinary color rule is closer: a color on the element itself, or on an ancestor nearer than the fill-color, wins (internal/layout/text_fill.go). A fill-image gradient or image on the same text paints over it, and a plain color fill-image replaces it. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9783,7 +9783,7 @@
         "<paint>#"
       ],
       "limitations": [
-        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient (linear, radial or conic, repeating or not) paints the glyphs of the element's text runs. A run carries it as a TextFill, read through Op.TextFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by fill-break and independent of later translation (internal/layout/text_fill.go). The run color stays on the op as the flat fallback for a host that ignores the gradient. Only the first item of a list paints, and only a gradient paints on HTML text; a color, none or url() leaves the run's own color. The ownframe replay painter draws a run that is rotated or has a CSS transform in its flat color, while its software painter draws the gradient through the glyphs. A run with text-shadow forms a group of its own, because its shadow runs sit between the text runs and end the group. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient (linear, radial or conic, repeating or not) paints the glyphs of the element's text runs. A run carries it as a TextFill, read through Op.TextFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by fill-break and independent of later translation (internal/layout/text_fill.go). The run color stays on the op as the flat fallback for a host that ignores the gradient. Only the first item of a list paints. On HTML text a url() raster or SVG image (loaded through the same resolver and decoder as background-image: url(), so a host with no resolver loads nothing; url(#id) names a paint server and is skipped) paints the glyphs the same way: the encoded image and the rectangle of its fill-break group, which the host stretches it to; fill-repeat, fill-size, fill-position and fill-origin are not applied to text, and an image that fails to load paints the optional fallback color after the url() or else the run color. A plain color (or none) is a flat paint and follows the fill-color precedence: it recolors the run unless an ordinary color rule is closer, and it layers above fill-color on one element. The ownframe replay painter draws a run that is rotated or has a CSS transform in its flat color, while its software painter draws the image through the glyphs. The text-shadow copies of a run do not split a group and are never painted with the image: a shadow is the plain shadow color. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9830,6 +9830,38 @@
         {
           "file": "internal/layout/text_fill_test.go",
           "name": "TestTextFillBoundingBoxSharesUnionBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorValueActsLikeFillColor"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorValuePrecedence"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillURLImageFillsTheGroup"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillURLImageBreaks"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillURLImageFallsBack"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillShadowDoesNotSplitTheGroup"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillURLImageReachesTheDisplayList"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillShadowSharesOneRectangle"
         }
       ],
       "status": "implemented",
@@ -21110,7 +21142,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) stroke-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient stroke-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge (internal/layout/text_fill.go)."
+        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) stroke-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient or url() image stroke-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge; the text-shadow copies of a run sit inside the group and do not end it (internal/layout/text_fill.go)."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21542,7 +21574,7 @@
         "<paint>#"
       ],
       "limitations": [
-        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient paints the -webkit-text-stroke outline of the element's text runs, so the run needs a stroke width (-webkit-text-stroke-width or -webkit-text-stroke). A run carries it as a TextFill, read through Op.TextStrokeFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by stroke-break and independent of later translation (internal/layout/text_fill.go). Only the first item of a list paints, and only a gradient paints on HTML text; a color, none or url() leaves the run's own color. The ownframe replay painter draws a run that is rotated or has a CSS transform in its flat color, while its software painter draws the gradient through the glyphs. A run with text-shadow forms a group of its own, because its shadow runs sit between the text runs and end the group. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
+        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient paints the -webkit-text-stroke outline of the element's text runs, so the run needs a stroke width (-webkit-text-stroke-width or -webkit-text-stroke). A run carries it as a TextFill, read through Op.TextStrokeFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by stroke-break and independent of later translation (internal/layout/text_fill.go). Only the first item of a list paints. On HTML text a url() raster or SVG image (loaded through the same resolver and decoder as background-image: url(), so a host with no resolver loads nothing; url(#id) names a paint server and is skipped) paints the outline the same way: the encoded image and the rectangle of its stroke-break group, which the host stretches it to; stroke-repeat, stroke-size, stroke-position and stroke-origin are not applied to text, and an image that fails to load paints the optional fallback color after the url() as the outline color or else leaves the outline color alone. A plain color (or none) is a flat paint and colors the outline like stroke-color, unless the run has its own -webkit-text-stroke-color; it layers above stroke-color on one element. The ownframe replay painter draws a run that is rotated or has a CSS transform in its flat color, while its software painter draws the image through the glyphs. The text-shadow copies of a run do not split a group and are never painted with the image: a shadow is the plain shadow color. Showcased on the svg-paint tab in ownframe/examples/blinkless-all."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21581,6 +21613,14 @@
         {
           "file": "internal/layout/text_fill_test.go",
           "name": "TestTextStrokeColorAndImage"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeImageColor"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeURLImage"
         }
       ],
       "status": "implemented",

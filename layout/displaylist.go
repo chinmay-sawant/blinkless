@@ -62,14 +62,17 @@ const printFitMinOverflowPt = 0.1
 // derived state, and any op of a shared or retained Display, must change only
 // through the Set* methods or a new layout.
 //
-// A text op that paints its glyphs with a CSS gradient (fill-image, or
-// stroke-image for the -webkit-text-stroke outline) answers TextFillImage
-// (TextStrokeFillImage) with an OpImage-kind op in canvas points: the encoded
-// gradient and the rectangle it covers, already placed for the op's
-// fill-break (bounding-box, slice, or clone). A host draws the glyphs as a
-// mask over that image; the op's own R, G, B stays the flat fallback. A run
-// without a gradient answers false, so a consumer that never asks paints the
-// flat color as before.
+// A text op that paints its glyphs with a CSS gradient or a url() image
+// (fill-image, or stroke-image for the -webkit-text-stroke outline) answers
+// TextFillImage (TextStrokeFillImage) with an OpImage-kind op in canvas
+// points: the encoded gradient or image (IsJPEG set for a JPEG) and the
+// rectangle it covers, already placed for the op's fill-break (bounding-box,
+// slice, or clone). A host scales the image to that rectangle, so a url()
+// image is stretched, and draws the glyphs as a mask over it; the op's own R,
+// G, B stays the flat fallback. A plain color fill-image is not an image: it
+// already sits in the op's R, G, B. A run without an image answers false, so
+// a consumer that never asks paints the flat color as before. The text-shadow
+// copies of a run answer false: a shadow is the plain shadow color.
 //
 // An element group is read through the existing Group, GroupBoundary,
 // IsGroupBegin, and IsGroupEnd methods, which are also nil-safe.
