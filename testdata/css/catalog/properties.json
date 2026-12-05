@@ -9661,7 +9661,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared only. Nothing paints: a break only matters for a box split across lines or pages, and an SVG shape is never split."
+        "Painted for an SVG <text> whose content has several text chunks (lines started by a tspan with its own x or y) and a url(#id) fill-image that names a linearGradient or radialGradient in objectBoundingBox units: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A fragment box is the ink bounds of its glyph outlines. The break is read from the <text> element only (attribute, inline style or stylesheet), not from a tspan or an ancestor group, and only the first paint of a list paints (internal/svg/text_outline_break.go). A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. HTML inline text does not paint fill-image at all, so a break has no effect on wrapped HTML text."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -9671,7 +9671,9 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/text_outline.go",
+        "internal/svg/text_outline_break.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -9689,6 +9691,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakFillPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakStrokePaints"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakFillModes"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakStrokeModes"
         }
       ],
       "status": "implemented",
@@ -21051,7 +21069,7 @@
         "bounding-box | slice | clone"
       ],
       "limitations": [
-        "Parsed, normalized, inherited, and exported on Box.Declared only. Nothing paints: a break only matters for a box split across lines or pages, and an SVG shape is never split."
+        "Painted for an SVG <text> whose content has several text chunks (lines started by a tspan with its own x or y) and a url(#id) stroke-image that names a linearGradient or radialGradient in objectBoundingBox units: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A fragment box is the ink bounds of its glyph outlines. The break is read from the <text> element only (attribute, inline style or stylesheet), not from a tspan or an ancestor group, and only the first paint of a list paints (internal/svg/text_outline_break.go). A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. HTML inline text does not paint stroke-image at all, so a break has no effect on wrapped HTML text."
       ],
       "source": [
         "internal/layout/declared_fields.go",
@@ -21061,7 +21079,9 @@
         "layout/layout.go",
         "internal/layout/declared_svgpaint.go",
         "internal/layout/svg_paint_ext.go",
-        "internal/layout/layout_svg.go"
+        "internal/layout/layout_svg.go",
+        "internal/svg/text_outline.go",
+        "internal/svg/text_outline_break.go"
       ],
       "handlers": [
         "applyDeclaredProps",
@@ -21079,6 +21099,22 @@
         {
           "file": "internal/layout/svg_paint_ext_test.go",
           "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakFillPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakStrokePaints"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakFillModes"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakStrokeModes"
         }
       ],
       "status": "implemented",

@@ -117,7 +117,7 @@ func TestSvgPaintExtShapingAttrs(t *testing.T) {
 			[]string{`fill-repeat="space"`, `fill-size="10px 12px"`, `fill-position="center"`, `fill-origin="stroke-box"`}, nil},
 		{"stroke tiles", `#r{stroke-repeat:no-repeat;stroke-size:8px}`, []string{`stroke-repeat="no-repeat"`, `stroke-size="8px"`}, nil},
 		{"first layer only", `#r{fill-size:10px 12px, 5px}`, []string{`fill-size="10px 12px"`}, []string{`5px`}},
-		{"break stays exported", `#r{fill-break:slice;stroke-break:clone}`, nil, []string{`fill-break`, `stroke-break`}},
+		{"break is not written on a shape", `#r{fill-break:slice;stroke-break:clone}`, nil, []string{`fill-break`, `stroke-break`}},
 	}
 
 	for _, tc := range cases {

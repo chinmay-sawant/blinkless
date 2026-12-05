@@ -39,8 +39,11 @@ func svgPaintExtTarget(name string) bool {
 //	fill-/stroke- origin, position, repeat, size
 //	                                 tile a url(#id) gradient paint
 //
-// fill-break and stroke-break only matter for a box split across lines or
-// pages, and an SVG shape is never split, so they stay on Box.Declared only.
+// fill-break and stroke-break say how a gradient paint spreads over the
+// fragments of one broken element. A shape is one fragment, so they are
+// written for text elements only, where a <text> with several text chunks has
+// fragments to place the paint across (internal/svg/text_outline_break.go). On
+// a shape they stay on Box.Declared only.
 func (e *engine) writeSVGPaintExtAttrs(
 	buf *bytes.Buffer, node *html.Node, written *svgWrittenSet, decls *svgStyleDecls,
 ) {
@@ -74,6 +77,17 @@ func (e *engine) writeSVGPaintExtAttrs(
 
 	if svgMarkedShape(node.Name) {
 		writeSVGPaintExtShaping(buf, declared, written)
+	}
+
+	if svgTextContentElement(node.Name) {
+		for _, item := range []struct{ attr, value string }{
+			{"fill-break", declared.FillBreak}, {"stroke-break", declared.StrokeBreak},
+		} {
+			if item.value != "" && !written.has(item.attr) {
+				fmt.Fprintf(buf, ` %s="%s"`, item.attr, escapeXML(item.value))
+				written.mark(item.attr)
+			}
+		}
 	}
 }
 

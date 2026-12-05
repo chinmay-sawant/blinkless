@@ -351,6 +351,8 @@ type paintExtGradient struct {
 type paintExtCtx struct {
 	grads map[string]*paintExtGradient
 	next  int
+	// idPrefix starts the ids of the gradient copies; "" means the tile prefix.
+	idPrefix string
 }
 
 // paintExtCollectGradients indexes the plain gradients of data by id. A
@@ -469,7 +471,12 @@ func (c *paintExtCtx) mapGradient(grad *paintExtGradient, box, piece canvas.Rect
 	}
 
 	c.next++
-	id := "blinkless-tile-" + strconv.Itoa(c.next)
+	prefix := c.idPrefix
+	if prefix == "" {
+		prefix = "blinkless-tile-"
+	}
+
+	id := prefix + strconv.Itoa(c.next)
 
 	var head string
 
