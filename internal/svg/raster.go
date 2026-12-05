@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/tdewolff/canvas"
-	"github.com/tdewolff/canvas/renderers/rasterizer"
 )
 
 const (
@@ -445,7 +444,7 @@ func rasterizeCanvas(ctx context.Context, data []byte, maxSide int) (pngBytes []
 		return nil, 0, 0, fmt.Errorf("svg raster: %w", err)
 	}
 
-	img := rasterizer.Draw(svgCanvas, canvas.DPMM(dpmm), nil)
+	img := drawCanvas(svgCanvas, canvas.DPMM(dpmm))
 	bounds := img.Bounds()
 
 	pixW, pixH := bounds.Dx(), bounds.Dy()

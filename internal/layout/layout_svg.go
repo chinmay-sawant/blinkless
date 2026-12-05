@@ -349,6 +349,7 @@ func (e *engine) writeSVGNode(b *bytes.Buffer, node *html.Node, paint *svgPaintP
 		if node.Name == cssTagSVG && !written.has("xmlns") {
 			b.WriteString(` xmlns="http://www.w3.org/2000/svg"`)
 		}
+		e.writeSVGPaintExtAttrs(b, node, &written, &decls)
 		e.writeSVGPresentationAttrs(b, node, &written, &decls, &geomSkip, paint)
 		e.writeSVGLeftoverAttrs(b, node, &written, &decls)
 		writeSVGExtraPresentationAttrs(b, node, &written, &decls)

@@ -128,6 +128,184 @@ type declaredStyle struct {
 	CopyInto string
 	// block-ellipsis (frag).
 	BlockEllipsis string
+	// block-step (draft).
+	BlockStep string
+	// block-step-align (draft).
+	BlockStepAlign string
+	// block-step-insert (draft).
+	BlockStepInsert string
+	// block-step-round (draft).
+	BlockStepRound string
+	// block-step-size (draft).
+	BlockStepSize string
+	// line-height-step (draft).
+	LineHeightStep string
+	// box-snap (draft).
+	BoxSnap string
+	// line-grid (draft).
+	LineGrid string
+	// line-snap (draft).
+	LineSnap string
+	// flex-line-count (draft).
+	FlexLineCount string
+	// frame-sizing (draft).
+	FrameSizing string
+	// min-intrinsic-sizing (draft).
+	MinIntrinsicSizing string
+	// interpolate-size (draft).
+	InterpolateSize string
+	// math-depth (draft).
+	MathDepth string
+	// math-shift (draft).
+	MathShift string
+	// math-style (draft).
+	MathStyle string
+	// fill-break (svgpaint).
+	FillBreak string
+	// fill-color (svgpaint).
+	FillColor string
+	// fill-image (svgpaint).
+	FillImage string
+	// fill-origin (svgpaint).
+	FillOrigin string
+	// fill-position (svgpaint).
+	FillPosition string
+	// fill-repeat (svgpaint).
+	FillRepeat string
+	// fill-size (svgpaint).
+	FillSize string
+	// stroke-align (svgpaint).
+	StrokeAlign string
+	// stroke-alignment (svgpaint).
+	StrokeAlignment string
+	// stroke-break (svgpaint).
+	StrokeBreak string
+	// stroke-color (svgpaint).
+	StrokeColor string
+	// stroke-dash-corner (svgpaint).
+	StrokeDashCorner string
+	// stroke-dash-justify (svgpaint).
+	StrokeDashJustify string
+	// stroke-dashadjust (svgpaint).
+	StrokeDashAdjust string
+	// stroke-dashcorner (svgpaint).
+	StrokeDashCorner2 string
+	// stroke-image (svgpaint).
+	StrokeImage string
+	// stroke-origin (svgpaint).
+	StrokeOrigin string
+	// stroke-position (svgpaint).
+	StrokePosition string
+	// stroke-repeat (svgpaint).
+	StrokeRepeat string
+	// stroke-size (svgpaint).
+	StrokeSize string
+	// cue (speech).
+	Cue string
+	// cue-before (speech).
+	CueBefore string
+	// cue-after (speech).
+	CueAfter string
+	// pause (speech).
+	Pause string
+	// pause-before (speech).
+	PauseBefore string
+	// pause-after (speech).
+	PauseAfter string
+	// rest (speech).
+	Rest string
+	// rest-before (speech).
+	RestBefore string
+	// rest-after (speech).
+	RestAfter string
+	// speak (speech).
+	Speak string
+	// speak-as (speech).
+	SpeakAs string
+	// voice-balance (speech).
+	VoiceBalance string
+	// voice-duration (speech).
+	VoiceDuration string
+	// voice-family (speech).
+	VoiceFamily string
+	// voice-pitch (speech).
+	VoicePitch string
+	// voice-range (speech).
+	VoiceRange string
+	// voice-rate (speech).
+	VoiceRate string
+	// voice-stress (speech).
+	VoiceStress string
+	// voice-volume (speech).
+	VoiceVolume string
+	// overflow-anchor (scroll).
+	OverflowAnchor string
+	// overscroll-behavior (scroll).
+	OverscrollBehavior string
+	// overscroll-behavior-block (scroll).
+	OverscrollBehaviorBlock string
+	// overscroll-behavior-inline (scroll).
+	OverscrollBehaviorInline string
+	// overscroll-behavior-x (scroll).
+	OverscrollBehaviorX string
+	// overscroll-behavior-y (scroll).
+	OverscrollBehaviorY string
+	// scroll-axis-lock (scroll).
+	ScrollAxisLock string
+	// scroll-behavior (scroll).
+	ScrollBehavior string
+	// scroll-initial-target (scroll).
+	ScrollInitialTarget string
+	// scroll-marker-group (scroll).
+	ScrollMarkerGroup string
+	// scroll-margin-block (scroll).
+	ScrollMarginBlock string
+	// scroll-margin-block-end (scroll).
+	ScrollMarginBlockEnd string
+	// scroll-margin-block-start (scroll).
+	ScrollMarginBlockStart string
+	// scroll-margin-inline (scroll).
+	ScrollMarginInline string
+	// scroll-margin-inline-end (scroll).
+	ScrollMarginInlineEnd string
+	// scroll-margin-inline-start (scroll).
+	ScrollMarginInlineStart string
+	// scroll-padding (scroll).
+	ScrollPadding string
+	// scroll-padding-block (scroll).
+	ScrollPaddingBlock string
+	// scroll-padding-block-end (scroll).
+	ScrollPaddingBlockEnd string
+	// scroll-padding-block-start (scroll).
+	ScrollPaddingBlockStart string
+	// scroll-padding-bottom (scroll).
+	ScrollPaddingBottom string
+	// scroll-padding-inline (scroll).
+	ScrollPaddingInline string
+	// scroll-padding-inline-end (scroll).
+	ScrollPaddingInlineEnd string
+	// scroll-padding-inline-start (scroll).
+	ScrollPaddingInlineStart string
+	// scroll-padding-left (scroll).
+	ScrollPaddingLeft string
+	// scroll-padding-right (scroll).
+	ScrollPaddingRight string
+	// scroll-padding-top (scroll).
+	ScrollPaddingTop string
+	// scroll-snap-align (scroll).
+	ScrollSnapAlign string
+	// scroll-snap-stop (scroll).
+	ScrollSnapStop string
+	// scroll-snap-type (scroll).
+	ScrollSnapType string
+	// scroll-target-group (scroll).
+	ScrollTargetGroup string
+	// scrollbar-color (scroll).
+	ScrollbarColor string
+	// scrollbar-gutter (scroll).
+	ScrollbarGutter string
+	// scrollbar-width (scroll).
+	ScrollbarWidth string
 }
 
 // Declared property groups. A group owns one normalizer file.
@@ -138,6 +316,7 @@ const (
 	declaredGroupSvg    = "svg"
 	declaredGroupMotion = "motion"
 	declaredGroupFrag   = "frag"
+	declaredGroupDraft  = "draft"
 )
 
 // Property names the declared store owns. The five bookmark and footnote
@@ -202,7 +381,7 @@ const (
 )
 
 // declaredPropCount is the number of stored properties.
-const declaredPropCount = 61
+const declaredPropCount = 150
 
 var cachedDeclaredPropNames = buildDeclaredPropNames()
 
@@ -219,6 +398,10 @@ func buildDeclaredPropNames() []string {
 	out = append(out, declaredSvgNames()...)
 	out = append(out, declaredMotionNames()...)
 	out = append(out, declaredFragNames()...)
+	out = append(out, declaredDraftNames()...)
+	out = append(out, declaredSvgPaintNames()...)
+	out = append(out, declaredSpeechNames()...)
+	out = append(out, declaredScrollNames()...)
 
 	return out
 }
@@ -320,7 +503,7 @@ func declaredFragNames() []string {
 	}
 }
 
-var cachedDeclaredInheritedNames = []string{
+var cachedDeclaredInheritedNames = append([]string{
 	declPropCaretAnimation,
 	declPropCaretShape,
 	declPropWebkitTextSizeAdjust,
@@ -329,7 +512,7 @@ var cachedDeclaredInheritedNames = []string{
 	declPropTextRendering,
 	declPropGlyphOrientationVertical,
 	declPropBlockEllipsis,
-}
+}, append(append(append(declaredDraftInheritedNames(), declaredSvgPaintNames()...), declaredSpeechInheritedNames()...), declaredScrollInheritedNames()...)...)
 
 // declaredInheritedNames lists the properties that inherit by default.
 func declaredInheritedNames() []string {
@@ -344,7 +527,7 @@ func declaredInheritsByDefault(prop string) bool {
 		return true
 	}
 
-	return false
+	return declaredDraftInherits(prop) || declaredSvgPaintProp(prop) || declaredSpeechInherits(prop) || declaredScrollInherits(prop)
 }
 
 // declaredGroupOf returns the group of a stored property, or "".
@@ -378,6 +561,22 @@ func declaredGroupOf(prop string) string {
 		return declaredGroupFrag
 	}
 
+	if declaredDraftProp(prop) {
+		return declaredGroupDraft
+	}
+
+	if declaredSvgPaintProp(prop) {
+		return declaredGroupSvgPaint
+	}
+
+	if declaredSpeechProp(prop) {
+		return declaredGroupSpeech
+	}
+
+	if declaredScrollProp(prop) {
+		return declaredGroupScroll
+	}
+
 	return ""
 }
 
@@ -397,6 +596,14 @@ func declaredField(store *declaredStyle, prop string) *string {
 		return declaredMotionField(store, prop)
 	case declaredGroupFrag:
 		return declaredFragField(store, prop)
+	case declaredGroupDraft:
+		return declaredDraftField(store, prop)
+	case declaredGroupSvgPaint:
+		return declaredSvgPaintField(store, prop)
+	case declaredGroupSpeech:
+		return declaredSpeechField(store, prop)
+	case declaredGroupScroll:
+		return declaredScrollField(store, prop)
 	}
 
 	return nil

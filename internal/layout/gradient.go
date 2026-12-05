@@ -51,6 +51,27 @@ func isGradientFunc(val string) bool {
 		strings.HasPrefix(low, "repeating-conic-gradient(")
 }
 
+// gradientParses reports whether raw is one gradient function the engine can
+// rasterize.
+func gradientParses(raw string) bool {
+	// The parsers slice off the closing parenthesis without checking it.
+	if !strings.HasSuffix(strings.TrimSpace(raw), ")") {
+		return false
+	}
+
+	if _, ok := parseLinearGradient(raw, [3]float64{}); ok {
+		return true
+	}
+
+	if _, ok := parseRadialGradient(raw, [3]float64{}); ok {
+		return true
+	}
+
+	_, ok := parseConicGradient(raw, [3]float64{})
+
+	return ok
+}
+
 func isPureLinear1D(val string) (is1D bool, isVert bool) {
 	if !strings.Contains(val, "to bottom") && !strings.Contains(val, "to top") &&
 		!strings.Contains(val, "to right") && !strings.Contains(val, "to left") &&

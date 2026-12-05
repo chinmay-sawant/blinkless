@@ -74,6 +74,7 @@ func outlineSVGText(data []byte) []byte {
 
 	budget := maxOutlineGlyphs
 	changed := false
+	grads := textGradients(data)
 	stack := []textProps{{
 		families: nil, size: defaultOutlineFontSize, weight: cssNormalWeight, italic: false, anchor: "start", vertical: false,
 	}}
@@ -100,7 +101,7 @@ func outlineSVGText(data []byte) []byte {
 				stack = stack[:len(stack)-1]
 			}
 		case kind == svgTagOpen && local == "text":
-			stop, text := outlineTextElement(data, start, end, stack[len(stack)-1], &budget)
+			stop, text := outlineTextElement(data, start, end, stack[len(stack)-1], &budget, grads)
 			if stop > 0 && text != "" {
 				out.Write(data[flush:start])
 				out.WriteString(text)
@@ -259,7 +260,7 @@ func parseFontWeight(value string, parent int) int {
 // the index just past the closing tag and the replacement markup, or 0 and ""
 // when the element must stay for the strip pass.
 func outlineTextElement(
-	data []byte, start, end int, parent textProps, budget *int,
+	data []byte, start, end int, parent textProps, budget *int, grads *paintExtCtx,
 ) (int, string) {
 	attrs := emulateAttrMap(emulateParseAttrs(data, start+len("<text"), end))
 	props := textPropsFrom(parent, attrs)
@@ -275,8 +276,13 @@ func outlineTextElement(
 
 	var body strings.Builder
 
-	if !layoutTextRuns(&body, runs, budget) {
+	painted, ok := layoutTextRuns(&body, runs, budget, readTextPaint(attrs, grads))
+	if !ok {
 		return 0, ""
+	}
+
+	if painted {
+		attrs = withoutURLPaint(attrs)
 	}
 
 	return stop, `<g` + groupAttributes(attrs) + `>` + body.String() + `</g>`
@@ -291,7 +297,8 @@ func groupAttributes(attrs map[string]string) string {
 	for _, key := range sortedKeys(attrs) {
 		switch strings.ToLower(key) {
 		case "x", "y", "dx", "dy", "rotate", "textlength", "lengthadjust", "text-anchor", "font-family",
-			"font-size", "font-weight", "font-style", "style", "xml:space", "baseline-shift", "writing-mode":
+			"font-size", "font-weight", "font-style", "style", "xml:space", "baseline-shift", "writing-mode",
+			"fill-break", "stroke-break":
 			continue
 		}
 
@@ -550,10 +557,12 @@ type placedGlyph struct {
 
 // layoutTextRuns lays the runs out left to right, applies text-anchor to each
 // chunk, and writes one <path> per run. It returns false when the budget or a
-// font is missing, so the caller leaves the element for the strip pass.
-func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int) bool {
+// font is missing, so the caller leaves the element for the strip pass. painted
+// reports that url(#id) paints were written on the run paths (see
+// text_outline_break.go), so the caller drops them from the group.
+func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int, paint *textPaint) (painted, ok bool) {
 	if len(runs) == 0 {
-		return true
+		return false, true
 	}
 
 	paths := make([]strings.Builder, len(runs))
@@ -561,10 +570,19 @@ func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int) bool {
 	chunkStart := make([]float64, 0, len(runs))
 	chunkWidth := make([]float64, 0, len(runs))
 	chunkOf := make([]int, len(runs))
+	fragOf := make([]int, len(runs))
 
 	var penX, penY float64
 
+	fragment := 0
+
 	for index, run := range runs {
+		if index > 0 && textFragmentStart(run, penY) {
+			fragment++
+		}
+
+		fragOf[index] = fragment
+
 		if run.hasX {
 			penX = run.x
 		}
@@ -585,14 +603,14 @@ func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int) bool {
 
 		face := faceFor(run.props)
 		if face == nil || run.props.size <= 0 || run.props.size > maxOutlineFontSize {
-			return false
+			return false, false
 		}
 
 		scale := run.props.size / float64(face.UnitsPerEm())
 
 		for _, char := range run.text {
 			if *budget--; *budget < 0 {
-				return false
+				return false, false
 			}
 
 			glyphs[index] = append(glyphs[index], placedGlyph{run: index, x: penX, y: penY - run.shift})
@@ -613,21 +631,50 @@ func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int) bool {
 		}
 	}
 
+	data := make([]string, len(runs))
 	for index := range runs {
-		if paths[index].Len() == 0 {
+		data[index] = strings.TrimSpace(paths[index].String())
+	}
+
+	brk := paint.textBreakPaints(runs, data, fragOf)
+
+	for index := range runs {
+		if data[index] == "" {
 			continue
 		}
 
-		out.WriteString(`<path d="` + strings.TrimSpace(paths[index].String()) + `"`)
-
+		fill := ""
 		if runs[index].fill != "" {
-			out.WriteString(` fill="` + html.EscapeString(runs[index].fill) + `"`)
+			fill = html.EscapeString(runs[index].fill)
+		}
+
+		stroke := ""
+
+		if brk != nil {
+			out.WriteString(brk[index].defs)
+
+			if brk[index].fill != "" {
+				fill = html.EscapeString(brk[index].fill)
+			}
+
+			stroke = html.EscapeString(brk[index].stroke)
+			painted = painted || brk[index].fill != "" || brk[index].stroke != ""
+		}
+
+		out.WriteString(`<path d="` + data[index] + `"`)
+
+		if fill != "" {
+			out.WriteString(` fill="` + fill + `"`)
+		}
+
+		if stroke != "" {
+			out.WriteString(` stroke="` + stroke + `"`)
 		}
 
 		out.WriteString(`/>`)
 	}
 
-	return true
+	return painted, true
 }
 
 // anchorShift moves a chunk for text-anchor: middle centers it on its start
@@ -717,4 +764,15 @@ func rotateToOnCurve(contour []fonts.GlyphPoint) []fonts.GlyphPoint {
 
 func fmtNum(value float64) string {
 	return strconv.FormatFloat(value, 'f', 3, 64)
+}
+
+// textGradients indexes the gradients of a document that has text to paint
+// with one, or returns nil. The copies it writes get ids of their own so they
+// never meet the ones the tile emulation wrote.
+func textGradients(data []byte) *paintExtCtx {
+	if !bytesContainsFold(data, []byte("gradient")) || !bytesContainsFold(data, []byte("url(#")) {
+		return nil
+	}
+
+	return &paintExtCtx{grads: paintExtCollectGradients(data), idPrefix: "blinkless-break-"}
 }

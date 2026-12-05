@@ -783,6 +783,13 @@ type blockCounterDelta struct {
 }
 
 type engine struct {
+	// textFillAny is set once a run asks for a gradient or image text fill and
+	// stays set until the outermost block has resolved it; flowDepth counts the
+	// blocks being laid out. Together they let a page without such text skip
+	// the per-block resolution scan.
+	textFillAny bool
+	flowDepth   int
+
 	opts     Options
 	ctx      context.Context
 	err      error

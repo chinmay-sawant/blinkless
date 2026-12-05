@@ -608,6 +608,10 @@ type styleInlineText struct {
 	TextStrokeWidth    float64
 	TextStrokeColor    [3]float64
 	TextStrokeColorSet bool
+	// TextColorWins is true when an ordinary color rule (own or the nearest
+	// ancestor's) is more specific than any fill-color on the path, so a flat
+	// fill-color does not recolor the text (text_fill.go).
+	TextColorWins bool
 	// ContinueLines is the line limit an anonymous flex item inherits from a
 	// continue: -webkit-legacy parent. 0 means the item computes its own.
 	ContinueLines int

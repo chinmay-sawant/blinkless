@@ -1,7 +1,7 @@
 {
   "catalog": "blinkless-css-properties",
   "schema_version": 2,
-  "updated": "2026-11-02",
+  "updated": "2026-12-04",
   "scope": "Engine-registered CSS properties plus every property in the pinned upstream inventory. Motion rows marked blinkless+ownframe include tested runtime behavior in OwnFrame; rows marked blinkless-only describe Blinkless metadata without a runtime consumer.",
   "seed": {
     "date": "2026-10-09",
@@ -11,14 +11,14 @@
   "summary": {
     "properties": 785,
     "by_status": {
-      "implemented": 688,
+      "implemented": 777,
       "intentionally ignored": 8,
       "partial": 0,
-      "unsupported": 89
+      "unsupported": 0
     },
     "aliases": 38,
-    "engine_registered": 689,
-    "upstream_only": 96,
+    "engine_registered": 778,
+    "upstream_only": 7,
     "upstream": {
       "inventory": "webref-ed-css",
       "revision": "1f2ec8f74a80c14066b4c7d6822cee59f69fa03b",
@@ -3262,80 +3262,210 @@
     {
       "name": "block-step",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'block-step-size'> || <'block-step-insert'> || <'block-step-align'> || <'block-step-round'>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'block-step-size'> || <'block-step-insert'> || <'block-step-align'> || <'block-step-round'>"
     },
     {
       "name": "block-step-align",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | center | start | end"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | center | start | end"
     },
     {
       "name": "block-step-insert",
       "aliases": [],
-      "values": [],
+      "values": [
+        "margin-box | padding-box | content-box"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "margin-box | padding-box | content-box"
     },
     {
       "name": "block-step-round",
       "aliases": [],
-      "values": [],
+      "values": [
+        "up | down | nearest"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "up | down | nearest"
     },
     {
       "name": "block-step-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | <length [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | <length [0,∞]>"
     },
@@ -6074,16 +6204,42 @@
     {
       "name": "box-snap",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | block-start | block-end | center | baseline | last-baseline"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | block-start | block-end | center | baseline | last-baseline"
     },
@@ -8863,48 +9019,117 @@
     {
       "name": "cue",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'cue-before'> <'cue-after'>?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'cue-before'> <'cue-after'>?"
     },
     {
       "name": "cue-after",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<url> <decibel>? | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<url> <decibel>? | none"
     },
     {
       "name": "cue-before",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<url> <decibel>? | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<url> <decibel>? | none"
     },
@@ -9432,48 +9657,286 @@
     {
       "name": "fill-break",
       "aliases": [],
-      "values": [],
+      "values": [
+        "bounding-box | slice | clone"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) fill-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient or url() image fill-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge; the text-shadow copies of a run sit inside the group and do not end it (internal/layout/text_fill.go)."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/text_outline.go",
+        "internal/svg/text_outline_break.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakFillPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakStrokePaints"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakFillModes"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakStrokeModes"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillBoundingBoxSharesUnionBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillCloneGivesEachLineItsOwnBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillSliceLaysLinesEndToEnd"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "bounding-box | slice | clone"
     },
     {
       "name": "fill-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<color>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "SVG: paints a shape or text fill from a color when no ordinary fill is set (internal/layout/svg_paint_ext.go). HTML text: replaces the R, G, B of the element's OpText runs, so the text paints in that color, unless an ordinary color rule is closer: a color on the element itself, or on an ancestor nearer than the fill-color, wins (internal/layout/text_fill.go). A fill-image gradient or image on the same text paints over it, and a plain color fill-image replaces it. Showcased on the svg-paint tab in ownframe/examples/blinkless-all. Color syntax: anything the engine reads for color, including the space-separated rgb() and hsl() forms (rgb(0 255 0 / 50%), hsl(120 100% 50%)). Alpha: on HTML text the alpha of the color (rgba(), hsla(), #rrggbbaa, transparent, or a / alpha) is the Alpha of the run's op, which Op.Opacity folds in and every painter applies; a color under a gradient or image is only the fallback behind it, so its alpha is not applied there. On SVG the color is written as a hex fill attribute and the alpha as fill-opacity, multiplied by a fill-opacity the style sets; an opacity authored on the element stays."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorPrecedence"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintSpaceSeparatedColors"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintAlphaPrecedenceAndFallbacks"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_alpha_test.go",
+          "name": "TestSvgPaintExtSpaceSyntaxFill"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_alpha_test.go",
+          "name": "TestSvgPaintExtFillAlpha"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextPaintAlphaReachesTheDisplayList"
+        },
+        {
+          "file": "internal/css/color_space_syntax_test.go",
+          "name": "TestParseColorSpaceSyntax"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<color>"
     },
     {
       "name": "fill-image",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<paint>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient (linear, radial or conic, repeating or not) paints the glyphs of the element's text runs. A run carries it as a TextFill, read through Op.TextFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by fill-break and independent of later translation (internal/layout/text_fill.go). The run color stays on the op as the flat fallback for a host that ignores the gradient. Only the first item of a list paints. On HTML text a url() raster or SVG image (loaded through the same resolver and decoder as background-image: url(), so a host with no resolver loads nothing; url(#id) names a paint server and is skipped) paints the glyphs the same way: the encoded image and the rectangle of its fill-break group, which the host stretches it to when none of fill-repeat, fill-size and fill-position is set (with any of them the image arrives already sized, positioned and tiled, see those properties), and an image that fails to load paints the optional fallback color after the url() or else the run color. A plain color (or none) is a flat paint and follows the fill-color precedence: it recolors the run unless an ordinary color rule is closer, and it layers above fill-color on one element. A run that is rotated, scaled, skewed, projected in 3D or set in vertical writing keeps the image, which the host turns with the glyphs. The text-shadow copies of a run do not split a group and are never painted with the image: a shadow is the plain shadow color. Showcased on the svg-paint tab in ownframe/examples/blinkless-all. A plain color item takes the same syntax and alpha as fill-color (the alpha becomes the run's Alpha; on SVG fill-opacity)."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorPrecedence"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillRadialGradientRenders"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillImageReachesTheDisplayList"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillBoundingBoxSharesUnionBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorValueActsLikeFillColor"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillColorValuePrecedence"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillURLImageFillsTheGroup"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillURLImageBreaks"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillURLImageFallsBack"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillShadowDoesNotSplitTheGroup"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillURLImageReachesTheDisplayList"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillShadowSharesOneRectangle"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintSpaceSeparatedColors"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintAlphaPrecedenceAndFallbacks"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_alpha_test.go",
+          "name": "TestSvgPaintExtSpaceSyntaxFill"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_alpha_test.go",
+          "name": "TestSvgPaintExtFillAlpha"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextPaintAlphaReachesTheDisplayList"
+        },
+        {
+          "file": "internal/css/color_space_syntax_test.go",
+          "name": "TestParseColorSpaceSyntax"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<paint>#"
     },
@@ -9503,48 +9966,270 @@
     {
       "name": "fill-origin",
       "aliases": [],
-      "values": [],
+      "values": [
+        "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the fill-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. fill-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; fill-position places the first tile (keywords, lengths, percentages, edge offsets); fill-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
     },
     {
       "name": "fill-position",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<position>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the fill-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. fill-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; fill-position places the first tile (keywords, lengths, percentages, edge offsets); fill-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<position>#"
     },
     {
       "name": "fill-repeat",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<repeat-style>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the fill-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. fill-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; fill-position places the first tile (keywords, lengths, percentages, edge offsets); fill-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<repeat-style>#"
     },
@@ -9582,16 +10267,90 @@
     {
       "name": "fill-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<bg-size>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) fill that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the fill-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. fill-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; fill-position places the first tile (keywords, lengths, percentages, edge offsets); fill-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtGradientTilesPaint"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<bg-size>#"
     },
@@ -9791,16 +10550,42 @@
     {
       "name": "flex-line-count",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<integer [1,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<integer [1,∞]>"
     },
@@ -11018,16 +11803,42 @@
     {
       "name": "frame-sizing",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | content-width | content-height | content-block-size | content-inline-size"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | content-width | content-height | content-block-size | content-inline-size"
     },
@@ -12349,16 +13160,42 @@
     {
       "name": "interpolate-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "numeric-only | allow-keywords"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "numeric-only | allow-keywords"
     },
@@ -12662,16 +13499,42 @@
     {
       "name": "line-grid",
       "aliases": [],
-      "values": [],
+      "values": [
+        "match-parent | create"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "match-parent | create"
     },
@@ -12715,16 +13578,42 @@
     {
       "name": "line-height-step",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length [0,∞]>"
     },
@@ -12754,16 +13643,42 @@
     {
       "name": "line-snap",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | baseline | contain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | baseline | contain"
     },
@@ -14092,48 +15007,126 @@
     {
       "name": "math-depth",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto-add | add(<integer>) | <integer>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto-add | add(<integer>) | <integer>"
     },
     {
       "name": "math-shift",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | compact"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | compact"
     },
     {
       "name": "math-style",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | compact"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | compact"
     },
@@ -14378,16 +15371,42 @@
     {
       "name": "min-intrinsic-sizing",
       "aliases": [],
-      "values": [],
+      "values": [
+        "legacy | zero-if-scroll || zero-if-extrinsic"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, and exported on Box.Declared; flex-line-count caps wrapped flex rows and math-depth resolves parent-relative depth; showcased on the rhythm, sizing, and mathml tabs in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_draft.go",
+        "internal/layout/draft_layout.go",
+        "internal/layout/flex_lines.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "flexLineCountOf",
+        "resolveMathDepthText"
+      ],
+      "tests": [
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestDraftPropertiesExport"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestMathDepthComputed"
+        },
+        {
+          "file": "layout/draft_properties_test.go",
+          "name": "TestFlexLineCountCapsLines"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "legacy | zero-if-scroll || zero-if-extrinsic"
     },
@@ -15274,16 +16293,35 @@
     {
       "name": "overflow-anchor",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | none"
     },
@@ -15704,80 +16742,175 @@
     {
       "name": "overscroll-behavior",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ contain | none | auto | chain ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ contain | none | auto | chain ]{1,2}"
     },
     {
       "name": "overscroll-behavior-block",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
     {
       "name": "overscroll-behavior-inline",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
     {
       "name": "overscroll-behavior-x",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
     {
       "name": "overscroll-behavior-y",
       "aliases": [],
-      "values": [],
+      "values": [
+        "contain | none | auto | chain"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "contain | none | auto | chain"
     },
@@ -16173,48 +17306,117 @@
     {
       "name": "pause",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'pause-before'> <'pause-after'>?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'pause-before'> <'pause-after'>?"
     },
     {
       "name": "pause-after",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
     {
       "name": "pause-before",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
@@ -17007,48 +18209,117 @@
     {
       "name": "rest",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<'rest-before'> <'rest-after'>?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<'rest-before'> <'rest-after'>?"
     },
     {
       "name": "rest-after",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
     {
       "name": "rest-before",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<time [0s,∞]> | none | x-weak | weak | medium | strong | x-strong"
     },
@@ -18073,48 +19344,105 @@
     {
       "name": "scroll-axis-lock",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | none"
     },
     {
       "name": "scroll-behavior",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | smooth"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | smooth"
     },
     {
       "name": "scroll-initial-target",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | nearest"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | nearest"
     },
@@ -18144,48 +19472,105 @@
     {
       "name": "scroll-margin-block",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>{1,2}"
     },
     {
       "name": "scroll-margin-block-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
     {
       "name": "scroll-margin-block-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
@@ -18215,48 +19600,105 @@
     {
       "name": "scroll-margin-inline",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>{1,2}"
     },
     {
       "name": "scroll-margin-inline-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
     {
       "name": "scroll-margin-inline-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<length>"
     },
@@ -18332,256 +19774,560 @@
     {
       "name": "scroll-marker-group",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [ [ before | after ] || [ links | tabs ] ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | [ [ before | after ] || [ links | tabs ] ]"
     },
     {
       "name": "scroll-padding",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ auto | <length-percentage [0,∞]> ]{1,4}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ auto | <length-percentage [0,∞]> ]{1,4}"
     },
     {
       "name": "scroll-padding-block",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ auto | <length-percentage [0,∞]> ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ auto | <length-percentage [0,∞]> ]{1,2}"
     },
     {
       "name": "scroll-padding-block-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-block-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-bottom",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-inline",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ auto | <length-percentage [0,∞]> ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ auto | <length-percentage [0,∞]> ]{1,2}"
     },
     {
       "name": "scroll-padding-inline-end",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-inline-start",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-left",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-right",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-padding-top",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <length-percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <length-percentage [0,∞]>"
     },
     {
       "name": "scroll-snap-align",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ none | start | end | center ]{1,2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ none | start | end | center ]{1,2}"
     },
     {
       "name": "scroll-snap-stop",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | always"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | always"
     },
     {
       "name": "scroll-snap-type",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [ x | y | block | inline | both | pair ] [ mandatory | proximity ]?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | [ x | y | block | inline | both | pair ] [ mandatory | proximity ]?"
     },
     {
       "name": "scroll-target-group",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | auto"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "none | auto"
     },
@@ -18750,48 +20496,105 @@
     {
       "name": "scrollbar-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <color>{2}"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <color>{2}"
     },
     {
       "name": "scrollbar-gutter",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | stable && both-edges?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | stable && both-edges?"
     },
     {
       "name": "scrollbar-width",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | thin | none"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, and exported on Box.Declared for hosts; showcased on the scroll tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_scroll.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applyScrollShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollGrammar"
+        },
+        {
+          "file": "layout/declared_scroll_test.go",
+          "name": "TestDeclaredScrollShorthandsAndInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | thin | none"
     },
@@ -19162,32 +20965,78 @@
     {
       "name": "speak",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | never | always"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | never | always"
     },
     {
       "name": "speak-as",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | spell-out || digits || [ literal-punctuation | no-punctuation ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | spell-out || digits || [ literal-punctuation | no-punctuation ]"
     },
@@ -19325,112 +21174,460 @@
     {
       "name": "stroke-align",
       "aliases": [],
-      "values": [],
+      "values": [
+        "center | inset | outset"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted on closed shapes (rect, circle, ellipse, polygon, closed path): inner/inset puts the whole stroke inside the shape and outer/outset puts it all outside, by cutting the stroke outline at double width against the shape (internal/svg/paint_ext_emulate.go). stroke-align wins over stroke-alignment; center keeps the ordinary stroke. Kept centered: open shapes (line, polyline, open path), a round or square cap on a dashed stroke, a tag with clip-path or paint-order, and a value set only on a parent group's non-inherited attribute."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeAlignmentPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeAlignment"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentAliasesAndKeepsFill"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentLeavesWhatItCannotAlign"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "center | inset | outset"
     },
     {
       "name": "stroke-alignment",
       "aliases": [],
-      "values": [],
+      "values": [
+        "center | inner | outer"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted on closed shapes (rect, circle, ellipse, polygon, closed path): inner/inset puts the whole stroke inside the shape and outer/outset puts it all outside, by cutting the stroke outline at double width against the shape (internal/svg/paint_ext_emulate.go). stroke-align wins over stroke-alignment; center keeps the ordinary stroke. Kept centered: open shapes (line, polyline, open path), a round or square cap on a dashed stroke, a tag with clip-path or paint-order, and a value set only on a parent group's non-inherited attribute."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeAlignmentPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeAlignment"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentAliasesAndKeepsFill"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtAlignmentLeavesWhatItCannotAlign"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "center | inner | outer"
     },
     {
       "name": "stroke-break",
       "aliases": [],
-      "values": [],
+      "values": [
+        "bounding-box | slice | clone"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a text with several lines, SVG or HTML: bounding-box (the initial value) is one gradient over the union of all fragments, slice lays the fragments end to end in one strip so each line takes the next slice, clone gives each fragment a whole copy. A shape, an image or a color paint has one fragment, so there is nothing to break and nothing changes. SVG text: needs a url(#id) stroke-image that names a linearGradient or radialGradient in objectBoundingBox units and several text chunks (lines started by a tspan with its own x or y); a fragment box is the ink bounds of its glyph outlines; the break is read from the <text> element only, and only the first paint of a list paints (internal/svg/text_outline_break.go). HTML text: needs a CSS gradient or url() image stroke-image; a fragment is the union of one element's text runs on one line, spanning the font ascent above the baseline to its descent below. Runs with the same paint that follow each other form one element's group, so a plain run between two ends the group, and sibling elements with the same paint and no text between them merge; the text-shadow copies of a run sit inside the group and do not end it (internal/layout/text_fill.go)."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/text_outline.go",
+        "internal/svg/text_outline_break.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakFillPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_break_test.go",
+          "name": "TestSvgPaintBreakStrokePaints"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakFillModes"
+        },
+        {
+          "file": "internal/svg/text_outline_break_test.go",
+          "name": "TestTextBreakStrokeModes"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillBoundingBoxSharesUnionBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillCloneGivesEachLineItsOwnBox"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextFillSliceLaysLinesEndToEnd"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeColorAndImage"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "bounding-box | slice | clone"
     },
     {
       "name": "stroke-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<color>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "SVG: paints a shape or text stroke from a color when no ordinary stroke is set (internal/layout/svg_paint_ext.go). HTML text: colors the -webkit-text-stroke outline of the run (Op.TextStroke) when the run has a stroke width and no -webkit-text-stroke-color or -webkit-text-stroke color is in effect (internal/layout/text_fill.go). Showcased on the svg-paint tab in ownframe/examples/blinkless-all. Color syntax: anything the engine reads for color, including the space-separated rgb() and hsl() forms. Alpha: on HTML text the alpha of the outline color is Op.TextStrokeAlpha (1 when opaque); the run's own Alpha stays the alpha of the fill, so a host that draws the outline separately applies TextStrokeAlpha in its place. An outline with no stroke-color or stroke-image follows currentcolor (the run color, not fill-color). On SVG the color is written as a hex stroke attribute and the alpha as stroke-opacity, multiplied by a stroke-opacity the style sets."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeColorAndImage"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintSpaceSeparatedStroke"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintStrokeAlphaIsItsOwn"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_alpha_test.go",
+          "name": "TestSvgPaintExtStrokeAlpha"
+        },
+        {
+          "file": "internal/css/color_space_syntax_test.go",
+          "name": "TestParseColorSpaceSyntax"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<color>#"
     },
     {
       "name": "stroke-dash-corner",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | <length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted on dashed strokes of shapes with corners: a bare corner (no dash runs through it) whose nearest dash end lies within the length gets that dash stretched over it, so the join is drawn. This is the engine's reading of the draft: it states no algorithm for the dash that wraps the corner. stroke-dashcorner is read only when stroke-dash-corner is absent. none changes nothing."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashCornerPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashCorner"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtCutDashesMatchNative"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | <length>"
     },
     {
       "name": "stroke-dash-justify",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [ stretch | compress ] || [ dashes || gaps ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted on dashed strokes (needs stroke-dasharray): stretch or compress, on dashes, gaps or both, fits a whole number of dash periods to each subpath; an open subpath starts and ends on a dash. The dashes are cut out as geometry (internal/svg/paint_ext_emulate.go) at the length the canvas draws them, which is the array times the stroke width. stroke-dashadjust is read only when stroke-dash-justify is absent. Without a dash array nothing changes."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashJustifyPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtFitDashesMath"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashJustify"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | [ stretch | compress ] || [ dashes || gaps ]"
     },
     {
       "name": "stroke-dashadjust",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | [stretch | compress] [dashes | gaps]?"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted on dashed strokes (needs stroke-dasharray): stretch or compress, on dashes, gaps or both, fits a whole number of dash periods to each subpath; an open subpath starts and ends on a dash. The dashes are cut out as geometry (internal/svg/paint_ext_emulate.go) at the length the canvas draws them, which is the array times the stroke width. stroke-dashadjust is read only when stroke-dash-justify is absent. Without a dash array nothing changes."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashJustifyPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtFitDashesMath"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashJustify"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | [stretch | compress] [dashes | gaps]?"
     },
@@ -19466,16 +21663,62 @@
     {
       "name": "stroke-dashcorner",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | <length>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted on dashed strokes of shapes with corners: a bare corner (no dash runs through it) whose nearest dash end lies within the length gets that dash stretched over it, so the join is drawn. This is the engine's reading of the draft: it states no algorithm for the dash that wraps the corner. stroke-dashcorner is read only when stroke-dash-corner is absent. none changes nothing."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtDashCornerPaints"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtDashCorner"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtCutDashesMatchNative"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "none | <length>"
     },
@@ -19511,16 +21754,100 @@
     {
       "name": "stroke-image",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<paint>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "SVG: a same-document url(#id) paint names a color or gradient for a shape or text (internal/layout/svg_paint_ext.go). HTML text: a CSS gradient paints the -webkit-text-stroke outline of the element's text runs, so the run needs a stroke width (-webkit-text-stroke-width or -webkit-text-stroke). A run carries it as a TextFill, read through Op.TextStrokeFillImage in the public display list: the gradient as a PNG op and the rectangle it covers, placed by stroke-break and independent of later translation (internal/layout/text_fill.go). Only the first item of a list paints. On HTML text a url() raster or SVG image (loaded through the same resolver and decoder as background-image: url(), so a host with no resolver loads nothing; url(#id) names a paint server and is skipped) paints the outline the same way: the encoded image and the rectangle of its stroke-break group, which the host stretches it to when none of stroke-repeat, stroke-size and stroke-position is set (with any of them the image arrives already sized, positioned and tiled, see those properties), and an image that fails to load paints the optional fallback color after the url() as the outline color or else leaves the outline color alone. A plain color (or none) is a flat paint and colors the outline like stroke-color, unless the run has its own -webkit-text-stroke-color; it layers above stroke-color on one element. A run that is rotated, scaled, skewed, projected in 3D or set in vertical writing keeps the image, which the host turns with the glyphs. The text-shadow copies of a run do not split a group and are never painted with the image: a shadow is the plain shadow color. Showcased on the svg-paint tab in ownframe/examples/blinkless-all. A plain color item takes the same syntax and alpha as stroke-color (the alpha becomes Op.TextStrokeAlpha; on SVG stroke-opacity)."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/layout/text_fill.go",
+        "internal/layout/inline_paint.go",
+        "internal/layout/op_extra.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "layout/displaylist_text_fill_test.go",
+          "name": "TestTextFillImageReachesTheDisplayList"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeColorAndImage"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeImageColor"
+        },
+        {
+          "file": "internal/layout/text_fill_test.go",
+          "name": "TestTextStrokeURLImage"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintSpaceSeparatedStroke"
+        },
+        {
+          "file": "internal/layout/text_fill_alpha_test.go",
+          "name": "TestTextPaintStrokeAlphaIsItsOwn"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_alpha_test.go",
+          "name": "TestSvgPaintExtStrokeAlpha"
+        },
+        {
+          "file": "internal/css/color_space_syntax_test.go",
+          "name": "TestParseColorSpaceSyntax"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<paint>#"
     },
@@ -19637,64 +21964,392 @@
     {
       "name": "stroke-origin",
       "aliases": [],
-      "values": [],
+      "values": [
+        "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the stroke-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. stroke-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; stroke-position places the first tile (keywords, lengths, percentages, edge offsets); stroke-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextStrokeFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileStrokeBoxGrowsTheRectangle"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextStrokeTile"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "match-parent | fill-box | stroke-box | content-box | padding-box | border-box"
     },
     {
       "name": "stroke-position",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<position>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the stroke-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. stroke-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; stroke-position places the first tile (keywords, lengths, percentages, edge offsets); stroke-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextStrokeFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileStrokeBoxGrowsTheRectangle"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextStrokeTile"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<position>#"
     },
     {
       "name": "stroke-repeat",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<repeat-style>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the stroke-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. stroke-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; stroke-position places the first tile (keywords, lengths, percentages, edge offsets); stroke-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextStrokeFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileStrokeBoxGrowsTheRectangle"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextStrokeTile"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<repeat-style>#"
     },
     {
       "name": "stroke-size",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<bg-size>#"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Painted for a url(#id) stroke that names a linearGradient or radialGradient in objectBoundingBox units: the shape (or its stroke outline) is cut per tile and each piece gets the gradient mapped to its tile (first layer of a list only; internal/svg/paint_ext_tile.go). A color, a pattern, a userSpaceOnUse gradient, an external image, or more than 400 tiles leaves the single paint. Origin boxes: stroke-box and border-box add half the stroke width, every other keyword is the fill box. HTML text (internal/layout/text_fill_tile.go): the positioning area is the stroke-break rectangle of the fragment (bounding-box, slice or clone), and every origin keyword means that rectangle, except stroke-box, which grows it by half the text stroke width on every side when the run has a stroke. stroke-size sets the tile size: auto is the natural size of a url() image and the whole area for a gradient, one or two lengths or percentages, cover and contain scale the natural size to fill or fit the area; stroke-position places the first tile (keywords, lengths, percentages, edge offsets); stroke-repeat is repeat, no-repeat, repeat-x, repeat-y, space or round. A run that sets none of size, position and repeat keeps the image stretched to the rectangle. The tiles are composed into the PNG that Op.TextStrokeFillImage returns, transparent where no tile reaches, so a host needs no tiling of its own. First layer of a list only; more than 16384 tiles, an invalid value or an image that does not decode leaves the stretched image."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_svgpaint.go",
+        "internal/layout/svg_paint_ext.go",
+        "internal/layout/layout_svg.go",
+        "internal/svg/paint_ext_emulate.go",
+        "internal/svg/paint_ext_emit.go",
+        "internal/svg/paint_ext_tile.go",
+        "internal/svg/present.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "writeSVGPaintExtAttrs",
+        "writeSVGPaintExtShaping"
+      ],
+      "tests": [
+        {
+          "file": "layout/svg_paint_properties_test.go",
+          "name": "TestSvgPaintPropertiesExport"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtFillColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeColorPaints"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtShapingAttrs"
+        },
+        {
+          "file": "internal/layout/svg_paint_ext_test.go",
+          "name": "TestSvgPaintExtStrokeImageTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileRects"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtStrokeGradientTiles"
+        },
+        {
+          "file": "internal/svg/paint_ext_emulate_test.go",
+          "name": "TestPaintExtTileLeavesWhatItCannotTile"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSizeAndRepeat"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileNoRepeatPosition"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileCoverAndContain"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileSpaceAndRound"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileGradient"
+        },
+        {
+          "file": "internal/tilelayout/tilelayout_test.go",
+          "name": "TestTileSizeIntrinsic"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextFillTileStrokeBoxGrowsTheRectangle"
+        },
+        {
+          "file": "internal/layout/text_fill_tile_test.go",
+          "name": "TestTextStrokeTile"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "svg",
       "upstream_syntax": "<bg-size>#"
     },
@@ -22681,128 +25336,312 @@
     {
       "name": "voice-balance",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<number> | left | center | right | leftwards | rightwards"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<number> | left | center | right | leftwards | rightwards"
     },
     {
       "name": "voice-duration",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <time [0s,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <time [0s,∞]>"
     },
     {
       "name": "voice-family",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ <voice-family-name> | <generic-voice> ]# | preserve"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ <voice-family-name> | <generic-voice> ]# | preserve"
     },
     {
       "name": "voice-pitch",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
     },
     {
       "name": "voice-range",
       "aliases": [],
-      "values": [],
+      "values": [
+        "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "<frequency [0Hz,∞]> && absolute | [ [ x-low | low | medium | high | x-high ] || [ <frequency [0Hz,∞]> | <semitones> | <percentage> ] ]"
     },
     {
       "name": "voice-rate",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ normal | x-slow | slow | medium | fast | x-fast ] || <percentage [0,∞]>"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "[ normal | x-slow | slow | medium | fast | x-fast ] || <percentage [0,∞]>"
     },
     {
       "name": "voice-stress",
       "aliases": [],
-      "values": [],
+      "values": [
+        "normal | strong | moderate | none | reduced"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "normal | strong | moderate | none | reduced"
     },
     {
       "name": "voice-volume",
       "aliases": [],
-      "values": [],
+      "values": [
+        "silent | [ [ x-soft | soft | medium | loud | x-loud ] || <decibel> ]"
+      ],
       "limitations": [
-        "No apply handler in internal/layout; declaration is ignored (graceful degrade). Pinned upstream revision: 1f2ec8f74a80c14066b4c7d6822cee59f69fa03b."
+        "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/style.go",
+        "internal/layout/placed.go",
+        "layout/layout.go",
+        "internal/layout/declared_speech.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "unsupported",
+      "handlers": [
+        "applyDeclaredProps",
+        "applySpeechShorthand"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechGrammar"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechShorthands"
+        },
+        {
+          "file": "layout/declared_speech_test.go",
+          "name": "TestDeclaredSpeechInheritance"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "silent | [ [ x-soft | soft | medium | loud | x-loud ] || <decibel> ]"
     },

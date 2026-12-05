@@ -261,6 +261,20 @@ func (e *engine) flowChildrenPtr(
 	previousWM := e.flowWritingMode
 	e.flowWritingMode = sty.positioning().WritingMode
 
+	// Gradient text paint takes its rectangle once every line of this block is
+	// placed. A <br> or an inline-level break splits the block's content into
+	// several inline runs, each laid out on its own, and fill-break must see all
+	// of their lines as the fragments of one box.
+	e.flowDepth++
+
+	defer func(start int) {
+		e.resolveTextFills(start)
+
+		if e.flowDepth--; e.flowDepth == 0 {
+			e.textFillAny = false
+		}
+	}(len(e.ops))
+
 	defer func() { e.flowWritingMode = previousWM }()
 
 	// CSS Containment: content-visibility: hidden skips descendant layout and

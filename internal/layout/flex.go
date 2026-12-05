@@ -438,7 +438,7 @@ func (e *engine) flowFlexRow(
 		singleLine[0] = items
 		lines = singleLine[:]
 	} else {
-		lines = e.flexWrapLines(items, true, reverse, style.flex().FlexWrap == fxWrapRev, colGap, contentW)
+		lines = e.flexWrapLines(items, true, reverse, style.flex().FlexWrap == fxWrapRev, colGap, contentW, style)
 	}
 
 	lineCross := -1.0

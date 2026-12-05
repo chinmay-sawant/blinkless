@@ -13,7 +13,7 @@ import (
 // line is checked after flex grow/shrink and min/max clamping, because a
 // content-based minimum can make a line overflow even when raw flex bases fit.
 func (e *engine) flexWrapLines(
-	items []flexMeas, wrap, reverse, wrapReverse bool, colGap, contentW float64,
+	items []flexMeas, wrap, reverse, wrapReverse bool, colGap, contentW float64, style *ResolvedStyle,
 ) [][]flexMeas {
 	if !wrap {
 		if reverse {
@@ -38,6 +38,7 @@ func (e *engine) flexWrapLines(
 	frozenScratch := getFlexBools(len(items))
 	defer putFlexBools(frozenScratch)
 
+	maxLines := flexLineCountOf(style)
 	poll := newCtxPoll(e.ctx)
 	for _, item := range items {
 		if poll.poll() {
@@ -46,7 +47,7 @@ func (e *engine) flexWrapLines(
 			return nil
 		}
 
-		line = e.flexWrapPlaceItem(&lines, line, item, reverse, colGap, contentW, trial, widthScratch, frozenScratch)
+		line = e.flexWrapPlaceItem(&lines, line, item, reverse, colGap, contentW, trial, widthScratch, frozenScratch, maxLines)
 	}
 
 	if len(line) > 0 {
@@ -63,15 +64,17 @@ func (e *engine) flexWrapLines(
 // flexWrapPlaceItem places one item on the current flex line, closing the line
 // first when wrap-before: flex asks for it or the item does not fit after flex
 // grow/shrink, and closing again when wrap-after: flex asks for it. It returns
-// the (possibly empty) current line.
+// the (possibly empty) current line. maxLines is flex-line-count: once the
+// current line is the last one allowed, no rule closes it, so the remaining
+// items stay on it and flex-shrink or overflow handles them.
 func (e *engine) flexWrapPlaceItem(
 	lines *[][]flexMeas, line []flexMeas, item flexMeas,
 	reverse bool, colGap, contentW float64,
-	trial []flexMeas, widthScratch []float64, frozenScratch []bool,
+	trial []flexMeas, widthScratch []float64, frozenScratch []bool, maxLines int,
 ) []flexMeas {
 	// wrap-before: flex forces a new flex line even when the item fits
 	// (wrap_break.go; nowrap returns before this loop).
-	if len(line) > 0 && e.flexWrapBreakBefore(item) {
+	if len(line) > 0 && !flexAtLineCap(len(*lines), maxLines) && e.flexWrapBreakBefore(item) {
 		*lines = append(*lines, finalizeFlexLine(line, reverse))
 		line = nil
 	}
@@ -81,7 +84,8 @@ func (e *engine) flexWrapPlaceItem(
 	n := copy(trial, line)
 	trial[n] = item
 
-	if len(line) > 0 && !e.flexLineFitsInto(trial[:n+1], contentW, colGap, widthScratch[:n+1], frozenScratch[:n+1]) {
+	if len(line) > 0 && !flexAtLineCap(len(*lines), maxLines) &&
+		!e.flexLineFitsInto(trial[:n+1], contentW, colGap, widthScratch[:n+1], frozenScratch[:n+1]) {
 		*lines = append(*lines, finalizeFlexLine(line, reverse))
 		line = nil
 	}
@@ -89,7 +93,7 @@ func (e *engine) flexWrapPlaceItem(
 	line = append(line, item)
 
 	// wrap-after: flex ends the line after the item.
-	if e.flexWrapBreakAfter(item) {
+	if !flexAtLineCap(len(*lines), maxLines) && e.flexWrapBreakAfter(item) {
 		*lines = append(*lines, finalizeFlexLine(line, reverse))
 		line = nil
 	}
