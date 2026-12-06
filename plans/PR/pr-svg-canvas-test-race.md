@@ -78,7 +78,7 @@ No visual surface changed.
 ## Diff stat by extension
 
 | Extension | Files | Insertions | Deletions |
-|-----------|-------|------------|-----------|
-| `.go` | | | |
-| `.md` | | | |
-| **Total** | | | |
+| --- | ---: | ---: | ---: |
+| `.go` | 2 | 15 | 6 |
+| `.md` | 1 | 84 | 0 |
+| **Total** | **3** | **99** | **6** |
