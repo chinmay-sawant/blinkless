@@ -64,8 +64,8 @@ The generated site catalog contains 777 implemented rows and zero partial rows. 
 
 ## PR metadata checklist (author)
 
-- [ ] Self-assigned (`--assignee @me`)
-- [ ] Labels applied
+- [x] Self-assigned (`--assignee @me`)
+- [x] Labels applied (`documentation`)
 - [x] Related issues filled
 - [x] Filled body committed under `plans/PR/pr-frontend-release-catalog-sync.md`
 
@@ -87,6 +87,6 @@ The generated site catalog contains 777 implemented rows and zero partial rows. 
 | `.html` | 1 | 1 | 1 |
 | `.js` | 2 | 205 | 205 |
 | `.json` | 1 | 535 | 1 |
-| `.md` | 2 | 86 | 1 |
+| `.md` | 2 | 93 | 1 |
 | `.ts` | 1 | 1 | 1 |
-| **Total** | **7** | **828** | **209** |
+| **Total** | **7** | **835** | **209** |
