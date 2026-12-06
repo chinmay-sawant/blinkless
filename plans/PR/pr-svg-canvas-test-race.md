@@ -55,8 +55,8 @@ No visual surface changed.
 
 ## PR metadata checklist (author)
 
-- [ ] Self-assigned
-- [ ] Labels applied
+- [x] Self-assigned
+- [x] Labels applied
 - [x] Related issues checked; there is no related issue
 - [x] Filled body saved under `plans/PR/`
 
