@@ -31,3 +31,5 @@ v0.1.6 Go review hardening: [v0.1.6 checklists](v0.1.6/README.md) ([go-review-ha
 v0.1.6 release note: [v0.1.6 release note](v0.1.6/release/v0.1.6.md). Covers PRs #45 through #49 after tag `v0.1.5`: system CJK font fallback, the 512-byte `ResolvedStyle`, two data-race fixes, CSS correctness fixes, and CI repair. Tag `v0.1.6` is not cut yet.
 
 v0.1.14 remaining unsupported CSS properties: [v0.1.14 checklists](v0.1.14/README.md). Six group-wise phase checklists covering all 89 unsupported properties in `testdata/css/catalog/properties.json` (scroll and scrollbars, SVG fill/stroke extensions, speech and aural, rhythmic sizing and line grid, draft layout/sizing/values, and MathML layout), including Blinkless and OwnFrame `examples/blinkless-all` code snippets, screenshot and manual validation gates, and catalog flip steps.
+
+v0.1.15 release: [release notes](v0.1.15/PR/release-v0.1.15.md). It records the frontend version and catalog sync from PR #65 and the SVG test race fix from PR #66.

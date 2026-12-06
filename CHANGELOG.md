@@ -9,6 +9,27 @@ and are not listed here.
 
 ## Unreleased
 
+## 0.1.15 (2026-12-06)
+
+Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
+`plans/v0.1.15/PR/release-v0.1.15.md`.
+
+### Changed
+- **Frontend release and CSS catalog sync.** The site now identifies Blinkless as
+  `v0.1.15` (`frontend/src/data/properties.ts:8-14`). Its catalog page reads
+  property rows and calculates the displayed counts from the exported catalog
+  (`frontend/src/components/Documentation.tsx:15-20,293-298`). The checked
+  catalog has 785 rows, with 777 implemented, 0 partial, 0 unsupported, and 8
+  intentionally ignored (`scripts/css-catalog-map.py:781-784`).
+
+### Fixed
+- **Parallel SVG tests use the Canvas lock.** Production rasterization holds
+  `canvasSem` while it rewrites SVG input (`internal/svg/raster.go:389-417`).
+  The parallel tests now take the same lock around `emulatePresentation`
+  (`internal/svg/present_test.go:10-16`), preventing test calls from
+  overlapping while Canvas uses shared path state. This changes test
+  scheduling only; engine behavior and API are unchanged.
+
 ## 0.1.14 (2026-12-06)
 
 Work after tag `v0.1.13`, merged in PR #63 and PR #64. Full release note in `plans/v0.1.14/release/v0.1.14.md`.
