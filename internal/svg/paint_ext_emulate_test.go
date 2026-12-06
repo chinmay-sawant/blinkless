@@ -168,7 +168,7 @@ func TestPaintExtAlignmentLeavesWhatItCannotAlign(t *testing.T) {
 		"no stroke": `<rect x="10" y="10" width="60" height="40" fill="#000" stroke-alignment="inner"/>`,
 	} {
 		in := []byte(paintExtHead + body + `</svg>`)
-		if out := emulatePresentation(in); !bytes.Equal(out, in) {
+		if out := emulatePresentationForTest(in); !bytes.Equal(out, in) {
 			t.Errorf("%s: tag was rewritten:\n%s", name, out)
 		}
 	}
@@ -492,7 +492,7 @@ func TestPaintExtTileLeavesWhatItCannotTile(t *testing.T) {
 		"single full tile": paintExtGradDefs + `<rect x="10" y="10" width="100" height="60" fill="url(#g)" fill-size="100px 60px"/>`,
 	} {
 		in := []byte(paintExtHead + body + `</svg>`)
-		if out := emulatePresentation(in); !bytes.Equal(out, in) {
+		if out := emulatePresentationForTest(in); !bytes.Equal(out, in) {
 			t.Errorf("%s: tag was rewritten:\n%s", name, out)
 		}
 	}
@@ -504,7 +504,7 @@ func TestPaintExtLeavesPlainShapes(t *testing.T) {
 	t.Parallel()
 
 	in := []byte(paintExtHead + `<rect x="1" y="1" width="10" height="10" stroke="#000" stroke-width="2"/></svg>`)
-	if out := emulatePresentation(in); !bytes.Equal(out, in) {
+	if out := emulatePresentationForTest(in); !bytes.Equal(out, in) {
 		t.Error("a document without the properties changed")
 	}
 }
