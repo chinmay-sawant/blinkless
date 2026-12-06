@@ -95,9 +95,9 @@ No visual behavior changed. The frontend production build is the output check.
 ## Diff stat by extension
 
 | Extension | Files | Insertions | Deletions |
-|-----------|-------|------------|-----------|
-| `.html` | | | |
-| `.js` | | | |
-| `.md` | | | |
-| `.ts` | | | |
-| **Total** | | | |
+| --- | ---: | ---: | ---: |
+| `.html` | 1 | 1 | 1 |
+| `.js` | 1 | 1 | 1 |
+| `.md` | 7 | 164 | 10 |
+| `.ts` | 1 | 1 | 1 |
+| **Total** | **10** | **167** | **13** |
