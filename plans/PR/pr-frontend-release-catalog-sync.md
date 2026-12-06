@@ -82,4 +82,11 @@ The generated site catalog contains 777 implemented rows and zero partial rows. 
 
 ## Diff stat by extension
 
-<!-- Replace this section with the full output of bash scripts/pr-diff-stat.sh master after commit. -->
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.html` | 1 | 1 | 1 |
+| `.js` | 2 | 205 | 205 |
+| `.json` | 1 | 535 | 1 |
+| `.md` | 2 | 86 | 1 |
+| `.ts` | 1 | 1 | 1 |
+| **Total** | **7** | **828** | **209** |
