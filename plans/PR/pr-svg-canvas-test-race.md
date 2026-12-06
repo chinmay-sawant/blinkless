@@ -1,6 +1,6 @@
 ## Summary
 
-Parallel SVG tests called `emulatePresentation` without the Canvas semaphore. Canvas keeps path state in package globals, so those calls could race with rasterization tests. This change makes direct test calls use the same semaphore as production rasterization.
+Parallel SVG tests called `emulatePresentation` without the package lock. Canvas keeps path-processing state in package globals, so those calls could overlap rasterization tests. Production holds the lock while rewriting SVG input (`internal/svg/raster.go:389-417`). This change makes direct test calls use that same lock.
 
 ## Motivation / context
 
@@ -11,8 +11,8 @@ Parallel SVG tests called `emulatePresentation` without the Canvas semaphore. Ca
 
 ### SVG test synchronization
 
-- Added `emulatePresentationForTest`, which takes `canvasSem` before calling `emulatePresentation` and releases it afterward.
-- Updated the parallel presentation and paint-extension tests to use the guarded helper.
+- Added `emulatePresentationForTest`, which takes `canvasSem` before calling `emulatePresentation` and releases it afterward (`internal/svg/present_test.go:10-16`).
+- Updated the parallel presentation and paint-extension tests to use the helper (`internal/svg/present_test.go:19-56`, `internal/svg/paint_ext_emulate_test.go:161-174`).
 
 ## Impact
 
