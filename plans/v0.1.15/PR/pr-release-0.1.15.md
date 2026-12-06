@@ -72,8 +72,8 @@ No visual behavior changed. The frontend production build is the output check.
 
 ## PR metadata checklist (author)
 
-- [ ] Self-assigned
-- [ ] Labels applied
+- [x] Self-assigned
+- [x] Labels applied
 - [x] Related issues checked; there is no related issue
 - [x] Filled body saved under `plans/v0.1.15/PR/`
 
@@ -90,7 +90,7 @@ No visual behavior changed. The frontend production build is the output check.
 - [ ] PR has assignee and labels
 - [ ] Related issues use correct Closes/Relates keywords
 - [ ] No secrets or generated artifacts committed
-- [ ] Diff-stat-by-extension table pasted at the bottom
+- [x] Diff-stat-by-extension table pasted at the bottom
 
 ## Diff stat by extension
 
