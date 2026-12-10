@@ -1995,7 +1995,12 @@ type box struct {
 	children         []*box
 	// motionParent is the parent box, stamped by advanceStamp so a motion path
 	// can find its containing block. Nil until a stamp pass has run.
-	motionParent  *box
+	motionParent *box
+	// spacing is the style a relayout override used for this box's margin and
+	// padding when it differs from style, whose pointer goes back to the
+	// cascade result. Nil for every box a static layout built. Placement reads
+	// it so the margin and padding it reports match the geometry.
+	spacing       *ResolvedStyle
 	firstBaseline float64
 	// table cells
 	col, span int

@@ -59,6 +59,13 @@ type Box struct {
 	// it; geometry-baked clipping alone moves with the matrix.
 	OverflowClip    [4]float64
 	HasOverflowClip bool
+	// Margin and Padding are the element's computed margin and padding in CSS
+	// pixels, ordered top, right, bottom, left, after any override a relayout
+	// applied. An auto margin reads as 0, because the box position already
+	// carries what auto resolved to. Border and content size are not repeated
+	// here: X, Y, W and H are the border box.
+	Margin  [4]float64
+	Padding [4]float64
 	// Transform carries the resolved transform metadata for this element.
 	Transform TransformInfo
 	X         float64
@@ -324,6 +331,11 @@ func fillBoxFrom(dst *Box, item *ilayout.PlacedElement) {
 	} else {
 		dst.OverflowClip = [4]float64{}
 		dst.HasOverflowClip = false
+	}
+
+	for i := range dst.Margin {
+		dst.Margin[i] = item.Margin[i] * ptToPx
+		dst.Padding[i] = item.Padding[i] * ptToPx
 	}
 
 	dst.X = item.X * ptToPx

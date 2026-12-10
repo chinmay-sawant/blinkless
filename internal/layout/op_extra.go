@@ -38,6 +38,10 @@ type opExtra struct {
 	// glyphs and the outline of a text op (text_fill.go). Nil for a flat run.
 	TextFill       *TextFill
 	TextStrokeFill *TextFill
+	// TextFillTint is a host-set recolor of the gradient or image TextFill:
+	// red, green and blue 0..1, and the mix 0..1 of the way toward that
+	// color. A zero mix means no tint (text_fill.go, SetTextFillTint).
+	TextFillTint [4]float64
 	// TextShadow marks a text-shadow copy of a run. Layout reads it to let
 	// shadows sit inside a gradient text group (text_fill.go); it is not a
 	// paint input, so the op comparison and stamp ignore it.

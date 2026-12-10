@@ -423,6 +423,59 @@ func (op Op) TextStrokeFillImage() (Op, bool) {
 	return op.textFillImage(textPaintStroke)
 }
 
+// SetTextFillTint asks a host to paint the gradient or image of a text op
+// (TextFillImage) mixed toward the color r, g, b, each 0..1, by mix 0..1: at
+// 0 the paint is the gradient as laid out, at 1 every pixel of it is that
+// color, and its alpha is kept. The mix is in premultiplied space, so a
+// gradient with transparent stops fades its tint with it. It changes no
+// layout and no image bytes (those are shared by the ops of a group and stay
+// as laid out), only this op, so a host animates the recolor by rewriting the
+// four numbers each frame. A mix of 0 or below, or a value that is not finite,
+// clears the tint. Out-of-range values clamp. Setting a tint on an op that has
+// no TextFillImage changes nothing a host paints.
+//
+// The write goes through the op's own extra payload, allocating it once; a
+// repeated write allocates nothing. The stroke image of a run
+// (TextStrokeFillImage) is not tinted.
+func (op *Op) SetTextFillTint(r, g, b, mix float64) {
+	if !finiteTint(r, g, b, mix) || mix <= 0 {
+		if op.opExtra == nil || op.opExtra == emptyExtra {
+			return
+		}
+
+		op.detachExtra().TextFillTint = [4]float64{}
+
+		return
+	}
+
+	op.detachExtra().TextFillTint = [4]float64{clampUnit(r), clampUnit(g), clampUnit(b), clampUnit(mix)}
+}
+
+// TextFillTint returns the tint SetTextFillTint recorded as red, green, blue
+// and mix, each 0..1. A mix of 0 means the paint is not tinted; an op without
+// an extra payload answers 0, 0, 0, 0.
+func (op Op) TextFillTint() (float64, float64, float64, float64) {
+	if op.opExtra == nil {
+		return 0, 0, 0, 0
+	}
+
+	t := op.opExtra.TextFillTint
+
+	return t[0], t[1], t[2], t[3]
+}
+
+func finiteTint(values ...float64) bool {
+	for _, v := range values {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+
+	return true
+}
+
+func clampUnit(v float64) float64 { return math.Max(0, math.Min(1, v)) }
+
 func (op Op) textFillImage(layer textPaintLayer) (Op, bool) {
 	fill := op.textFillOf(layer)
 	if fill == nil || fill.pend != nil || len(fill.Image) == 0 {

@@ -10,7 +10,7 @@ internal/html/html.go	2089
 internal/html/tree.go	2168
 internal/layout/flex.go	2212
 internal/layout/inline_paint.go	2277
-internal/layout/layout.go	2790
-internal/layout/relayout_subtree.go	3446
+internal/layout/layout.go	2795
+internal/layout/relayout_subtree.go	3459
 internal/layout/style_value_accept.go	2050
 internal/layout/transform.go	2070

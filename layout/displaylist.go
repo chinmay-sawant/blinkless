@@ -47,7 +47,7 @@ const printFitMinOverflowPt = 0.1
 // ProjectiveTransformValue,
 // BlendModeName, Opacity, Outline, IsCanvasBackground, FontFeatures, TextLanguage, TextAutospace,
 // TextTransformValue, NoFakeBoldValue, PathValue, CornerPathValue, GlyphBasisValue,
-// TextFillImage, TextStrokeFillImage, TextStrokeAlpha) for the
+// TextFillImage, TextStrokeFillImage, TextStrokeAlpha, TextFillTint) for the
 // rare payload rather than the promoted fields: the payload sits behind an embedded pointer to an
 // unexported type, so a caller cannot build or inspect it, and every accessor
 // answers safely when it is absent. The plain fields (Kind, X, Y, W, H, R, G,
@@ -86,6 +86,13 @@ const printFitMinOverflowPt = 0.1
 // already sits in the op's R, G, B. A run without an image answers false, so
 // a consumer that never asks paints the flat color as before. The text-shadow
 // copies of a run answer false: a shadow is the plain shadow color.
+//
+// A host that animates the color of such a run recolors it with
+// SetTextFillTint(r, g, b, mix) and reads it back with TextFillTint: the paint
+// is mixed toward the color by mix (0 is the gradient as laid out), the gradient
+// image and its shared bytes stay untouched, and a host applies the tint where
+// it draws the image (multiply the image by 1-mix, then add the color times mix
+// and the image alpha).
 //
 // An element group is read through the existing Group, GroupBoundary,
 // IsGroupBegin, and IsGroupEnd methods, which are also nil-safe.

@@ -9,6 +9,30 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- **`layout.Box.Margin` and `layout.Box.Padding`.** Each is the computed
+  spacing of the element in CSS pixels, ordered top, right, bottom, left. An
+  auto margin reads as 0. After an element override the overridden element
+  reports the override it was laid out with. A hover or class patch that
+  changes only margin or padding no longer takes the paint-only path, which
+  reused the kept boxes and would have left the old spacing in place
+  (`internal/layout/relayout_subtree.go`, `sameBoxSpacing`). Tests:
+  `layout/box_spacing_test.go`. Tracks issue #68.
+- **`layout.RelayoutElementsWithOverrides`.** Applies the property overrides of
+  several elements together and places the containing block once, so two
+  elements that share a block keep their overridden sizes, where two
+  `RelayoutElementWithOverrides` calls leave only the second one. Containing
+  blocks that do not nest are patched one after the other, and one that nests
+  in another merges into it. Targets and values are validated before the first
+  block is built. A build-time failure after an earlier block was patched
+  returns the patched display with an error that wraps `ErrPartialRelayout`.
+  Tests: `layout/relayout_elements_override_test.go`.
+- **Text fill tint.** `Op.SetTextFillTint(r, g, b, mix)` and
+  `Op.TextFillTint()` let a host recolor the gradient or image paint of a text
+  run (`TextFillImage`) toward a color without touching the shared image bytes.
+  The tint is part of the op comparison (`SameExtra`). The host applies it when
+  it draws the image. Fill layer only; `TextStrokeFillImage` is not tinted.
+
 ## 0.1.15 (2026-12-06)
 
 Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
