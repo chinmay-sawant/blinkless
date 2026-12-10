@@ -31,9 +31,18 @@ var droppedVariationTables = map[string]bool{
 	"cvar": true,
 }
 
+// maxInstanceCacheEntries bounds the static faces cached per variable font.
+// Once the cache is full, new settings return the base face uncached.
+const maxInstanceCacheEntries = 32
+
 // Instance returns a static face with wght/opsz/wdth (and any other requested
 // axes) applied to glyf outlines and hmtx advances. The receiver is never
 // mutated. Static faces and default-instance coordinates return the receiver.
+//
+// Axis values are clamped to the fvar range and rounded before the cache key
+// is built, so out-of-range or near-identical settings share one entry. At most
+// maxInstanceCacheEntries entries are kept, and a failed build is remembered so
+// it is not parsed again on every call.
 func (f *Font) Instance(vars []Variation) *Font {
 	if f == nil || len(vars) == 0 {
 		return f
@@ -42,6 +51,11 @@ func (f *Font) Instance(vars []Variation) *Font {
 	f.ensureParsed()
 
 	if !f.HasVariationAxes() {
+		return f
+	}
+
+	vars = clampVariations(f.VariationAxes(), vars)
+	if len(vars) == 0 {
 		return f
 	}
 
@@ -54,8 +68,7 @@ func (f *Font) Instance(vars []Variation) *Font {
 		return inst
 	}
 
-	inst, err := instanceFont(f, vars)
-	if err != nil || inst == nil {
+	if len(f.instances) >= maxInstanceCacheEntries {
 		return f
 	}
 
@@ -63,9 +76,40 @@ func (f *Font) Instance(vars []Variation) *Font {
 		f.instances = map[string]*Font{}
 	}
 
+	inst, err := instanceFont(f, vars)
+	if err != nil || inst == nil {
+		inst = f // remember the failure
+	}
+
 	f.instances[key] = inst
 
 	return inst
+}
+
+// clampVariations drops settings for tags the face has no axis for, clamps the
+// rest to the axis range, and rounds to two decimals. The input is not changed.
+func clampVariations(axes []VariationAxis, vars []Variation) []Variation {
+	out := make([]Variation, 0, len(vars))
+
+	for _, v := range vars {
+		for _, axis := range axes {
+			if axis.Tag != v.Tag {
+				continue
+			}
+
+			value := float64(v.Value)
+			if math.IsNaN(value) {
+				break
+			}
+
+			value = math.Max(float64(axis.Minimum), math.Min(float64(axis.Maximum), value))
+			out = append(out, Variation{Tag: v.Tag, Value: float32(math.Round(value*100) / 100)})
+
+			break
+		}
+	}
+
+	return out
 }
 
 func variationCacheKey(vars []Variation) string {

@@ -72,6 +72,8 @@ func Relayout(
 			cache:    doc.cache,
 			version:  doc.version,
 			states:   doc.states,
+
+			restrictNetwork: doc.restrictNetwork,
 		}, nil
 	}
 
@@ -83,6 +85,8 @@ func Relayout(
 		Focus:    focus,
 		Hover:    hover,
 		Active:   active,
+
+		RestrictNetwork: doc.restrictNetwork,
 	}
 
 	sheets, registry, err := collect(ctx, doc.root, opts, kind, media, doc.cache, doc)
@@ -102,6 +106,8 @@ func Relayout(
 		cache:    doc.cache,
 		version:  doc.root.SheetVersion(),
 		states:   statesFor(sheets, doc),
+
+		restrictNetwork: doc.restrictNetwork,
 	}, nil
 }
 

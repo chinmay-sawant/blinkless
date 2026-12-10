@@ -2,7 +2,6 @@ package css
 
 import (
 	"math"
-	"strconv"
 	"strings"
 )
 
@@ -217,7 +216,7 @@ func parseOKLCHColor(val string) (int, int, int, float64, bool) {
 func parseOKLabLight(raw string) (float64, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasSuffix(raw, "%") {
-		f, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		f, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -225,7 +224,7 @@ func parseOKLabLight(raw string) (float64, bool) {
 		return clampUnit(f / percentScale), true
 	}
 
-	f, err := strconv.ParseFloat(raw, 64)
+	f, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -238,7 +237,7 @@ func parseOKLabLight(raw string) (float64, bool) {
 func parseOKLabAxis(raw string) (float64, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasSuffix(raw, "%") {
-		f, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		f, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -246,7 +245,7 @@ func parseOKLabAxis(raw string) (float64, bool) {
 		return f / percentScale * oklabPercentABScale, true
 	}
 
-	f, err := strconv.ParseFloat(raw, 64)
+	f, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -266,7 +265,7 @@ func parseModernAlpha(raw string, hasAlpha bool) (float64, bool) {
 	}
 
 	if strings.HasSuffix(raw, "%") {
-		f, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		f, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -274,7 +273,7 @@ func parseModernAlpha(raw string, hasAlpha bool) (float64, bool) {
 		return clampAlpha(f / percentScale), true
 	}
 
-	f, err := strconv.ParseFloat(raw, 64)
+	f, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -347,7 +346,7 @@ func parseColorMixStop(raw string) (colorMixStop, bool) {
 			return zeroColorMixStop(), false
 		}
 
-		f, err := strconv.ParseFloat(strings.TrimSpace(raw[space+1:len(raw)-1]), 64)
+		f, err := parseFiniteFloat(strings.TrimSpace(raw[space+1 : len(raw)-1]))
 		if err != nil {
 			return zeroColorMixStop(), false
 		}
@@ -1182,7 +1181,7 @@ func parseWideOKLCH(val string) ([3]float64, float64, bool) {
 func parseWideOKLabLight(raw string) (float64, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasSuffix(raw, "%") {
-		num, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		num, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -1190,7 +1189,7 @@ func parseWideOKLabLight(raw string) (float64, bool) {
 		return num / percentScale, true
 	}
 
-	num, err := strconv.ParseFloat(raw, 64)
+	num, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -1243,7 +1242,7 @@ func parseWideColorFunc(val string) ([3]float64, float64, bool) {
 func parseWideSpaceChannel(raw string) (float64, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasSuffix(raw, "%") {
-		num, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		num, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -1251,7 +1250,7 @@ func parseWideSpaceChannel(raw string) (float64, bool) {
 		return num / percentScale, true
 	}
 
-	num, err := strconv.ParseFloat(raw, 64)
+	num, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -1315,7 +1314,7 @@ func parseWideLCH(val string) ([3]float64, float64, bool) {
 func parseWideLabLight(raw string) (float64, bool) {
 	raw = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(raw), "%"))
 
-	num, err := strconv.ParseFloat(raw, 64)
+	num, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -1328,7 +1327,7 @@ func parseWideLabLight(raw string) (float64, bool) {
 func parseWideLabAxis(raw string) (float64, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasSuffix(raw, "%") {
-		num, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		num, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -1336,7 +1335,7 @@ func parseWideLabAxis(raw string) (float64, bool) {
 		return num / percentScale * wideLabPercentAB, true
 	}
 
-	num, err := strconv.ParseFloat(raw, 64)
+	num, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -1349,7 +1348,7 @@ func parseWideLabAxis(raw string) (float64, bool) {
 func parseWideLabChroma(raw string) (float64, bool) {
 	raw = strings.TrimSpace(raw)
 	if strings.HasSuffix(raw, "%") {
-		num, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		num, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -1357,7 +1356,7 @@ func parseWideLabChroma(raw string) (float64, bool) {
 		return num / percentScale * wideLabPercentC, true
 	}
 
-	num, err := strconv.ParseFloat(raw, 64)
+	num, err := parseFiniteFloat(raw)
 	if err != nil {
 		return 0, false
 	}
@@ -1554,7 +1553,7 @@ func parseWideMixStop(raw string) (wideMixStop, bool) {
 			return zeroWideMixStop(), false
 		}
 
-		num, err := strconv.ParseFloat(strings.TrimSpace(raw[space+1:len(raw)-1]), 64)
+		num, err := parseFiniteFloat(strings.TrimSpace(raw[space+1 : len(raw)-1]))
 		if err != nil {
 			return zeroWideMixStop(), false
 		}

@@ -106,7 +106,7 @@ func repeatedHasArgs(count int) string {
 	return args.String()
 }
 
-func TestIsHoverIgnoresOuterState(t *testing.T) {
+func TestIsHoverUsesOuterState(t *testing.T) {
 	t.Parallel()
 
 	root := treeFor(t, `<div id="root"></div>`)
@@ -118,8 +118,12 @@ func TestIsHoverIgnoresOuterState(t *testing.T) {
 	}
 
 	hover := MatchState{Focus: "", Hover: "root", Active: "", budget: nil}
-	if hover.Matches(hoverSel, subject) {
-		t.Fatal(":is(:hover) used the outer hover state")
+	if !hover.Matches(hoverSel, subject) {
+		t.Fatal(":is(:hover) ignored the outer hover state")
+	}
+
+	if (MatchState{}).Matches(hoverSel, subject) {
+		t.Fatal(":is(:hover) matched with no hover state")
 	}
 }
 

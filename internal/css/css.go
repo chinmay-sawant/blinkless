@@ -60,6 +60,9 @@ const (
 	nthChildPseudo          = "nth-child"
 	firstChildPseudo        = "first-child"
 	lastChildPseudo         = "last-child"
+	onlyChildPseudo         = "only-child"
+	nthLastChildPseudo      = "nth-last-child"
+	emptyPseudo             = "empty"
 	nthOfTypePseudo         = "nth-of-type"
 	nthLastOfTypePseudo     = "nth-last-of-type"
 	firstOfTypePseudo       = "first-of-type"
@@ -738,7 +741,7 @@ func parseNestedAtRule(
 	case hasFoldPrefix(block, "@supports"):
 		return parseNestedSupportsRule(str, block, media, contQ, orderPtr, depth)
 	case hasFoldPrefix(block, "@layer"):
-		return parseLayerBlockRules(block, str, orderPtr, media, contQ, depth)
+		return parseLayerBlockRules(block, str, orderPtr, media, contQ, depth+1)
 	case hasFoldPrefix(block, "@media"):
 		return parseNestedMediaRule(str, block, media, contQ, orderPtr, depth)
 	default:
@@ -939,7 +942,7 @@ type parseError struct{ msg string }
 func (e *parseError) Error() string { return "css: " + e.msg }
 
 // stripComments removes /* ... */ comments, preserving newlines so line
-// numbers stay roughly stable.
+// numbers stay roughly stable. A "/*" inside a quoted string is not a comment.
 func stripComments(src string) string {
 	if !strings.Contains(src, "/*") {
 		return src
@@ -947,30 +950,47 @@ func stripComments(src string) string {
 
 	var buf strings.Builder
 
-	for {
-		idx := strings.Index(src, "/*")
-		if idx < 0 {
-			buf.WriteString(src)
+	// noClose[q] is set once a quote kind has no closing partner, so stray
+	// quotes cannot each rescan to the end of the source.
+	noClose := map[byte]bool{}
+	start := 0
 
-			return buf.String()
-		}
+	for idx := 0; idx < len(src); idx++ {
+		switch c := src[idx]; {
+		case c == '/' && idx+1 < len(src) && src[idx+1] == '*':
+			jdx := strings.Index(src[idx+2:], "*/")
+			if jdx < 0 {
+				buf.WriteString(src[start:idx])
 
-		buf.WriteString(src[:idx])
-		rest := src[idx+2:]
-
-		jdx := strings.Index(rest, "*/")
-		if jdx < 0 {
-			return buf.String()
-		}
-
-		for k := idx; k <= idx+1+jdx; k++ {
-			if src[k] == '\n' {
-				buf.WriteByte('\n')
+				return buf.String()
 			}
-		}
 
-		src = rest[jdx+2:]
+			buf.WriteString(src[start:idx])
+
+			end := idx + 2 + jdx + 2
+			for k := idx; k < end; k++ {
+				if src[k] == '\n' {
+					buf.WriteByte('\n')
+				}
+			}
+
+			start = end
+			idx = end - 1
+		case (c == '"' || c == '\'') && !noClose[c]:
+			end, closed := scanQuoted(src, idx, c)
+			if !closed {
+				noClose[c] = true
+
+				continue
+			}
+
+			idx = end - 1
+		}
 	}
+
+	buf.WriteString(src[start:])
+
+	return buf.String()
 }
 
 // findBlock returns the index of the '{' ending the selector list, tracking
@@ -981,12 +1001,12 @@ func findBlock(src string) (int, error) {
 	for idx := 0; idx < len(src); idx++ {
 		switch src[idx] {
 		case '"', '\'':
-			j := strings.IndexByte(src[idx+1:], src[idx])
-			if j < 0 {
+			end, closed := scanQuoted(src, idx, src[idx])
+			if !closed {
 				return -1, &parseError{"unterminated string in stylesheet"}
 			}
 
-			idx += j + 1
+			idx = end - 1
 		case '(', '[':
 			depth++
 		case ')', ']':
@@ -1068,14 +1088,12 @@ func takeBlock(src string, open int) (string, string, error) {
 				return src[open+1 : idx], src[idx+1:], nil
 			}
 		case '"', '\'':
-			q := src[idx]
-
-			j := strings.IndexByte(src[idx+1:], q)
-			if j < 0 {
+			end, closed := scanQuoted(src, idx, src[idx])
+			if !closed {
 				return "", "", &parseError{"unterminated string in stylesheet"}
 			}
 
-			idx += j + 1
+			idx = end - 1
 		}
 	}
 
@@ -1118,14 +1136,8 @@ func splitTopLevel(str string, sep byte) []string {
 	for idx := 0; idx < len(str); idx++ {
 		switch str[idx] {
 		case '"', '\'':
-			q := str[idx]
-
-			j := strings.IndexByte(str[idx+1:], q)
-			if j < 0 {
-				idx = len(str)
-			} else {
-				idx += j + 1
-			}
+			end, _ := scanQuoted(str, idx, str[idx])
+			idx = end - 1
 		case '(', '[', '{':
 			depth++
 		case ')', ']', '}':

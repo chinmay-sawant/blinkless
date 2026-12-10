@@ -242,3 +242,15 @@ func nodeText(node *markup.Node) string {
 
 	return text
 }
+
+func TestParseRejectsOversizeSource(t *testing.T) {
+	t.Parallel()
+
+	if _, err := markup.Parse(make([]byte, 64<<20+1)); err == nil {
+		t.Fatal("Parse accepted a source over 64 MiB")
+	}
+
+	if _, err := markup.Parse([]byte("<p>ok</p>")); err != nil {
+		t.Fatalf("Parse rejected a small source: %v", err)
+	}
+}

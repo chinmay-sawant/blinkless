@@ -3,7 +3,6 @@ package css
 import (
 	"errors"
 	"math"
-	"strconv"
 	"strings"
 )
 
@@ -182,7 +181,7 @@ func parseKeyframeSelector(selector string) (float64, bool) {
 		return 0, false
 	}
 
-	value, err := strconv.ParseFloat(selector[:len(selector)-1], 64)
+	value, err := parseFiniteFloat(selector[:len(selector)-1])
 	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > keyframePercentScale {
 		return 0, false
 	}

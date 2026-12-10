@@ -467,6 +467,17 @@ type Loader struct {
 	testDial              func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
+// CloseIdleConnections closes idle keep-alive connections held by the
+// loader's HTTP client. A loader built for one operation calls it when done so
+// pooled connections do not outlive the work.
+func (l *Loader) CloseIdleConnections() {
+	if l == nil || l.Client == nil {
+		return
+	}
+
+	l.Client.CloseIdleConnections()
+}
+
 // SetLog sets the loader's log writer.
 func (l *Loader) SetLog(w io.Writer) {
 	if l == nil {
@@ -1647,6 +1658,13 @@ func (l *Loader) FetchSub(ctx context.Context, base, ref string, pageLoad settin
 		return nil, err
 	}
 
+	// A page fetched over the network must not reach the local disk. A
+	// scheme-less reference resolves against an http(s) base to http(s), so
+	// only an explicit file: reference can get here.
+	if (abs.Scheme == "file" || abs.Scheme == "") && baseIsNetwork(base) {
+		return nil, fmt.Errorf("%w: network document may not load local files", errBlockedFileAccess)
+	}
+
 	switch abs.Scheme {
 	case "file", "":
 		host := normalizeNetworkHost(abs.Host)
@@ -1672,6 +1690,18 @@ func (l *Loader) FetchSub(ctx context.Context, base, ref string, pageLoad settin
 	}
 
 	return nil, fmt.Errorf("%w %q", errUnsupportedScheme, abs.Scheme)
+}
+
+// baseIsNetwork reports whether base is an http or https URL.
+func baseIsNetwork(base string) bool {
+	baseURL, err := url.Parse(base)
+	if err != nil {
+		return false
+	}
+
+	scheme := strings.ToLower(baseURL.Scheme)
+
+	return scheme == "http" || scheme == "https"
 }
 
 // resolveReference resolves ref against base, mirroring the loader's URL

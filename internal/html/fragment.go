@@ -13,6 +13,20 @@
 // ordinary tokenizer.
 package html
 
+// MaxElementDepth is the deepest element nesting the parser accepts, counting
+// the document root as depth 0. Callers that graft fragments into a parsed tree
+// use it to keep the combined depth within the same bound.
+const MaxElementDepth = maxElementDepth
+
+// ParseFragment parses src as the standard's fragment parsing algorithm does
+// for a context element with the given local name, namespace, and attributes
+// (interleaved name, value pairs). The returned synthetic root's Children are
+// the fragment output. A template context puts its output in Children too;
+// callers that attach it to a template element place it in Contents.
+func ParseFragment(contextName string, contextNS Namespace, contextAttrs []string, src string) *Node {
+	return parseFragment(contextName, contextNS, contextAttrs, src)
+}
+
 // fragmentContextMode returns the tokenizer state a context element selects.
 // Data is the fallback, including noscript under scripting disabled.
 func fragmentContextMode(context *Node) textMode {

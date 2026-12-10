@@ -84,3 +84,42 @@ func nestedNotSelector(depth int) string {
 func nestedContainerStylesheet(depth int) string {
 	return strings.Repeat("@container (min-width: 1px) {", depth) + "a{color:red}" + strings.Repeat("}", depth)
 }
+
+// TestParseNestedLayerDepth proves nested @layer blocks are depth bounded like
+// @media, @supports and @container. 150k nested blocks used to rescan to the
+// far end at every level and could overflow the stack.
+func TestParseNestedLayerDepth(t *testing.T) {
+	t.Parallel()
+
+	const probeDepth = 150000
+
+	done := make(chan *Stylesheet, 1)
+
+	go func() {
+		sheet, _ := Parse(strings.Repeat("@layer{", probeDepth) + "a{color:red}" + strings.Repeat("}", probeDepth))
+		done <- sheet
+	}()
+
+	select {
+	case sheet := <-done:
+		if sheet != nil && len(sheet.Rules) != 0 {
+			t.Fatalf("rule past the layer nesting cap: got %d rules, want 0", len(sheet.Rules))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("parsing 150k nested @layer did not finish in 10s; depth cap missing")
+	}
+
+	layered := func(depth int) string {
+		return strings.Repeat("@layer{", depth) + "a{color:red}" + strings.Repeat("}", depth)
+	}
+
+	sheet, err := Parse(layered(maxParseDepth))
+	if err != nil || len(sheet.Rules) != 1 {
+		t.Fatalf("nested @layer at the cap: rules=%v err=%v, want 1 rule", sheet, err)
+	}
+
+	sheet, err = Parse(layered(maxParseDepth + 1))
+	if err != nil || len(sheet.Rules) != 0 {
+		t.Fatalf("nested @layer past the cap: rules=%v err=%v, want 0 rules", sheet, err)
+	}
+}

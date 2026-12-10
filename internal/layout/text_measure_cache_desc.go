@@ -22,7 +22,10 @@ const maxInternedMeasureStyles = 4096
 // size (measureRuneFace). It lives here, not in textWidthKey, so a style ID
 // names the complete measurement identity.
 type textMeasureDesc struct {
-	face        *pdf.Font
+	face *pdf.Font
+	// registry is the document font registry. Glyph fallback for a rune the
+	// primary face lacks reads it, so two registries must not share a width.
+	registry    *pdf.Registry
 	famHash     uint64
 	weight      int
 	italic      bool
@@ -86,7 +89,9 @@ func (e *engine) measureStyleID(sty *ResolvedStyle, primary *pdf.Font, sizeBits 
 		}
 	}
 
-	styleID := internMeasureStyle(measureStyleDescOf(sty, primary, sizeBits))
+	desc := measureStyleDescOf(sty, primary, sizeBits)
+	desc.registry = e.registry
+	styleID := internMeasureStyle(desc)
 
 	if e.measureStyleIDs == nil {
 		if pooled, ok := measureStyleIDPool.Get().(map[measureStyleRef]uint64); ok {

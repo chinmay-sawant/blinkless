@@ -396,6 +396,9 @@ func (e *engine) layoutInlineFloatsGeneric(
 	prettyEligible := prettyCanApply(floats, clampLimit, blockStyle)
 	balanceW := 0.0
 	prettyW := 0.0
+	avoidW := 0.0
+	avoidSegStart := 0
+	avoidItemCount := -1
 
 	// shape-inside lite: the element's own content narrows to the inside
 	// contour at each line Y before float exclusion runs (shape_inside.go).
@@ -454,18 +457,23 @@ func (e *engine) layoutInlineFloatsGeneric(
 		// segment to pull a word down from a short orphan tail, using
 		// avoidShortLineWidth. Kept separate from the balance/pretty branches
 		// above so those widths stay untouched.
+		if idx == 0 || items[idx-1].forceBreak {
+			avoidSegStart = idx
+			avoidItemCount = -1
+		}
+
 		if avoidShortCanApply(floats, clampLimit, blockStyle) {
-			segStart := idx
-			for segStart > 0 && !items[segStart-1].forceBreak {
-				segStart--
+			// The result is the same for every line of a segment, so pack it
+			// once. A splice that changes the item count recomputes it.
+			if avoidItemCount != len(items) {
+				avoidItemCount = len(items)
+				avoidW = avoidShortLineWidth(
+					items[avoidSegStart:inlineSegmentEnd(items, avoidSegStart)], contentW, pxToPt(1)*e.scale,
+				)
 			}
 
-			segEnd := inlineSegmentEnd(items, segStart)
-			epsilon := pxToPt(1) * e.scale
-
-			seg := items[segStart:segEnd]
-			if w := avoidShortLineWidth(seg, contentW, epsilon); w > 0 && breakW > w {
-				breakW = w
+			if avoidW > 0 && breakW > avoidW {
+				breakW = avoidW
 			}
 		}
 

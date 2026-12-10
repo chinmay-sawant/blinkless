@@ -1101,11 +1101,9 @@ func flexGrowSum(items []flexMeas, maxFrozen []bool) float64 {
 			continue
 		}
 
-		factor := item.grow
-		if factor <= 0 {
-			factor = 1
+		if item.grow > 0 {
+			sum += item.grow
 		}
-		sum += factor
 	}
 
 	return sum
@@ -1123,11 +1121,11 @@ func (e *engine) applyFlexRegrow(
 			continue
 		}
 
-		factor := item.grow
-		if factor <= 0 {
-			factor = 1
+		if item.grow <= 0 {
+			continue
 		}
-		share := remaining * factor / growSum
+
+		share := remaining * item.grow / growSum
 		candidate := widths[idx] + share
 		style := e.stylePtr(item.n)
 		if style.geometry().MaxWidth >= 0 && candidate > e.scalePt(style.geometry().MaxWidth) {

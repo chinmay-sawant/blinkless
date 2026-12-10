@@ -100,7 +100,10 @@ func emulatePresentation(data []byte) []byte {
 
 		replaced, modified := emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips, ext)
 		if !modified {
-			pos = start + 1
+			// Resume after this tag. Restarting at start+1 rescans the same span
+			// from every '<' inside it, which is quadratic on '<<<<...>' input. A '<'
+			// inside a tag span before its '>' is not a real tag start.
+			pos = end + 1
 
 			continue
 		}
@@ -687,7 +690,7 @@ func emulateCollectFloods(data []byte) map[string]emulateFlood {
 			break
 		}
 
-		pos = start + 1
+		pos = end + 1
 
 		if bytes.HasPrefix(data[start:], []byte("</")) {
 			if scan.open && strings.EqualFold(strings.TrimSpace(string(data[start+2:end])), "filter") {

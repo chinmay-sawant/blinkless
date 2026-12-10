@@ -318,6 +318,10 @@ type drawImageJSON struct {
 	Bytes       string `json:"bytes"`
 }
 
+// minOpJSONBytes is a lower bound on one serialized op: the fields without
+// omitempty alone take more than this.
+const minOpJSONBytes = 100
+
 // errNilDisplay is returned when serialization is asked for no display list.
 var errNilDisplay = errors.New("nil drawing list")
 
@@ -326,6 +330,12 @@ var errNilDisplay = errors.New("nil drawing list")
 func serializeDisplay(display *layout.Display) ([]byte, error) {
 	if display == nil {
 		return nil, errNilDisplay
+	}
+
+	// Every op serializes to at least minOpJSONBytes, so an op count past the
+	// cap can be refused before building the document and its buffer.
+	if maxOutputBytes >= 0 && len(display.Ops) > maxOutputBytes/minOpJSONBytes {
+		return nil, errOutputTooLarge
 	}
 
 	payload, err := json.Marshal(newDrawingList(display))

@@ -112,9 +112,10 @@ type Node struct {
 }
 
 // Parse parses UTF-8 HTML and returns an owned copy of the tree.
-// A nil source is parsed as an empty document.
+// A nil source is parsed as an empty document. A source over 64 MiB (the same
+// default bound as html.Parse) is rejected.
 func Parse(source []byte) (*Node, error) {
-	root, err := html.ParseDocument(source)
+	root, err := html.ParseDocumentWithLimit(source, 0)
 	if err != nil {
 		return nil, fmt.Errorf("markup: parse: %w", err)
 	}

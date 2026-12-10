@@ -21,6 +21,7 @@ type siblingInfo struct {
 	index         int
 	typeIndex     int
 	typeLastIndex int
+	lastIndex     int
 }
 
 // asciiEqualFold reports whether left and right match ASCII
@@ -165,6 +166,7 @@ func buildSibEntry(parent *html.Node) *sibParentData {
 			index:         pos + 1,
 			typeIndex:     typeIdx,
 			typeLastIndex: total - typeIdx + 1,
+			lastIndex:     len(elems) - pos,
 		}
 	}
 
@@ -265,6 +267,7 @@ func getSiblingInfo(node *html.Node) siblingInfo {
 		info.index = 1
 		info.typeIndex = 1
 		info.typeLastIndex = 1
+		info.lastIndex = 1
 
 		return info
 	}
@@ -424,13 +427,22 @@ func matchPseudoWalk(state MatchState, sel Selector, node *html.Node) bool {
 		return false
 	}
 
-	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, new(chainFail)) != nil
+	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, new(chainFail), nil) != nil
 }
 
 // leftmostMatch walks the selector combinator chain right-to-left (same walk
 // as Match) and returns the element that matched the leftmost compound, or nil
 // if the selector does not match node.
 func leftmostMatch(state MatchState, sel Selector, node *html.Node) *html.Node {
+	return leftmostMatchWhere(state, sel, node, nil)
+}
+
+// leftmostMatchWhere is leftmostMatch that only accepts a leftmost element
+// for which want returns true (nil accepts any). The walk backtracks over
+// the other candidates, so a nearer leftmost match that fails want does not
+// hide a farther one that satisfies it. want must be a pure function of the
+// element: the failure memo assumes the same answer for the whole walk.
+func leftmostMatchWhere(state MatchState, sel Selector, node *html.Node, want func(*html.Node) bool) *html.Node {
 	if node == nil || node.Type != html.ElementNode || len(sel.Parts) == 0 {
 		return nil
 	}
@@ -441,7 +453,7 @@ func leftmostMatch(state MatchState, sel Selector, node *html.Node) *html.Node {
 
 	// Combinator is stored on the right-hand part of each pair (how that
 	// part attaches to the previous), so the walk uses Parts[i+1].Combinator.
-	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, new(chainFail))
+	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, new(chainFail), want)
 }
 
 // chainFail memoizes (part index, node) pairs that already failed to match
@@ -459,8 +471,15 @@ type chainFailKey struct {
 // (nearest first) and backtrack when the rest of the chain fails; child and
 // adjacent combinators have exactly one candidate. It returns the element
 // matching parts[0], or cur when i < 0, or nil when no assignment exists.
-func leftmostChain(state MatchState, parts []SelectorPart, i int, cur *html.Node, fail *chainFail) *html.Node {
+// When want is not nil, the leftmost element must also satisfy it.
+func leftmostChain(
+	state MatchState, parts []SelectorPart, i int, cur *html.Node, fail *chainFail, want func(*html.Node) bool,
+) *html.Node {
 	if i < 0 {
+		if want != nil && !want(cur) {
+			return nil
+		}
+
 		return cur
 	}
 
@@ -473,16 +492,16 @@ func leftmostChain(state MatchState, parts []SelectorPart, i int, cur *html.Node
 			return nil
 		}
 
-		return leftmostChain(state, parts, i-1, next, fail)
+		return leftmostChain(state, parts, i-1, next, fail, want)
 	case "~":
-		return leftmostSiblingChain(state, parts, i, cur, fail)
+		return leftmostSiblingChain(state, parts, i, cur, fail, want)
 	default: // descendant
 		for anc := cur.Parent; anc != nil; anc = anc.Parent {
 			if anc.Type != html.ElementNode || !matchPart(state, part, anc) {
 				continue
 			}
 
-			if got := leftmostTry(state, parts, i, anc, fail); got != nil {
+			if got := leftmostTry(state, parts, i, anc, fail, want); got != nil {
 				return got
 			}
 		}
@@ -493,7 +512,9 @@ func leftmostChain(state MatchState, parts []SelectorPart, i int, cur *html.Node
 
 // leftmostSiblingChain tries each earlier element sibling of cur (nearest
 // first) that matches parts[i].
-func leftmostSiblingChain(state MatchState, parts []SelectorPart, i int, cur *html.Node, fail *chainFail) *html.Node {
+func leftmostSiblingChain(
+	state MatchState, parts []SelectorPart, i int, cur *html.Node, fail *chainFail, want func(*html.Node) bool,
+) *html.Node {
 	if cur == nil || cur.Parent == nil {
 		return nil
 	}
@@ -514,7 +535,7 @@ func leftmostSiblingChain(state MatchState, parts []SelectorPart, i int, cur *ht
 			continue
 		}
 
-		if got := leftmostTry(state, parts, i, cand, fail); got != nil {
+		if got := leftmostTry(state, parts, i, cand, fail, want); got != nil {
 			return got
 		}
 	}
@@ -524,14 +545,16 @@ func leftmostSiblingChain(state MatchState, parts []SelectorPart, i int, cur *ht
 
 // leftmostTry recurses into the rest of the chain from a candidate for
 // parts[i], consulting and updating the failure memo.
-func leftmostTry(state MatchState, parts []SelectorPart, i int, cand *html.Node, fail *chainFail) *html.Node {
+func leftmostTry(
+	state MatchState, parts []SelectorPart, i int, cand *html.Node, fail *chainFail, want func(*html.Node) bool,
+) *html.Node {
 	key := chainFailKey{i: i, node: cand}
 
 	if _, bad := (*fail)[key]; bad {
 		return nil
 	}
 
-	if got := leftmostChain(state, parts, i-1, cand, fail); got != nil {
+	if got := leftmostChain(state, parts, i-1, cand, fail, want); got != nil {
 		return got
 	}
 
@@ -900,7 +923,8 @@ func matchPseudo(state MatchState, pseudo PseudoClass, node *html.Node) bool {
 		return matchNone(state, pseudo.Not, node)
 	case pseudoClassIs, pseudoClassWhere:
 		return matchAnySelector(state, pseudo.Is, node)
-	case firstChildPseudo, lastChildPseudo, nthChildPseudo, "root",
+	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo,
+		emptyPseudo, "root",
 		firstOfTypePseudo, lastOfTypePseudo, nthOfTypePseudo, nthLastOfTypePseudo:
 		return matchTreePseudo(pseudo, node)
 	default:
@@ -959,13 +983,33 @@ func matchTreePseudo(pseudo PseudoClass, node *html.Node) bool {
 		return getSiblingInfo(node).prev == nil
 	case lastChildPseudo:
 		return getSiblingInfo(node).next == nil
+	case onlyChildPseudo:
+		info := getSiblingInfo(node)
+
+		return info.prev == nil && info.next == nil
 	case nthChildPseudo:
 		return matchNth(pseudo.nth, getSiblingInfo(node).index)
+	case nthLastChildPseudo:
+		return matchNth(pseudo.nth, getSiblingInfo(node).lastIndex)
+	case emptyPseudo:
+		return isEmptyElement(node)
 	case "root":
 		return isRootElement(node)
 	default:
 		return matchOfTypePseudo(pseudo, node)
 	}
+}
+
+// isEmptyElement reports whether node has no element children and no text.
+// Comments do not count.
+func isEmptyElement(node *html.Node) bool {
+	for _, child := range node.Children {
+		if child.Type == html.ElementNode || (child.Type == html.TextNode && child.Text != "") {
+			return false
+		}
+	}
+
+	return true
 }
 
 // matchAnyRelative reports whether any relative selector applies to node.
@@ -984,7 +1028,7 @@ func matchAnyRelative(st MatchState, rels []RelativeSelector, node *html.Node) b
 }
 
 // matchNone reports whether no selector of the list matches node.
-// Focus, hover, and active stay unset on the inner match. The visit budget
+// Focus, hover, and active carry through to the inner match. The visit budget
 // is the caller's, or one budget shared by every argument when the caller
 // has none, so each :not() argument does not start a fresh cap.
 func matchNone(state MatchState, sels []Selector, node *html.Node) bool {
@@ -1000,7 +1044,7 @@ func matchNone(state MatchState, sels []Selector, node *html.Node) bool {
 }
 
 // matchAnySelector reports whether any selector of the list matches node.
-// Focus, hover, and active stay unset. Arguments share one visit budget,
+// Focus, hover, and active carry through. Arguments share one visit budget,
 // the same rule as matchNone.
 func matchAnySelector(state MatchState, sels []Selector, node *html.Node) bool {
 	inner := sharedBudgetState(state)
@@ -1014,12 +1058,14 @@ func matchAnySelector(state MatchState, sels []Selector, node *html.Node) bool {
 	return false
 }
 
-// sharedBudgetState is a match state with no focus, hover, or active id.
-// It keeps the caller's visit budget, or nil when the caller has none: the
+// sharedBudgetState is the match state for a :not()/:is()/:where() argument.
+// It keeps the focus, hover, and active ids so :not(:hover) and :is(:focus)
+// see the live state. It keeps the caller's visit budget, or nil when the
+// caller has none: the
 // first :has() descent allocates one budget shared by the whole list, and a
 // :not()/:is()/:where() without :has() allocates nothing.
 func sharedBudgetState(state MatchState) MatchState {
-	return MatchState{Focus: "", Hover: "", Active: "", budget: state.budget}
+	return state
 }
 
 // isRootElement reports whether node is the document element (html in HTML).
@@ -1149,6 +1195,9 @@ func matchNth(nth nthForm, index int) bool {
 // "-n+b", or "b". Returns ok=false for anything unrecognized.
 func parseAnPlusB(arg string) (int, int, bool) {
 	parts := strings.SplitN(arg, "n", anPlusBSplitParts)
+	if len(parts) == anPlusBSplitParts {
+		parts[1] = joinSignedInt(parts[1])
+	}
 	asVal := strings.TrimSpace(parts[0])
 
 	specA := 1
@@ -1173,6 +1222,17 @@ func parseAnPlusB(arg string) (int, int, bool) {
 	}
 
 	return specA, specB, true
+}
+
+// joinSignedInt removes whitespace between a leading sign and its digits, so
+// the "+ 1" of "2n + 1" parses like "+1". Other input is returned unchanged.
+func joinSignedInt(str string) string {
+	str = strings.TrimSpace(str)
+	if str == "" || (str[0] != '+' && str[0] != '-') {
+		return str
+	}
+
+	return str[:1] + strings.TrimSpace(str[1:])
 }
 
 // hasClassToken reports whether want is one whitespace-separated class token.
@@ -1248,7 +1308,7 @@ func isClassSpace(value byte) bool {
 
 func isNthArgPseudo(name string) bool {
 	switch name {
-	case nthChildPseudo, nthOfTypePseudo, nthLastOfTypePseudo:
+	case nthChildPseudo, nthLastChildPseudo, nthOfTypePseudo, nthLastOfTypePseudo:
 		return true
 	default:
 		return false

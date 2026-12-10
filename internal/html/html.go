@@ -276,7 +276,7 @@ func putTagAttrBuilder(b *strings.Builder) {
 }
 
 func (n *Node) textStatsDepth(depth int) (total int, count int, single string) {
-	if depthExceeded(depth) {
+	if walkDepthExceeded(depth) {
 		return 0, 0, ""
 	}
 
@@ -359,15 +359,16 @@ func (n *Node) Walk(f func(*Node)) {
 }
 
 // WalkUntil visits n and every descendant in pre-order, stopping when f returns false.
-// It reports whether the full tree was visited. Deep adversarial trees stop at
-// maxElementDepth.
+// It reports false only when f stopped it. Subtrees nested deeper than the
+// parser accepts (only possible after mutation) are skipped, not fatal.
 func (n *Node) WalkUntil(f func(*Node) bool) bool {
 	return walkUntil(n, f, 0)
 }
 
 func walkUntil(n *Node, f func(*Node) bool, depth int) bool {
-	if depthExceeded(depth) {
-		return false
+	if walkDepthExceeded(depth) {
+		// Skip only this subtree. Returning false would abort the whole walk.
+		return true
 	}
 
 	if !f(n) {
@@ -416,7 +417,7 @@ func (n *Node) appendText(buf *strings.Builder) {
 }
 
 func (n *Node) appendTextDepth(buf *strings.Builder, depth int) {
-	if depthExceeded(depth) {
+	if walkDepthExceeded(depth) {
 		return
 	}
 

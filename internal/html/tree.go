@@ -31,12 +31,14 @@ const (
 	// maxAttributeNameBytes caps one attribute name's size.
 	maxAttributeNameBytes = 4096
 
-	// maxAttributeValueBytes caps one attribute value's size.
-	maxAttributeValueBytes = 64 * 1024
+	// maxAttributeValueBytes caps one attribute value's size. It is large
+	// enough for an inline data URI image.
+	maxAttributeValueBytes = 1 << 20
 
 	// maxAttributeBytesPerElement caps the total attribute bytes stored on
-	// one element.
-	maxAttributeBytesPerElement = 64 * 1024
+	// one element. It must stay well above maxAttributeValueBytes, or a value
+	// near the per-value cap would be dropped whole.
+	maxAttributeBytesPerElement = 4 << 20
 
 	// maxSelectedContentBytes bounds the deep clone performed for a
 	// selectedcontent element, so a huge selected subtree cannot double the
@@ -49,6 +51,14 @@ const (
 // create; the cap is applied consistently with insertNode.
 func depthExceeded(depth int) bool {
 	return depth >= maxElementDepth
+}
+
+// walkDepthExceeded reports whether a read-only walk should stop descending.
+// The root sits at depth 0 and insertNode accepts elements down to depth
+// maxElementDepth, so a text node under the deepest element sits at
+// maxElementDepth+1. Walks must reach every node the parser accepts.
+func walkDepthExceeded(depth int) bool {
+	return depth > maxElementDepth+1
 }
 
 // insertionMode is the standard's tree-construction mode.
@@ -1447,8 +1457,10 @@ func insertChildAt(point insertionPoint, node *Node) {
 	}
 
 	if point.before != nil {
-		for i, child := range *children {
-			if child == point.before {
+		// Scan from the end: the reference table is usually the last child,
+		// so a front scan made foster parenting quadratic.
+		for i := len(*children) - 1; i >= 0; i-- {
+			if (*children)[i] == point.before {
 				*children = append(*children, nil)
 				copy((*children)[i+1:], (*children)[i:])
 				(*children)[i] = node
@@ -1504,8 +1516,8 @@ func (b *treeBuilder) appendTextToken(data string) {
 	}
 
 	if point.before != nil {
-		for i, child := range *children {
-			if child != point.before {
+		for i := len(*children) - 1; i >= 0; i-- {
+			if (*children)[i] != point.before {
 				continue
 			}
 

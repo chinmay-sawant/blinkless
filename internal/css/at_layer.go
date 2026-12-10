@@ -18,7 +18,8 @@ func parseLayerRule(src string, str *Stylesheet, order *int) (string, error) {
 
 // parseLayerBlockRules parses one @layer statement or block and returns the
 // rules stamped with the layer rank. media/contQ/depth describe the enclosing
-// block when the @layer is nested inside @media/@container.
+// block when the @layer is nested inside @media/@container. depth is the
+// nesting level of the layer body, so nested layers hit maxParseDepth.
 func parseLayerBlockRules(
 	src string, str *Stylesheet, order *int, media string, contQ *ContainerQuery, depth int,
 ) (string, []Rule, error) {

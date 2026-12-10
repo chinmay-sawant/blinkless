@@ -37,8 +37,8 @@ The controls in this document address the risks visible in the current code:
 
 - Input size, recursion, numeric, image, and font limits reduce CPU and memory
   abuse. They do not impose a total memory budget or a conversion deadline.
-  Public `html.Parse` has no input byte cap; direct callers must bound their
-  source bytes. CSS `Parse` rejects more than 32 MiB. The loader and WASM
+  Public `html.Parse` and `markup.Parse` reject a source over 64 MiB;
+  `html.ParseWithLimit` takes another bound. CSS `Parse` rejects more than 32 MiB. The loader and WASM
   adapter enforce separate input limits. One selector match stops after
   1,048,576 `:has()` inspections. Filter and clip-path image decodes read
   the header before allocating a bitmap.
@@ -253,7 +253,7 @@ substitute for not letting strangers drive server-side fetches.
 | Allowed-path opens | `internal/load/local_file.go` - `os.Root.OpenFile` contains descendant resolution; root and exact-file identities are checked |
 | Request metadata caps | `internal/load/load.go` - `checkRequestMetadataLimits` (128 headers / 8 KiB total) |
 | Content-Range consistency | `internal/load/load.go` - `checkRangeConsistency` in `readHTTPBody` |
-| HTML parse caps | `internal/html` - `maxElementDepth` 1024, attribute count/byte caps, node-aware `maxSelectedContentBytes`, saturated numeric-reference scan; optional internal limited parsers; public `html.Parse` remains uncapped |
+| HTML parse caps | `internal/html` - `maxElementDepth` 1024, attribute count/byte caps, node-aware `maxSelectedContentBytes`, saturated numeric-reference scan; `html.Parse` and `markup.Parse` reject sources over 64 MiB |
 | CSS math guards | `internal/css/math_expr.go` - `maxMathDepth` 64, Inf/NaN degrade to no-value |
 | Layout amplification caps | `internal/layout` - `maxBuildDepth` 2048, `maxTableSpan` 1024, `maxMulticolColumns` 4096, grid row/cell/visit budgets, 16 MP image budget |
 | Font parse bounds | `internal/fonts` - `maxFontTables` 64 + overlap rejection, Unicode ranges and cumulative cmap work cap, unsigned offset checks, `locaOffsets` validation, 1 MiB shaping-run cap |
