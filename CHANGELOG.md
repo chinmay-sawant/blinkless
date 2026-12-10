@@ -9,6 +9,16 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- **`layout.Box.Margin` and `layout.Box.Padding`.** Each is the computed
+  spacing of the element in CSS pixels, ordered top, right, bottom, left. An
+  auto margin reads as 0. After an element override the overridden element
+  reports the override it was laid out with. A hover or class patch that
+  changes only margin or padding no longer takes the paint-only path, which
+  reused the kept boxes and would have left the old spacing in place
+  (`internal/layout/relayout_subtree.go`, `sameBoxSpacing`). Tests:
+  `layout/box_spacing_test.go`. Tracks issue #68.
+
 ## 0.1.15 (2026-12-06)
 
 Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in

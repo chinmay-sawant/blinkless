@@ -40,6 +40,10 @@ type PlacedElement struct {
 	// matrix and cannot hold transformed paint inside the box.
 	OverflowClip    [4]float64
 	HasOverflowClip bool
+	// Margin and Padding are the computed margin and padding in canvas points,
+	// ordered top, right, bottom, left. An auto margin reads as 0.
+	Margin  [4]float64
+	Padding [4]float64
 	// Transform carries the resolved transform metadata for this element. It is
 	// the zero value when the element declares no transform.
 	Transform TransformInfo
@@ -347,6 +351,8 @@ func fillPlacedElement(
 		Triggers:            defaultPlacedTriggers(),
 		OverflowClip:        elementOverflowClip(boxNode),
 		HasOverflowClip:     boxNode.overflowClip != nil,
+		Margin:              placedMargin(spacingStyle(boxNode), scroll.scale),
+		Padding:             placedPadding(spacingStyle(boxNode), scroll.scale),
 		Transform:           info,
 		X:                   boxNode.x,
 		Y:                   boxNode.y,
@@ -364,6 +370,43 @@ func fillPlacedElement(
 
 	if opts.IncludeText {
 		item.Text = textIdx.textOf(boxNode.node)
+	}
+}
+
+// spacingStyle returns the style whose margin and padding the box was laid out
+// with: the override a relayout applied, or the cascade style.
+func spacingStyle(boxNode *box) *ResolvedStyle {
+	if boxNode.spacing != nil {
+		return boxNode.spacing
+	}
+
+	return boxNode.style
+}
+
+// placedMargin returns the computed margin of sty in canvas points, ordered top,
+// right, bottom, left, at the placement scale. A zero scale means one, the same
+// default the sticky constraint uses.
+func placedMargin(sty *ResolvedStyle, scale float64) [4]float64 {
+	if scale == 0 {
+		scale = 1
+	}
+
+	return [4]float64{
+		sty.MarginTop * scale, sty.MarginRight * scale,
+		sty.MarginBottom * scale, sty.MarginLeft * scale,
+	}
+}
+
+// placedPadding returns the computed padding of sty in canvas points, in the
+// order and at the scale placedMargin uses.
+func placedPadding(sty *ResolvedStyle, scale float64) [4]float64 {
+	if scale == 0 {
+		scale = 1
+	}
+
+	return [4]float64{
+		sty.PaddingTop * scale, sty.PaddingRight * scale,
+		sty.PaddingBottom * scale, sty.PaddingLeft * scale,
 	}
 }
 

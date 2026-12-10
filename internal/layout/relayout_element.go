@@ -416,6 +416,11 @@ func restoreOverrideStyles(styles, restore map[*html.Node]*ResolvedStyle) {
 	}
 }
 
+// spacingDiffers reports whether two styles disagree on margin or padding.
+func spacingDiffers(a, b *ResolvedStyle) bool {
+	return placedMargin(a, 1) != placedMargin(b, 1) || placedPadding(a, 1) != placedPadding(b, 1)
+}
+
 // restoreOverrideBoxStyles points every box the pass built at the base style
 // it kept. The boxes keep the overridden geometry the call produced; only the
 // style reference a later patch inherits from goes back to the cascade result.
@@ -428,6 +433,10 @@ func restoreOverrideBoxStyles(root *box, restore map[*html.Node]*ResolvedStyle) 
 		}
 
 		if style, ok := restore[node.node]; ok {
+			if node.style != nil && spacingDiffers(node.style, style) {
+				node.spacing = node.style
+			}
+
 			node.style = style
 		}
 
