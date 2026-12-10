@@ -301,9 +301,12 @@ func TestAnimationRecordsLongListIsLinear(t *testing.T) {
 func TestParseFiniteFloat(t *testing.T) {
 	t.Parallel()
 
-	for text, want := range map[string]float64{"1": 1, "-2.5": -2.5, "+.5": 0.5, "1e3": 1000, " 4 ": 4} {
-		if got, ok := parseFiniteFloat(text); !ok || got != want {
-			t.Errorf("parseFiniteFloat(%q) = %v, %v, want %v, true", text, got, ok, want)
+	for _, tc := range []struct {
+		text string
+		want float64
+	}{{"1", 1}, {"-2.5", -2.5}, {"+.5", 0.5}, {"1e3", 1000}, {" 4 ", 4}} {
+		if got, ok := parseFiniteFloat(tc.text); !ok || got != tc.want {
+			t.Errorf("parseFiniteFloat(%q) = %v, %v, want %v, true", tc.text, got, ok, tc.want)
 		}
 	}
 
