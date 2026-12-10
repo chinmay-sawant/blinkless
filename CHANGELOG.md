@@ -9,6 +9,13 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- **Text fill tint (prototype).** `Op.SetTextFillTint(r, g, b, mix)` and
+  `Op.TextFillTint()` let a host recolor the gradient or image paint of a text
+  run (`TextFillImage`) toward a color without touching the shared image bytes.
+  The tint is part of the op comparison (`SameExtra`). The host applies it when
+  it draws the image. Fill layer only; `TextStrokeFillImage` is not tinted.
+
 ## 0.1.15 (2026-12-06)
 
 Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
