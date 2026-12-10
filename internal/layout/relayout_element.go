@@ -95,7 +95,9 @@ func RelayoutSubtreeWithOverrides(
 		return nil, err
 	}
 
-	newBox, newOps, err := buildOverrideTarget(ctx, prev, target, node, styles, overridden, opts)
+	newBox, newOps, err := buildOverrideTarget(
+		ctx, prev, target, styles, []styleOverride{{node: node, style: overridden}}, opts,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -169,9 +171,8 @@ func buildOverrideTarget(
 	ctx context.Context,
 	prev *Result,
 	target *relayoutTarget,
-	node *html.Node,
 	styles map[*html.Node]*ResolvedStyle,
-	overridden *ResolvedStyle,
+	overridden []styleOverride,
 	opts Options,
 ) (*box, []Op, error) {
 	eng, err := relayoutEngine(ctx, prev, opts, styles)
@@ -184,11 +185,11 @@ func buildOverrideTarget(
 	// element's clone for the duration of that build directly. The clone is
 	// also the parent the descendants were resolved against, so an inherited
 	// property reaches them through the style map.
-	eng.styleOverrides = append(eng.styleOverrides, styleOverride{node: node, style: overridden})
+	eng.styleOverrides = append(eng.styleOverrides, overridden...)
 
 	//nolint:contextcheck // the engine keeps the context and reads it at its recursion boundaries
 	newBox, err := relayoutBuild(eng, prev, target, target.box.node, opts)
-	eng.popStyleOverride()
+	eng.popStyleOverrides(len(overridden))
 
 	if err != nil {
 		return nil, nil, overrideBuildError(err)
@@ -391,8 +392,12 @@ func inheritOverriddenStyle(
 
 	walk = func(parent *html.Node, inherited *ResolvedStyle) error {
 		for _, child := range parent.Children {
-			if base, ok := styles[child]; ok {
-				restore[child] = base
+			// A node an earlier pass over an ancestor already recorded keeps
+			// that entry: it is the cascade's style, not a re-resolved one.
+			if _, seen := restore[child]; !seen {
+				if base, ok := styles[child]; ok {
+					restore[child] = base
+				}
 			}
 
 			style := subtreeNodeStyle(child, styleCtx, inherited, &store)

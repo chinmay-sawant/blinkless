@@ -52,6 +52,12 @@ var (
 	// patch covers. Fall back to a full layout for that frame. The page is
 	// left untouched.
 	ErrOverrideReflow = errors.New("layout: override reflow escapes its containing block")
+
+	// ErrPartialRelayout means RelayoutElementsWithOverrides patched some
+	// containing blocks before one failed. The display it returns with this
+	// error is the page with the patched blocks applied; adopt it and report
+	// the wrapped error. The failed block and the ones after it are unchanged.
+	ErrPartialRelayout = errors.New("layout: an earlier containing block was already patched")
 )
 
 // relayoutFingerprintCap bounds the no-op fingerprint cache: one entry per
@@ -277,6 +283,107 @@ func RelayoutElementWithOverrides(
 		New:      patchNewBounds(boxes, elementID),
 		Display:  patchedDisplay(styled, prev),
 	}, nil
+}
+
+// RelayoutElementsWithOverrides lays out several elements at once, each with
+// its own property values applied on top of the cascade, and returns the patched
+// page.
+//
+// RelayoutElementWithOverrides keeps no override between calls, so patching two
+// elements of one containing block with two calls leaves only the second at its
+// overridden size. This call applies every element's overrides to the cascade
+// together and places the containing block once, so siblings (or an element and
+// one inside it) all keep their sizes. Containing blocks that do not contain
+// each other are patched one after the other.
+//
+// Every Override must name its element in ElementID. Overrides of one element
+// follow the rules RelayoutElementWithOverrides states: a longhand beats its
+// shorthand and a later value beats an earlier one. An empty list returns prev.
+//
+// The errors are RelayoutElementWithOverrides's. Targets and override values are
+// validated before the first block is built, so the common refusals leave prev
+// untouched. A failure that only the build reveals (ErrOverrideReflow) after an
+// earlier block was patched returns the patched display together with an error
+// that wraps ErrPartialRelayout; the host adopts the display and reports the
+// error. In every other error case the display is nil.
+//
+// The engine does not lock the retained state, so one display must not be
+// patched from two goroutines at once.
+func RelayoutElementsWithOverrides(
+	ctx context.Context, doc *css.Document, prev *Display, overrides []Override, options Options,
+) (*Display, error) {
+	if len(overrides) == 0 {
+		return prev, nil
+	}
+
+	if err := checkRelayoutInput(ctx, doc, prev, overrides[0].ElementID); err != nil {
+		return nil, err
+	}
+
+	styled, ok := pubstate.StyledOf(doc)
+	if !ok {
+		return nil, ErrNilDocument
+	}
+
+	if prev.result == nil {
+		return nil, ErrNoRetainedState
+	}
+
+	items, err := engineNodeOverrides(styled, overrides)
+	if err != nil {
+		return nil, err
+	}
+
+	layoutOpts, err := relayoutOptions(styled, prev, options, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	err = ilayout.RelayoutSubtreesWithOverrides(ctx, prev.result, items, layoutOpts)
+	if err != nil {
+		mapped := overrideRelayoutError(err)
+		if errors.Is(err, ilayout.ErrPartialRelayout) {
+			return patchedDisplay(styled, prev), fmt.Errorf("%w: %w", ErrPartialRelayout, mapped)
+		}
+
+		return nil, mapped
+	}
+
+	return patchedDisplay(styled, prev), nil
+}
+
+// engineNodeOverrides groups the public overrides by the element they name, in
+// the order the elements first appear.
+func engineNodeOverrides(styled pubstate.Styled, overrides []Override) ([]ilayout.NodeOverrides, error) {
+	var items []ilayout.NodeOverrides
+
+	index := make(map[string]int)
+
+	for i := range overrides {
+		override := &overrides[i]
+		if override.ElementID == "" {
+			return nil, ErrNoElement
+		}
+
+		at, seen := index[override.ElementID]
+		if !seen {
+			node := elementByID(styled.Root, override.ElementID)
+			if node == nil {
+				return nil, fmt.Errorf("%w: %q", ErrNoElement, override.ElementID)
+			}
+
+			at = len(items)
+			index[override.ElementID] = at
+			items = append(items, ilayout.NodeOverrides{Node: node})
+		}
+
+		items[at].Overrides = append(items[at].Overrides, ilayout.StyleOverride{
+			Property: override.Property,
+			Value:    override.Value,
+		})
+	}
+
+	return items, nil
 }
 
 // engineStyleOverrides converts the public override list for the engine. An
