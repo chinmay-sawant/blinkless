@@ -1425,15 +1425,16 @@ func relayoutPaintOnlyWindow(
 }
 
 // sameBoxGeometry compares the placed geometry of two box subtrees: the border
-// box, the child count, and the row and cell counts. Styles and text are not
-// compared; sameBoxPaintInputs carries the inputs that can change paint
-// order, ownership, or pagination without moving a box.
+// box, the margin and padding the display reports, the child count, and the
+// row and cell counts. Other styles and text are not compared;
+// sameBoxPaintInputs carries the inputs that can change paint order,
+// ownership, or pagination without moving a box.
 func sameBoxGeometry(left, right *box) bool {
 	if left == nil || right == nil {
 		return left == right
 	}
 
-	if !sameBoxRect(left, right) {
+	if !sameBoxRect(left, right) || !sameBoxSpacing(left, right) {
 		return false
 	}
 
@@ -1454,6 +1455,18 @@ func sameBoxGeometry(left, right *box) bool {
 func sameBoxRect(left, right *box) bool {
 	return relayoutNear(left.x, right.x) && relayoutNear(left.y, right.y) &&
 		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height)
+}
+
+// sameBoxSpacing compares the margin and padding the public box reports. A
+// margin or padding that changes without moving the border box leaves every
+// operation where it was, but the reported spacing is no longer the kept one,
+// so the kept display boxes cannot be reused as they are.
+func sameBoxSpacing(left, right *box) bool {
+	if left.style == nil || right.style == nil {
+		return left.style == right.style
+	}
+
+	return spacingStyle(left) == spacingStyle(right) || !spacingDiffers(spacingStyle(left), spacingStyle(right))
 }
 
 // sameRowShapes compares the row count and each row's cell count.
