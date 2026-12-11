@@ -510,7 +510,7 @@ func cascadeRawWithInline(
 				continue
 			}
 
-			applyCascadeDeclaration(wins, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.rule.Order, hit.rule.Layer, d.Important)
+			applyCascadeDeclaration(wins, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.order, hit.layer, d.Important)
 		}
 	}
 
@@ -581,7 +581,7 @@ func cascadePseudoRaw(ctx *styleContext, node *html.Node, pseudoElem string) map
 				continue
 			}
 
-			applyCascadeDeclaration(wins, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.rule.Order, hit.rule.Layer, d.Important)
+			applyCascadeDeclaration(wins, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.order, hit.layer, d.Important)
 		}
 	}
 

@@ -463,7 +463,7 @@ func winningPropHit(best *contentHit, hits []ruleHit, prop string) *contentHit {
 				a:         rowH.a,
 				b:         rowH.b,
 				c:         rowH.c,
-				order:     rowH.rule.Order,
+				order:     rowH.order,
 				important: decl.Important,
 			}
 			if betterContentHit(hit, best) {

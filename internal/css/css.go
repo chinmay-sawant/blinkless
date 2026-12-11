@@ -101,6 +101,9 @@ type Stylesheet struct {
 	// the highest rank assigned so far. Rules outside any layer keep Layer 0.
 	layerRanks map[string]int `exhaustruct:"optional"`
 	layerCount int            `exhaustruct:"optional"`
+	// layerNames[rank-1] is the name of that rank, "" for an anonymous layer.
+	// A rule index uses it to give layers one rank across sheets.
+	layerNames []string `exhaustruct:"optional"`
 }
 
 // ImportRule is one @import. URL is the raw url("...") or unquoted path.

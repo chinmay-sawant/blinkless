@@ -69,6 +69,7 @@ func (s *Stylesheet) layerRank(name string) int {
 
 	if name == "" {
 		s.layerCount++
+		s.layerNames = append(s.layerNames, "")
 
 		return s.layerCount
 	}
@@ -79,9 +80,21 @@ func (s *Stylesheet) layerRank(name string) int {
 
 	s.layerCount++
 	s.layerRanks[name] = s.layerCount
+	s.layerNames = append(s.layerNames, name)
 	s.Layers = append(s.Layers, name)
 
 	return s.layerCount
+}
+
+// LayerRankNames returns the layer name of every rank in this sheet: element
+// i is the name of rank i+1, and "" marks an anonymous layer. The slice is
+// shared; callers must not change it.
+func (s *Stylesheet) LayerRankNames() []string {
+	if s == nil {
+		return nil
+	}
+
+	return s.layerNames
 }
 
 // setRuleLayer stamps rank on every rule of a layer block.
