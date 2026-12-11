@@ -60,6 +60,12 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   at the first heading, so boxes without one allocate nothing
   (`internal/layout/pagebreaks.go`). Test:
   `TestAddHeadingKeepsNoHeadingsAllocatesNothing`.
+- **`css.Apply` no longer sets up HTTP/2 when it fetches nothing.** Apply closed
+  its loader's idle connections on every call. On a client that never dialed,
+  that still made `net/http` configure HTTP/2 on the transport, so `css.Apply`
+  cost about 13 allocations and 650 ns more per call. The loader now records
+  that a connection was dialed and skips the close otherwise
+  (`internal/load/load.go`). Test: `TestCloseIdleConnectionsSkipsUnusedClient`.
 
 ## 0.1.14 (2026-12-06)
 

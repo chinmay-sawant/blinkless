@@ -1692,3 +1692,26 @@ func TestLoadBase64UnpaddedRespectsMaxBodySize(t *testing.T) {
 		t.Fatal("expected unpadded 3-byte base64 payload to fail MaxBodySize=2")
 	}
 }
+
+// TestCloseIdleConnectionsSkipsUnusedClient checks that a loader that never
+// dialed leaves its transport alone. Closing would make net/http configure
+// HTTP/2 on it (TLSNextProto), which css.Apply paid for on every call.
+func TestCloseIdleConnectionsSkipsUnusedClient(t *testing.T) {
+	t.Parallel()
+
+	loader, err := load.NewLoaderWithError(settings.LoadGlobal{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	loader.CloseIdleConnections()
+
+	transport, ok := loader.Client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport is %T, want *http.Transport", loader.Client.Transport)
+	}
+
+	if transport.TLSNextProto != nil {
+		t.Fatal("CloseIdleConnections configured HTTP/2 on a client that never dialed")
+	}
+}
