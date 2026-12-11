@@ -400,6 +400,13 @@ func (e *engine) layoutInlineFloatsGeneric(
 	avoidSegStart := 0
 	avoidItemCount := -1
 
+	// tailSum[i] is the advance of items[i:] up to the next hard break, built
+	// once per item list. Summing the tail again for every line is quadratic
+	// in the paragraph length. A splice that changes the item count rebuilds it.
+	var tailSum []float64
+
+	tailSumCount := -1
+
 	// shape-inside lite: the element's own content narrows to the inside
 	// contour at each line Y before float exclusion runs (shape_inside.go).
 	// nil when the element declared no usable shape: auto, a rejected token,
@@ -479,7 +486,12 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		// Pack one line under current exclusion width.
 		start := idx
-		tailW, _ := tailRemaining(items, start)
+		if tailSumCount != len(items) {
+			tailSumCount = len(items)
+			tailSum = tailAdvances(items, tailSum)
+		}
+
+		tailW := tailSum[start]
 		lastLikely := tailW <= breakW+1e-6
 
 		blockHyphen := true
@@ -1116,6 +1128,29 @@ func (e *engine) preferFloatClearForTail(
 	}
 
 	return lineY, false
+}
+
+// tailAdvances fills out[i] with the first result of tailRemaining(items, i)
+// for every index, in one backward pass. out is reused when it has room.
+func tailAdvances(items []inlineItem, out []float64) []float64 {
+	if cap(out) < len(items)+1 {
+		out = make([]float64, len(items)+1)
+	}
+
+	out = out[:len(items)+1]
+	out[len(items)] = 0
+
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].forceBreak {
+			out[i] = 0
+
+			continue
+		}
+
+		out[i] = items[i].marginL + items[i].w + items[i].marginR + out[i+1]
+	}
+
+	return out
 }
 
 // tailRemaining sums the advance of items[i:] up to the next hard break and
