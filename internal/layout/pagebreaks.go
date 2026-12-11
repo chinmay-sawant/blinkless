@@ -458,11 +458,17 @@ func (c *breakCollector) addHeadingKeeps(parent *box) {
 		return
 	}
 
-	ends := headingGroupEnds(parent.children)
+	// The group table is built at the first heading, so boxes without one
+	// allocate nothing.
+	var ends []float64
 
 	for idx, child := range parent.children {
 		if !isHeadingBox(child) || child.opStart > child.opEnd {
 			continue
+		}
+
+		if ends == nil {
+			ends = headingGroupEnds(parent.children)
 		}
 
 		end := ends[idx]

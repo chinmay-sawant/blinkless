@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chinmay-sawant/blinkless/internal/errs"
@@ -450,13 +451,19 @@ type Loader struct {
 	Allow                 []string
 	EnableLocalFileAccess bool
 	testDial              func(ctx context.Context, network, address string) (net.Conn, error)
+
+	// dialed records that dialRaw ran, so CloseIdleConnections can skip a client
+	// that never opened a connection.
+	dialed atomic.Bool
 }
 
 // CloseIdleConnections closes idle keep-alive connections held by the
 // loader's HTTP client. A loader built for one operation calls it when done so
 // pooled connections do not outlive the work.
 func (l *Loader) CloseIdleConnections() {
-	if l == nil || l.Client == nil {
+	// With nothing dialed there is nothing idle, and closing would still make
+	// net/http set up HTTP/2 on the transport, about 13 allocations per call.
+	if l == nil || l.Client == nil || !l.dialed.Load() {
 		return
 	}
 
@@ -673,6 +680,8 @@ func (l *Loader) policyDialContext(
 func (l *Loader) dialRaw(
 	ctx context.Context, dialer *net.Dialer, network, address string,
 ) (net.Conn, error) {
+	l.dialed.Store(true)
+
 	if l.testDial != nil {
 		return l.testDial(ctx, network, address)
 	}

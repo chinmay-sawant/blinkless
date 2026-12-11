@@ -53,6 +53,19 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   (`internal/svg/present_test.go:10-16`), preventing test calls from
   overlapping while Canvas uses shared path state. This changes test
   scheduling only; engine behavior and API are unchanged.
+- **No allocations for boxes without headings.** `addHeadingKeeps` built the
+  heading group tables for every box with children, so a 1,000-row list paid
+  about one extra allocation per row on each layout, and class and attribute
+  patches went from about 140 to about 1,140 allocations. It now builds them
+  at the first heading, so boxes without one allocate nothing
+  (`internal/layout/pagebreaks.go`). Test:
+  `TestAddHeadingKeepsNoHeadingsAllocatesNothing`.
+- **`css.Apply` no longer sets up HTTP/2 when it fetches nothing.** Apply closed
+  its loader's idle connections on every call. On a client that never dialed,
+  that still made `net/http` configure HTTP/2 on the transport, so `css.Apply`
+  cost about 13 allocations and 650 ns more per call. The loader now records
+  that a connection was dialed and skips the close otherwise
+  (`internal/load/load.go`). Test: `TestCloseIdleConnectionsSkipsUnusedClient`.
 
 ## 0.1.14 (2026-12-06)
 
