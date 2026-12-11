@@ -284,7 +284,11 @@ func gridMemoBenchLayouts(b *testing.B, doc, cssSrc string) {
 
 	sheets := []*css.Stylesheet{parsed}
 
-	bench := func(bypass bool) {
+	// bench takes the sub-benchmark's own b: looping over the parent's b.N
+	// would run one iteration however far the framework scales the sub-run.
+	bench := func(b *testing.B, bypass bool) {
+		b.Helper()
+
 		for range b.N {
 			root, err := html.Parse(doc)
 			if err != nil {
@@ -304,11 +308,11 @@ func gridMemoBenchLayouts(b *testing.B, doc, cssSrc string) {
 
 	b.Run("cached", func(b *testing.B) {
 		b.ReportAllocs()
-		bench(false)
+		bench(b, false)
 	})
 
 	b.Run("bypass", func(b *testing.B) {
 		b.ReportAllocs()
-		bench(true)
+		bench(b, true)
 	})
 }

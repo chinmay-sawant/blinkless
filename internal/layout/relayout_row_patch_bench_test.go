@@ -82,15 +82,18 @@ func BenchmarkRelayoutRowPatchVisibility(b *testing.B) {
 		b.Fatal("no element with id target")
 	}
 
+	// Attrs is nil until materialized: attributes parse into AttrList.
+	attrs := row.EnsureAttrs()
 	ctx := b.Context()
+
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for i := range b.N {
 		if i%2 == 0 {
-			row.Attrs["class"] = "hidden"
+			attrs["class"] = "hidden"
 		} else {
-			row.Attrs["class"] = ""
+			attrs["class"] = ""
 		}
 
 		if _, err := RelayoutSubtreeWithOverrides(ctx, prev, row, nil, opts); err != nil {
