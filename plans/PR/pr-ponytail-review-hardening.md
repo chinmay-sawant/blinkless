@@ -165,9 +165,9 @@ no visual surface changed; drawing-list tests (make golden) pass
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
 | `.go` | 92 | 2760 | 2019 |
-| `.md` | 8 | 256 | 205 |
+| `.md` | 8 | 275 | 205 |
 | `.mod` | 1 | 3 | 3 |
 | `.sum` | 1 | 4 | 0 |
 | `.txt` | 2 | 348 | 6 |
 | No extension | 1 | 16 | 1 |
-| **Total** | **105** | **3387** | **2234** |
+| **Total** | **105** | **3406** | **2234** |
