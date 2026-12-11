@@ -1275,9 +1275,9 @@ func fontSizeValueAccepted(value string) bool {
 		return true
 	}
 
-	_, _, ok := css.ParseLength(value)
+	v, _, ok := css.ParseLength(value)
 
-	return ok
+	return ok && v >= 0
 }
 
 // fontShorthandValueAccepted mirrors expandFontDeclaration plus the font-size

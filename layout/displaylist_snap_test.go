@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/chinmay-sawant/blinkless/css"
+	"github.com/chinmay-sawant/blinkless/html"
 	"github.com/chinmay-sawant/blinkless/layout"
 )
 
@@ -364,5 +366,50 @@ func TestSnapDisplayToDevicePixelsRejectsBadInput(t *testing.T) {
 
 	if _, err := layout.SnapDisplayToDevicePixels(display, 1); err != nil {
 		t.Errorf("dsf 1: %v, want nil", err)
+	}
+}
+
+// TestSnapDisplayReleaseDoesNotReleaseSource pins #14: releasing a snapped
+// copy must not release the source Display's retained layout result or pool
+// its Boxes slice, so the source can still be patched and released cleanly.
+func TestSnapDisplayReleaseDoesNotReleaseSource(t *testing.T) {
+	t.Parallel()
+
+	doc, err := html.Parse([]byte(`<div id="b" style="width:40px;height:20px;border:1px solid #000">hi</div>`))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+
+	styled, err := css.Apply(t.Context(), doc, css.Options{WidthPx: 200, HeightPx: 100})
+	if err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+
+	display, err := layout.DisplayListOptions(t.Context(), styled, layout.Options{RetainState: true})
+	if err != nil {
+		t.Fatalf("layout: %v", err)
+	}
+	defer display.Release()
+
+	snapped, err := layout.SnapDisplayToDevicePixels(display, 2)
+	if err != nil {
+		t.Fatalf("snap: %v", err)
+	}
+
+	// Releasing snapped must leave display's retained state intact.
+	snapped.Release()
+
+	if !doc.SetText("b", "updated") {
+		t.Fatal("SetText failed")
+	}
+
+	patch, err := layout.RelayoutElement(t.Context(), styled, display, "b", layout.Options{})
+	if err != nil {
+		t.Fatalf("RelayoutElement after snapped.Release(): %v", err)
+	}
+	defer patch.Display.Release()
+
+	if len(patch.Ops) == 0 {
+		t.Fatal("expected patched ops after snapping and releasing copy")
 	}
 }

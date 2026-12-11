@@ -61,7 +61,7 @@ type textRun struct {
 // outlineSVGText rewrites <text> elements into outline paths. It returns the
 // input unchanged when there is nothing to rewrite.
 func outlineSVGText(data []byte) []byte {
-	if !bytesContainsFold(data, []byte("<text")) {
+	if !bytesContainsFold(data, []byte("<text")) && !bytesContainsFold(data, []byte(":text")) {
 		return data
 	}
 
@@ -102,14 +102,21 @@ func outlineSVGText(data []byte) []byte {
 			}
 		case kind == svgTagOpen && local == "text":
 			stop, text := outlineTextElement(data, start, end, stack[len(stack)-1], &budget, grads)
-			if stop > 0 && text != "" {
+
+			switch {
+			case stop > 0 && text != "":
 				out.Write(data[flush:start])
 				out.WriteString(text)
 
 				flush, pos, changed = stop, stop, true
+			case stop > 0:
+				pos = stop
+			default:
+				attrs := emulateAttrMap(emulateParseAttrs(data, svgTagAttrsStart(data, start, end), end))
+				stack = append(stack, textPropsFrom(stack[len(stack)-1], attrs))
 			}
 		case kind == svgTagOpen:
-			attrs := emulateAttrMap(emulateParseAttrs(data, start+1+len(local), end))
+			attrs := emulateAttrMap(emulateParseAttrs(data, svgTagAttrsStart(data, start, end), end))
 			stack = append(stack, textPropsFrom(stack[len(stack)-1], attrs))
 		}
 	}
@@ -121,6 +128,22 @@ func outlineSVGText(data []byte) []byte {
 	out.Write(data[flush:])
 
 	return out.Bytes()
+}
+
+// svgTagAttrsStart returns the index just past the opening tag's qualified
+// name (including any namespace prefix like "svg:text").
+func svgTagAttrsStart(data []byte, start, end int) int {
+	pos := start + 1
+	for pos < end {
+		c := data[pos]
+		if c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '/' || c == '>' {
+			break
+		}
+
+		pos++
+	}
+
+	return pos
 }
 
 // textPropsFrom applies one element's font attributes and inline style on top
@@ -262,7 +285,7 @@ func parseFontWeight(value string, parent int) int {
 func outlineTextElement(
 	data []byte, start, end int, parent textProps, budget *int, grads *paintExtCtx,
 ) (int, string) {
-	attrs := emulateAttrMap(emulateParseAttrs(data, start+len("<text"), end))
+	attrs := emulateAttrMap(emulateParseAttrs(data, svgTagAttrsStart(data, start, end), end))
 	props := textPropsFrom(parent, attrs)
 
 	if props.vertical {
@@ -278,7 +301,7 @@ func outlineTextElement(
 
 	painted, ok := layoutTextRuns(&body, runs, budget, readTextPaint(attrs, grads))
 	if !ok {
-		return 0, ""
+		return stop, ""
 	}
 
 	if painted {
@@ -418,7 +441,7 @@ func collectTextRuns(data []byte, pos int, base textProps, textAttrs map[string]
 				stack = stack[:len(stack)-1]
 			}
 		case local == "tspan" && (kind == svgTagOpen || kind == svgTagSelfClose):
-			attrs := emulateAttrMap(emulateParseAttrs(data, textEnd+len("<tspan"), end))
+			attrs := emulateAttrMap(emulateParseAttrs(data, svgTagAttrsStart(data, textEnd, end), end))
 			top := stack[len(stack)-1]
 
 			next := frame{props: textPropsFrom(top.props, attrs), shift: top.shift, fill: top.fill}

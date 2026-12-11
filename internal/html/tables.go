@@ -102,9 +102,10 @@ func (b *treeBuilder) processInTableStart(tokItem *token) (handled, reprocess bo
 		b.insertHTMLElement("input", tokItem.attrs)
 	case "form":
 		if b.form == nil {
-			b.insertHTMLElement("form", tokItem.attrs)
-			b.form = b.top()
-			b.stack = b.stack[:len(b.stack)-1]
+			if form := b.insertHTMLElement("form", tokItem.attrs); form != nil {
+				b.form = form
+				b.stack = b.stack[:len(b.stack)-1]
+			}
 		}
 	default:
 		return false, false

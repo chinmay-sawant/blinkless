@@ -18,6 +18,8 @@ func TestParseImportLayerPrelude(t *testing.T) {
 		{`@import url(a.css) layer(base);`, ImportRule{URL: "a.css", HasLayer: true, Layer: "base"}},
 		{`@import url(a.css) LAYER( base ) print;`, ImportRule{URL: "a.css", HasLayer: true, Layer: "base", Media: "print"}},
 		{`@import url(a.css) layered;`, ImportRule{URL: "a.css", Media: "layered"}},
+		{`@import url(a.css) layer();`, ImportRule{URL: "a.css", Media: "layer()"}},
+		{`@import url(a.css) layer(   ) print;`, ImportRule{URL: "a.css", Media: "layer(   ) print"}},
 	}
 
 	for _, tc := range tests {
@@ -62,5 +64,50 @@ func TestWrapInLayer(t *testing.T) {
 
 	if anon.Rules[0].Layer != 1 {
 		t.Fatalf("anonymous layer rank = %d, want 1", anon.Rules[0].Layer)
+	}
+}
+
+func TestWrapInLayerAnonymousClearsInnerNames(t *testing.T) {
+	t.Parallel()
+
+	sheet, err := Parse(`@layer base{p{color:red}} @layer theme{p{color:blue}} p{color:green}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sheet.WrapInLayer("")
+
+	if want := []string{"", "", ""}; !slices.Equal(sheet.LayerRankNames(), want) {
+		t.Fatalf("LayerRankNames = %q, want %q", sheet.LayerRankNames(), want)
+	}
+
+	if len(sheet.Layers) != 0 {
+		t.Fatalf("Layers = %v, want empty", sheet.Layers)
+	}
+
+	if got := []int{sheet.Rules[0].Layer, sheet.Rules[1].Layer, sheet.Rules[2].Layer}; !slices.Equal(got, []int{1, 2, 3}) {
+		t.Fatalf("rule layers = %v, want [1 2 3]", got)
+	}
+}
+
+func TestNestedLayerBlockPreservesInnerRank(t *testing.T) {
+	t.Parallel()
+
+	sheet, err := Parse(`@layer outer { @layer inner { p { color: red } } p { color: blue } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"outer.inner", "outer"}; !slices.Equal(sheet.LayerRankNames(), want) {
+		t.Fatalf("LayerRankNames = %v, want %v", sheet.LayerRankNames(), want)
+	}
+
+	if len(sheet.Rules) != 2 {
+		t.Fatalf("len(Rules) = %d, want 2", len(sheet.Rules))
+	}
+
+	if sheet.Rules[0].Layer >= sheet.Rules[1].Layer || sheet.Rules[0].Layer == 0 {
+		t.Fatalf("inner layer rank %d should be non-zero and lower than outer rank %d",
+			sheet.Rules[0].Layer, sheet.Rules[1].Layer)
 	}
 }

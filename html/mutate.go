@@ -453,9 +453,15 @@ func parseFragmentChildren(parent *html.Node, fragment string) ([]*html.Node, er
 		return nil, nil
 	}
 
-	if depth := nodeDepth(parent) + fragmentDepth(parsed, 0); depth > html.MaxElementDepth+1 {
+	parentDepth := nodeDepth(parent)
+	elemDepth, leafDepth := fragmentDepths(parsed, 0)
+	if elemDepth > 0 && parentDepth+elemDepth > html.MaxElementDepth {
 		return nil, fmt.Errorf("html: fragment nests %d levels deep, over the %d level limit",
-			depth, html.MaxElementDepth)
+			parentDepth+elemDepth, html.MaxElementDepth)
+	}
+	if parentDepth+leafDepth > html.MaxElementDepth+1 {
+		return nil, fmt.Errorf("html: fragment nests %d levels deep, over the %d level limit",
+			parentDepth+leafDepth, html.MaxElementDepth)
 	}
 
 	children := make([]*html.Node, len(parsed.Children))
@@ -480,16 +486,21 @@ func nodeDepth(node *html.Node) int {
 	return depth
 }
 
-// fragmentDepth returns how many levels the tree under node spans, where a
-// direct child of node counts as 1.
-func fragmentDepth(node *html.Node, level int) int {
-	deepest := level
-
-	for _, child := range node.Children {
-		deepest = max(deepest, fragmentDepth(child, level+1))
+// fragmentDepths returns the deepest element level and deepest overall node
+// level under node, where a direct child of node counts as 1.
+func fragmentDepths(node *html.Node, level int) (int, int) {
+	deepElem, deepLeaf := 0, level
+	if level > 0 && node.Type == html.ElementNode {
+		deepElem = level
 	}
 
-	return deepest
+	for _, child := range node.Children {
+		ce, cl := fragmentDepths(child, level+1)
+		deepElem = max(deepElem, ce)
+		deepLeaf = max(deepLeaf, cl)
+	}
+
+	return deepElem, deepLeaf
 }
 
 // replaceTemplateContents detaches the old template contents and installs

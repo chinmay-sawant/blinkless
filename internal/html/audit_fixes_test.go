@@ -155,3 +155,68 @@ func TestOversizedAttributeValueTruncatedNotDropped(t *testing.T) {
 		t.Fatalf("title length %d, want %d", got, maxAttributeValueBytes)
 	}
 }
+
+// TestActiveFormattingManyAttrsLinear checks that Noah's Ark attribute
+// comparison stays fast on formatting elements carrying many attributes.
+func TestActiveFormattingManyAttrsLinear(t *testing.T) {
+	t.Parallel()
+
+	var attrs strings.Builder
+	for i := range 200 {
+		attrs.WriteString(" a")
+		attrs.WriteString(strings.Repeat("x", i%3+1))
+		attrs.WriteByte(byte('0' + (i % 10)))
+		attrs.WriteByte(byte('a' + (i / 10 % 26)))
+		attrs.WriteString(`="v"`)
+	}
+
+	tag := "<b" + attrs.String() + ">"
+	src := strings.Repeat(tag, 50) + "hi"
+
+	start := time.Now()
+	root := mustParse(t, src)
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("active formatting parse took %v, expected linear", elapsed)
+	}
+
+	if !strings.Contains(root.TextContent(), "hi") {
+		t.Fatal("parsed tree lost text content")
+	}
+}
+
+// TestDepthCappedRawTextDoesNotLeakTextOrPopStack checks that raw-text tags
+// dropped at maxElementDepth discard their raw text instead of appending it to
+// the enclosing element, and leave the open element stack intact.
+func TestDepthCappedRawTextDoesNotLeakTextOrPopStack(t *testing.T) {
+	t.Parallel()
+
+	// html(1) + body(2) + (maxElementDepth-2) divs reaches the depth cap.
+	depth := maxElementDepth - 2
+	prefix := strings.Repeat("<div>", depth)
+	suffix := strings.Repeat("</div>", depth)
+
+	for _, tag := range []string{"style", "script", "textarea", "xmp", "iframe"} {
+		src := prefix + "<" + tag + ">SECRET_RAW_TEXT</" + tag + ">VISIBLE" + suffix
+		root := mustParse(t, src)
+		text := root.TextContent()
+
+		if strings.Contains(text, "SECRET_RAW_TEXT") {
+			t.Errorf("<%s> at depth cap leaked raw text into parent: %q", tag, text)
+		}
+
+		if !strings.Contains(text, "VISIBLE") {
+			t.Errorf("<%s> at depth cap dropped following text", tag)
+		}
+	}
+
+	// Also verify <template> and <table><form> at depth cap do not panic or corrupt state.
+	for _, snippet := range []string{
+		prefix + "<template><p>inside</p></template>AFTER" + suffix,
+		prefix + "<table><form></form></table>AFTER" + suffix,
+	} {
+		root := mustParse(t, snippet)
+		if !strings.Contains(root.TextContent(), "AFTER") {
+			t.Errorf("depth-capped snippet lost trailing text")
+		}
+	}
+}

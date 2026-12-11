@@ -677,19 +677,15 @@ func (c *breakCollector) keepOut(forced []float64) [][2]float64 {
 	out := c.keep[:0]
 
 	for _, keepRange := range c.keep {
-		cut := false
+		idx := sort.Search(len(forced), func(i int) bool {
+			return keepRange[0] < forced[i]-0.01
+		})
 
-		for _, breakY := range forced {
-			if keepRange[0] < breakY-0.01 && keepRange[1] >= breakY-0.01 {
-				cut = true
-
-				break
-			}
+		if idx < len(forced) && keepRange[1] >= forced[idx]-0.01 {
+			continue
 		}
 
-		if !cut {
-			out = append(out, keepRange)
-		}
+		out = append(out, keepRange)
 	}
 
 	return out

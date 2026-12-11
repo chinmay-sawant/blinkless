@@ -1,6 +1,8 @@
 package layout_test
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -108,6 +110,24 @@ func TestCopiedFragments(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("fragment %d = %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+// TestOutlineAndCopiedFragmentsCanceledContext verifies that a canceled context
+// fails fast before walking the document.
+func TestOutlineAndCopiedFragmentsCanceledContext(t *testing.T) {
+	t.Parallel()
+
+	doc := fragDoc(t, outlinePage)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := layout.Outline(ctx, doc); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Outline(canceled) err = %v, want context.Canceled", err)
+	}
+
+	if _, err := layout.CopiedFragments(ctx, doc); !errors.Is(err, context.Canceled) {
+		t.Fatalf("CopiedFragments(canceled) err = %v, want context.Canceled", err)
 	}
 }
 

@@ -79,10 +79,8 @@ func (b *treeBuilder) processInFrameset(tokItem *token) bool {
 
 			return false
 		case "frame":
-			b.insertHTMLElement(tokItem.data, tokItem.attrs)
-
-			// A frame element never takes content: pop it immediately.
-			if len(b.stack) > 1 {
+			if b.insertHTMLElement(tokItem.data, tokItem.attrs) != nil && len(b.stack) > 1 {
+				// A frame element never takes content: pop it immediately.
 				b.stack = b.stack[:len(b.stack)-1]
 			}
 
@@ -255,4 +253,30 @@ var thoroughImpliedEndTags = map[string]bool{
 	"optgroup": true, "option": true, "p": true, "rb": true, "rp": true,
 	"rt": true, "rtc": true, "tbody": true, "td": true, "tfoot": true,
 	"th": true, "thead": true, "tr": true,
+}
+
+// enterTextMode switches to modeInText after inserting a raw-text element.
+// When dropped is true (the element was rejected at the depth cap), raw text
+// is discarded and exitTextMode restores textReturn without popping b.stack.
+func (b *treeBuilder) enterTextMode(dropped, ignoreNextLF bool) {
+	b.droppedTextNode = dropped
+	if ignoreNextLF {
+		b.ignoreNextLF = true
+	}
+
+	b.textReturn = b.mode
+	b.mode = modeInText
+}
+
+// exitTextMode leaves modeInText, popping the raw-text element unless it was
+// dropped at the depth cap.
+func (b *treeBuilder) exitTextMode() {
+	b.ignoreNextLF = false
+	if b.droppedTextNode {
+		b.droppedTextNode = false
+	} else if len(b.stack) > 1 {
+		b.stack = b.stack[:len(b.stack)-1]
+	}
+
+	b.mode = b.textReturn
 }

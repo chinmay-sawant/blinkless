@@ -51,7 +51,12 @@ func splitImportLayer(prelude string) (bool, string, string) {
 		return false, "", prelude
 	}
 
-	return true, strings.TrimSpace(rest[1:end]), strings.TrimSpace(rest[end+1:])
+	name := strings.TrimSpace(rest[1:end])
+	if name == "" {
+		return false, "", prelude
+	}
+
+	return true, name, strings.TrimSpace(rest[end+1:])
 }
 
 func importHasBlock(rest string) bool {

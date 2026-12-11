@@ -176,6 +176,8 @@ func Convert(ctx context.Context, request Request, onProgress func(string, int))
 		return Result{}, err
 	}
 
+	defer display.Release()
+
 	payload, err := serializeDisplay(display)
 	if err != nil {
 		return Result{}, err

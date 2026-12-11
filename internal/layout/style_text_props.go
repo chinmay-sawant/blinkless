@@ -168,7 +168,7 @@ func setTextAlignLast(style *ResolvedStyle, value string) {
 
 func setTabSize(style *ResolvedStyle, value string, fsize float64) {
 	val := strings.TrimSpace(value)
-	if n, err := strconv.ParseFloat(val, 64); err == nil && n >= 0 {
+	if n, ok := parseFiniteFactor(val); ok {
 		style.editInlineText().TabSize = n
 		if style.CustomProps != nil {
 			delete(style.CustomProps, "__tab_size_is_length")

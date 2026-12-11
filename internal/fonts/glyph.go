@@ -19,8 +19,9 @@ func (f *Font) GlyphContours(r rune) [][]GlyphPoint {
 	}
 
 	budget := maxCompositeComponents
+	pointBudget := maxGlyphPoints
 
-	return f.glyphContoursID(g, 0, 0, 1, 1, 0, &budget)
+	return f.glyphContoursID(g, 0, 0, 1, 1, 0, &budget, &pointBudget)
 }
 
 // maxCompositeDepth stops a composite glyph that includes itself, or a
@@ -32,10 +33,15 @@ const maxCompositeDepth = 32
 // 2^32 calls. A real face uses a handful of components per glyph.
 const maxCompositeComponents = 4096
 
+// maxGlyphPoints bounds the total contour points allocated across all simple
+// components of one glyph so a small composite font cannot trigger gigabyte
+// allocations by repeating a large simple glyph thousands of times.
+const maxGlyphPoints = 65536
+
 func (f *Font) glyphContoursID(
-	glyphID uint16, deltaX, deltaY, scaleX, scaleY float64, depth int, budget *int,
+	glyphID uint16, deltaX, deltaY, scaleX, scaleY float64, depth int, budget, pointBudget *int,
 ) [][]GlyphPoint {
-	if depth > maxCompositeDepth || *budget <= 0 {
+	if depth > maxCompositeDepth || *budget <= 0 || *pointBudget <= 0 {
 		return nil
 	}
 
@@ -48,10 +54,10 @@ func (f *Font) glyphContoursID(
 
 	numContours := int16(binary.BigEndian.Uint16(raw[0:2])) //nolint:gosec // numContours is int16 per glyf spec
 	if numContours < 0 {
-		return f.compositeContours(raw, deltaX, deltaY, scaleX, scaleY, depth, budget)
+		return f.compositeContours(raw, deltaX, deltaY, scaleX, scaleY, depth, budget, pointBudget)
 	}
 
-	return f.simpleContours(raw, int(numContours), deltaX, deltaY, scaleX, scaleY)
+	return f.simpleContours(raw, int(numContours), deltaX, deltaY, scaleX, scaleY, pointBudget)
 }
 
 // decodeAxis reads the delta-encoded coordinates for one axis of a simple
@@ -177,13 +183,20 @@ func assembleContours(
 	return out
 }
 
-func (f *Font) simpleContours(raw []byte, numContours int, deltaX, deltaY, scaleX, scaleY float64) [][]GlyphPoint {
+func (f *Font) simpleContours(
+	raw []byte, numContours int, deltaX, deltaY, scaleX, scaleY float64, pointBudget *int,
+) [][]GlyphPoint {
 	endPts, valid := readEndPts(raw, numContours)
 	if !valid {
 		return nil
 	}
 
 	nPts := endPts[numContours-1] + 1
+	if nPts > *pointBudget {
+		return nil
+	}
+
+	*pointBudget -= nPts
 
 	flags, pos, valid := decodeGlyphFlags(raw, glyfHeaderSize+uint16Bytes*numContours, nPts)
 	if !valid {
@@ -280,7 +293,7 @@ func f2dot14(raw []byte, pos int) float64 {
 }
 
 func (f *Font) compositeContours(
-	raw []byte, deltaX, deltaY, scaleX, scaleY float64, depth int, budget *int,
+	raw []byte, deltaX, deltaY, scaleX, scaleY float64, depth int, budget, pointBudget *int,
 ) [][]GlyphPoint {
 	var out [][]GlyphPoint
 
@@ -297,7 +310,7 @@ func (f *Font) compositeContours(
 		pos = next
 
 		sub := f.glyphContoursID(
-			child, deltaX+axVal*scaleX, deltaY+ayVal*scaleY, scaleX*csxVal, scaleY*csyVal, depth+1, budget,
+			child, deltaX+axVal*scaleX, deltaY+ayVal*scaleY, scaleX*csxVal, scaleY*csyVal, depth+1, budget, pointBudget,
 		)
 		out = append(out, sub...)
 

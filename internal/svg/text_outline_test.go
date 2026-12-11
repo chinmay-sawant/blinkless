@@ -222,3 +222,32 @@ func TestSVGPropertiesWithNoRenderingEffect(t *testing.T) {
 		}
 	}
 }
+
+func TestOutlineSVGTextSkippedTextPreservesInheritedStack(t *testing.T) {
+	t.Parallel()
+
+	withoutSkipped := outlineSVGText([]byte(
+		`<svg xmlns="http://www.w3.org/2000/svg"><g font-size="40"><text x="10" y="50">A</text></g></svg>`,
+	))
+
+	// Both a vertical <text> (stop == 0) and a <text> with an unsupported child
+	// leave the <text> element unoutlined; neither may pop the parent <g>'s
+	// font-size="40" from the inherited style stack.
+	cases := []struct {
+		name    string
+		skipped string
+	}{
+		{"vertical", `<text writing-mode="vertical-rl">V</text>`},
+		{"textPath", `<text><textPath href="#p">x</textPath></text>`},
+	}
+
+	for _, tc := range cases {
+		withSkipped := outlineSVGText([]byte(
+			`<svg xmlns="http://www.w3.org/2000/svg"><g font-size="40">` + tc.skipped + `<text x="10" y="50">A</text></g></svg>`,
+		))
+		stripped := bytes.ReplaceAll(withSkipped, []byte(tc.skipped), nil)
+		if !bytes.Equal(stripped, withoutSkipped) {
+			t.Errorf("%s: unoutlined <text> corrupted inherited style stack:\ngot:  %s\nwant: %s", tc.name, stripped, withoutSkipped)
+		}
+	}
+}

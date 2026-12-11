@@ -164,6 +164,8 @@ func RestyleInlineSVG(
 		return &ElementPatch{Display: prev}, nil
 	}
 
+	relayoutInvalidateResult(prev)
+
 	patch := &ElementPatch{}
 	haveBounds := false
 

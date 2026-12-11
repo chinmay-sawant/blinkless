@@ -1,6 +1,10 @@
 package css
 
-import "testing"
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
 
 func TestDisabledEnabledPseudos(t *testing.T) {
 	t.Parallel()
@@ -11,7 +15,7 @@ func TestDisabledEnabledPseudos(t *testing.T) {
 <div id="d">not a control</div>
 <select id="s"><optgroup id="og" disabled><option id="o1">x</option></optgroup><option id="o2">y</option></select>
 <fieldset id="fs" disabled><legend id="lg"><input id="inlegend"></legend><legend id="lg2"><input id="inlegend2"></legend>
-<div><input id="infs"></div><fieldset id="nested"></fieldset></fieldset>
+<div><input id="infs"></div><select id="selinfs"><option id="optinfs">z</option></select><fieldset id="nested"></fieldset></fieldset>
 <form><fieldset id="ok"><input id="inok"></fieldset></form>
 </body></html>`)
 
@@ -24,6 +28,7 @@ func TestDisabledEnabledPseudos(t *testing.T) {
 		{"d", false, false},
 		{"og", true, false}, {"o1", true, false}, {"o2", false, true}, {"s", false, true},
 		{"fs", true, false}, {"infs", true, false}, {"nested", true, false},
+		{"selinfs", true, false}, {"optinfs", false, true},
 		{"inlegend", false, true}, {"inlegend2", true, false},
 		{"ok", false, true}, {"inok", false, true},
 	}
@@ -70,6 +75,33 @@ func TestFocusWithinPseudo(t *testing.T) {
 
 	if SelectorIsElementLocal(mustSel(t, "div:focus-within")) {
 		t.Error(":focus-within reads descendants, so it must not be element-local")
+	}
+}
+
+func TestFocusWithinLargeTreeLinear(t *testing.T) {
+	t.Parallel()
+
+	var b strings.Builder
+	b.WriteString(`<html><body><div id="wrap">`)
+	for i := range 2000 {
+		fmt.Fprintf(&b, `<div id="n%d"><span>x</span></div>`, i)
+	}
+	b.WriteString(`<div id="target-parent"><input id="focused"></div></div></body></html>`)
+
+	root := treeFor(t, b.String())
+	sel := mustSel(t, "div:focus-within")
+	st := MatchState{Focus: "focused"}
+
+	if !st.Matches(sel, byID(root, "wrap")) {
+		t.Fatal("wrap should match :focus-within")
+	}
+	if !st.Matches(sel, byID(root, "target-parent")) {
+		t.Fatal("target-parent should match :focus-within")
+	}
+	for i := range 2000 {
+		if st.Matches(sel, byID(root, fmt.Sprintf("n%d", i))) {
+			t.Fatalf("n%d should not match :focus-within", i)
+		}
 	}
 }
 

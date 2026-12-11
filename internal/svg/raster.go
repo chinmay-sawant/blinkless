@@ -410,6 +410,8 @@ func rasterizeCanvas(ctx context.Context, data []byte, maxSide int) (pngBytes []
 		}
 	}()
 
+	origData := data
+
 	// The pinned canvas parser drops fill-rule and shape-rendering in its
 	// setAttribute switch even though its core Style and rasterizer honor
 	// FillRule. Emulate both here so they observably change raster pixels;
@@ -452,7 +454,7 @@ func rasterizeCanvas(ctx context.Context, data []byte, maxSide int) (pngBytes []
 		return nil, 0, 0, errCanvasZeroPixel
 	}
 
-	encoded, err := encodeAndMemoize(data, maxSide, img, pixW, pixH, targetW, targetH)
+	encoded, err := encodeAndMemoize(origData, maxSide, img, pixW, pixH, targetW, targetH)
 	if err != nil {
 		return nil, 0, 0, fmt.Errorf("svg canvas: encode: %w", err)
 	}

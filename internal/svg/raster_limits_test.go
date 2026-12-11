@@ -174,3 +174,41 @@ func TestEmulateTagsRewritesAfterSkippedTag(t *testing.T) {
 		t.Fatal("emulateTags left a qualifying path untouched")
 	}
 }
+
+func TestRasterizeMemoHitsForRewrittenSVG(t *testing.T) {
+	t.Parallel()
+
+	// Contains a <text> element so outlineSVGText/stripSVGTextElements rewrites data.
+	src := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#eee"/><text x="10" y="25" font-size="14">Memo</text></svg>`)
+
+	png1, w1, h1, err := Rasterize(src, 128)
+	if err != nil {
+		t.Fatalf("first Rasterize: %v", err)
+	}
+
+	memoPNG, memoW, memoH, ok := memoizedRaster(src, 128)
+	if !ok {
+		t.Fatal("memoizedRaster missed for rewritten SVG input")
+	}
+
+	if !bytes.Equal(memoPNG, png1) || memoW != w1 || memoH != h1 {
+		t.Fatalf("memo entry mismatch: got (%d bytes, %v, %v), want (%d bytes, %v, %v)",
+			len(memoPNG), memoW, memoH, len(png1), w1, h1)
+	}
+}
+
+func TestStripAndOutlineHandleNamespacedSVGText(t *testing.T) {
+	t.Parallel()
+
+	src := []byte(`<svg:svg xmlns:svg="http://www.w3.org/2000/svg" width="100" height="40"><svg:rect width="100" height="40" fill="#fff"/><svg:text x="10" y="25" font-size="14">Hello<svg:tspan dx="4">World</svg:tspan></svg:text></svg:svg>`)
+
+	stripped := stripSVGTextElements(src)
+	if bytes.Contains(stripped, []byte("Hello")) || bytes.Contains(stripped, []byte("svg:text")) || bytes.Contains(stripped, []byte("svg:tspan")) {
+		t.Fatalf("stripSVGTextElements did not remove namespaced text: %s", stripped)
+	}
+
+	outlined := outlineSVGText(src)
+	if bytes.Contains(outlined, []byte("svg:text")) {
+		t.Fatalf("outlineSVGText did not rewrite namespaced text: %s", outlined)
+	}
+}

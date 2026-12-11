@@ -1012,14 +1012,14 @@ func (l *Loader) loadByKind(
 	switch kind {
 	case KindInline:
 		switch {
-		case strings.HasPrefix(target, "inline:"):
+		case len(target) >= len("inline:") && strings.EqualFold(target[:len("inline:")], "inline:"):
 			inlineRes, err := l.inlineResource([]byte(target[len("inline:"):]), "")
 			if err != nil {
 				return nil, err
 			}
 
 			res = inlineRes
-		case strings.HasPrefix(target, "data:"):
+		case len(target) >= len("data:") && strings.EqualFold(target[:len("data:")], "data:"):
 			body, ctype, err := decodeDataURLLimited(target, l.MaxBodySize)
 			if err != nil {
 				return nil, err
@@ -1638,7 +1638,7 @@ func (l *Loader) FetchSub(ctx context.Context, base, ref string, pageLoad settin
 
 // baseIsNetwork reports whether base is an http or https URL.
 func baseIsNetwork(base string) bool {
-	baseURL, err := url.Parse(base)
+	baseURL, err := url.Parse(strings.TrimSpace(base))
 	if err != nil {
 		return false
 	}
@@ -1679,7 +1679,10 @@ func decodeDataURLLimited(rawURL string, maxBytes int64) ([]byte, string, error)
 		return nil, "", err
 	}
 
-	rest := strings.TrimPrefix(rawURL, "data:")
+	rest := rawURL
+	if len(rest) >= len("data:") && strings.EqualFold(rest[:len("data:")], "data:") {
+		rest = rest[len("data:"):]
+	}
 
 	comma := strings.IndexByte(rest, ',')
 	if comma < 0 {
@@ -1776,7 +1779,7 @@ func base64PaddingBytes(encoded string) int {
 		case '=':
 			seen++
 		default:
-			seen = 2
+			return seen
 		}
 	}
 
@@ -1823,8 +1826,6 @@ func unescapeDataLimited(raw string, maxBytes int64) ([]byte, error) {
 
 			cur = dec
 			pos += 2
-		case '+':
-			cur = ' '
 		default:
 			cur = raw[pos]
 		}

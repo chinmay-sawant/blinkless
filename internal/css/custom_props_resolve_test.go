@@ -139,3 +139,31 @@ func TestResolveVarsCapsLength(t *testing.T) {
 		t.Errorf("over-long ResolveVars = %d bytes, want empty", len(got))
 	}
 }
+
+func TestResolveVarFallbackMultipleVars(t *testing.T) {
+	t.Parallel()
+
+	vars := map[string]string{
+		"--a": "1px",
+		"--b": "solid",
+		"--c": "red",
+	}
+	lookup := func(name string) (string, bool) {
+		v, ok := vars[name]
+
+		return v, ok
+	}
+
+	if got := ResolveVar("var(--missing, var(--a) var(--b) var(--c))", lookup); got != "1px solid red" {
+		t.Errorf("ResolveVar multi-var fallback = %q, want %q", got, "1px solid red")
+	}
+
+	if got := ResolveVar("var(--a) var(--b)", lookup); got != "1px solid" {
+		t.Errorf("ResolveVar adjacent vars = %q, want %q", got, "1px solid")
+	}
+
+	// Malformed empty var() must terminate without recursing infinitely.
+	if got := ResolveVar("var()", lookup); got != "var()" {
+		t.Errorf("ResolveVar empty var() = %q, want %q", got, "var()")
+	}
+}

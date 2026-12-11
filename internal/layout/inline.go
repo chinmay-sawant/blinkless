@@ -394,11 +394,13 @@ func (e *engine) layoutInlineFloatsGeneric(
 	// segment to avoid a short last line, using prettyLineWidth.
 	balanceEligible := balanceCanApply(floats, clampLimit, blockStyle)
 	prettyEligible := prettyCanApply(floats, clampLimit, blockStyle)
+	avoidEligible := avoidShortCanApply(floats, clampLimit, blockStyle)
 	balanceW := 0.0
 	prettyW := 0.0
 	avoidW := 0.0
-	avoidSegStart := 0
-	avoidItemCount := -1
+	avoidSplitCount := -1
+
+	var avoidSegPrefix []inlineItem
 
 	// negBound is how far negative margins could pull a tail sum down. It lets
 	// tailFits stop at the first line's worth of items instead of summing the
@@ -416,13 +418,18 @@ func (e *engine) layoutInlineFloatsGeneric(
 		inside = e.buildShapeInside(*blockStyle, boxNode, contentX, contentW)
 	}
 
-	idx := 0
+	stream := newInlineStream(items)
+	var lineBuf [16]inlineItem
+	line := lineBuf[:0]
+	isFirstItem := true
+	afterForceBreak := false
+	prevAvoidInside := false
 	consecHyphenLines := 0
 
-	for idx < len(items) {
+	for stream.more() {
 		lineX, lineW := e.lineBounds(floats, inside, contentX, contentW, leftY)
 
-		if idx == 0 && boxNode != nil && boxNode.style != nil && boxNode.style.inlineText().TextIndent != 0 {
+		if isFirstItem && boxNode != nil && boxNode.style != nil && boxNode.style.inlineText().TextIndent != 0 {
 			indent := e.scalePt(boxNode.style.inlineText().TextIndent)
 			lineX += indent
 			lineW -= indent
@@ -437,14 +444,19 @@ func (e *engine) layoutInlineFloatsGeneric(
 		// Short remaining tail beside a float: if it fits as one full-width
 		// line under the float, drop there instead of leaving an orphan in
 		// the narrow column (e.g. wiki "big time."[71] left of a thumb).
-		leftY, lineX, lineW = e.preferClearForTail(items, idx, lineX, lineW, contentX, contentW, leftY, floats, inside)
+		leftY, lineX, lineW = e.preferClearForTailStream(
+			&stream, isFirstItem, lineX, lineW, contentX, contentW, leftY, floats, inside, negBound,
+		)
 
-		if balanceEligible && (idx == 0 || items[idx-1].forceBreak) {
-			balanceW = e.balanceSegmentWidth(items, idx, contentW)
+		atSegStart := isFirstItem || afterForceBreak
+		if balanceEligible && atSegStart {
+			seg := stream.segmentFrom(nil)
+			balanceW = e.balanceSegmentWidth(seg, 0, contentW)
 		}
 
-		if prettyEligible && (idx == 0 || items[idx-1].forceBreak) {
-			prettyW = prettyLineWidth(items[idx:inlineSegmentEnd(items, idx)], contentW, pxToPt(1)*e.scale)
+		if prettyEligible && atSegStart {
+			seg := stream.segmentFrom(nil)
+			prettyW = prettyLineWidth(seg, contentW, pxToPt(1)*e.scale)
 		}
 
 		// Pack width: a balanced or pretty segment re-breaks at the narrowed
@@ -463,18 +475,18 @@ func (e *engine) layoutInlineFloatsGeneric(
 		// segment to pull a word down from a short orphan tail, using
 		// avoidShortLineWidth. Kept separate from the balance/pretty branches
 		// above so those widths stay untouched.
-		if idx == 0 || items[idx-1].forceBreak {
-			avoidSegStart = idx
-			avoidItemCount = -1
+		if atSegStart {
+			avoidSegPrefix = avoidSegPrefix[:0]
+			avoidSplitCount = -1
 		}
 
-		if avoidShortCanApply(floats, clampLimit, blockStyle) {
+		if avoidEligible {
 			// The result is the same for every line of a segment, so pack it
-			// once. A splice that changes the item count recomputes it.
-			if avoidItemCount != len(items) {
-				avoidItemCount = len(items)
+			// once. A split that changes the item count recomputes it.
+			if avoidSplitCount != stream.splits {
+				avoidSplitCount = stream.splits
 				avoidW = avoidShortLineWidth(
-					items[avoidSegStart:inlineSegmentEnd(items, avoidSegStart)], contentW, pxToPt(1)*e.scale,
+					stream.segmentFrom(avoidSegPrefix), contentW, pxToPt(1)*e.scale,
 				)
 			}
 
@@ -484,8 +496,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 		}
 
 		// Pack one line under current exclusion width.
-		start := idx
-		lastLikely := tailFits(items, start, breakW+1e-6, negBound)
+		lastLikely := stream.tailFits(breakW+1e-6, negBound)
 
 		blockHyphen := true
 
@@ -500,10 +511,11 @@ func (e *engine) layoutInlineFloatsGeneric(
 			}
 		}
 
-		nextIdx, packedX, packedW, packedY := e.packInlineLine(
-			&items, start, lineX, breakW, leftY, contentX, contentW, floats, inside, blockHyphen,
+		line = line[:0]
+		packedLine, packedX, packedW, packedY := e.packInlineLineStream(
+			&stream, line, prevAvoidInside, lineX, breakW, leftY, contentX, contentW, floats, inside, blockHyphen,
 		)
-		idx = nextIdx
+		line = packedLine
 		leftY = packedY
 
 		// A balanced or pretty segment keeps the full line width for
@@ -513,39 +525,50 @@ func (e *engine) layoutInlineFloatsGeneric(
 			lineX, lineW = packedX, packedW
 		}
 
-		end := idx
+		afterForceBreak = false
 
-		if idx < len(items) && items[idx].forceBreak {
-			idx++ // consume br
+		if stream.more() && stream.peek().forceBreak {
+			prevAvoidInside = stream.pop().avoidInside // consume br
+			afterForceBreak = true
 		}
 
-		if end == start {
-			// Single unbreakable item wider than line — still emit it.
-			if idx < len(items) && !items[idx].forceBreak {
-				idx++
-				end = idx
+		if len(line) == 0 {
+			// Single unbreakable item wider than line: still emit it.
+			if !afterForceBreak && stream.more() && !stream.peek().forceBreak {
+				line = append(line, stream.pop())
 			} else {
+				isFirstItem = false
+
 				continue
 			}
 		}
 
+		isFirstItem = false
+		if !afterForceBreak && len(line) > 0 {
+			prevAvoidInside = line[len(line)-1].avoidInside
+		}
+
+		if avoidEligible {
+			avoidSegPrefix = append(avoidSegPrefix, line...)
+		}
+
 		lineCount++
-		lastLine := idx >= len(items) || (clampLimit > 0 && lineCount >= clampLimit)
+		lastLine := !stream.more() || (clampLimit > 0 && lineCount >= clampLimit)
 		firstLine := lineCount == 1
 
-		if clampLimit > 0 && clampLimit == explicitClamp && lineCount >= clampLimit && idx < len(items) {
-			if marker := blockEllipsisMarker(boxNode.style); end > start && items[end-1].text != "" && marker != "" {
-				items[end-1].text += marker
+		if clampLimit > 0 && clampLimit == explicitClamp && lineCount >= clampLimit && stream.more() {
+			if marker := blockEllipsisMarker(boxNode.style); len(line) > 0 && line[len(line)-1].text != "" && marker != "" {
+				line[len(line)-1].text += marker
 			}
 		}
 
-		if lineEndsWithHyphen(items[start:end]) {
+		if lineEndsWithHyphen(line) {
 			consecHyphenLines++
 		} else {
 			consecHyphenLines = 0
 		}
 
-		leftY += e.emitLine(boxNode, items, start, end, lineW, lineX, leftY, lastLine, firstLine)
+		leftY += e.emitLine(boxNode, line, 0, len(line), lineW, lineX, leftY, lastLine, firstLine)
 
 		if clampLimit > 0 && lineCount >= clampLimit {
 			break
@@ -616,142 +639,6 @@ func (e *engine) releaseInlineItems(items []inlineItem) {
 	e.inlineItemPool = append(e.inlineItemPool, items[:0])
 }
 
-// packInlineLine advances idx over the items that fit on one line under the
-// current float exclusion, splitting overlong tokens as needed. It returns
-// the next index and the updated line geometry (items may be replaced by the
-// split, hence the pointer).
-func (e *engine) packInlineLine(
-	items *[]inlineItem, start int, lineX, lineW, leftY float64,
-	contentX, contentW float64, floats *floatState, inside *shapeExclusion, allowHyphen bool,
-) (int, float64, float64, float64) {
-	idx := start
-	lineAdv := 0.0
-
-	for idx < len(*items) {
-		item := &(*items)[idx]
-		if item.forceBreak {
-			break
-		}
-		// Prefer an authored soft-hyphen break before emergency mid-word
-		// overflow splits when the token does not fit the remaining width.
-		remain := lineW - lineAdv
-		if remain < 0 {
-			remain = 0
-		}
-
-		// A wrap-inside: avoid group that fits the content width but not the
-		// remaining space moves to the next line as one unit: break before its
-		// first item. A group wider than the content width keeps the bounded
-		// overflow behavior (glue within the group below).
-		if lineAdv > 0 && item.avoidInside && !item.forceBreak &&
-			wrapInsideGroupOpensAt(*items, idx) &&
-			e.wrapInsideGroupFitsContent(*items, idx, contentW) &&
-			!e.wrapInsideGroupFitsRemainder(*items, idx, remain) {
-			break
-		}
-
-		if allowHyphen {
-			if parts := e.maybeSplitHyphen(*item, remain, lineW); len(parts) > 1 {
-				e.spliceInlineParts(items, idx, parts)
-				item = &(*items)[idx]
-			} else if parts := e.maybeSplitOverflow(*item, lineW, lineAdv, contentW); len(parts) > 1 {
-				// Split long unbreakable runs (URLs, paths, base64) that would
-				// overflow the line. Honors overflow-wrap / word-break; also
-				// emergency-breaks when a token is wider than the line so text
-				// does not paint past the page edge (print).
-				e.spliceInlineParts(items, idx, parts)
-				item = &(*items)[idx]
-			}
-		} else if parts := e.maybeSplitOverflow(*item, lineW, lineAdv, contentW); len(parts) > 1 {
-			e.spliceInlineParts(items, idx, parts)
-			item = &(*items)[idx]
-		}
-
-		adv := item.marginL + item.w + item.marginR
-		// Always wrap to the next line when the next item does not fit.
-		// white-space:nowrap must not glue an unbreakable span onto a line
-		// that already has content and overflow into a float (wiki .IPA).
-		// Exception: never break before attaching punctuation / mid-cite
-		// (")[37]" → ")\n[" or "[\n37]" or "saying.[\n7]").
-		if lineAdv > 0 && lineAdv+adv > lineW+1e-6 {
-			// wrap-before/after: avoid and wrap-inside: avoid groups glue
-			// across a soft wrap within a bounded slack (wrap_break.go).
-			// A wrap-inside: avoid group that fits the content width but not
-			// the remainder moves to the next line as a unit instead of
-			// gluing past the content edge.
-			glue := e.wrapBreakGlues(*items, idx, start, adv, lineW)
-
-			if glue {
-				lineAdv += adv
-				idx++
-
-				continue
-			}
-			// Last chance: SHY-split the current item into the remaining room.
-			if allowHyphen {
-				if parts := e.maybeSplitHyphen(*item, remain, lineW); len(parts) > 1 {
-					e.spliceInlineParts(items, idx, parts)
-					item = &(*items)[idx]
-					adv = item.marginL + item.w + item.marginR
-
-					if lineAdv+adv <= lineW+1e-6 {
-						lineAdv += adv
-						idx++
-
-						continue
-					}
-				}
-			}
-
-			idx, _ = e.glueStickyTail(*items, idx, start, adv)
-
-			break
-		}
-		// Empty line beside a float too narrow for this item: CSS2.1 §9.5
-		// pushes the line box below the float and recomputes width.
-		if lineAdv == 0 {
-			nY, nX, nW, retry := e.clearFloatBelow(lineX, lineW, leftY, adv, contentX, contentW, floats, inside)
-			leftY, lineX, lineW = nY, nX, nW
-
-			if retry {
-				continue
-			}
-		}
-
-		lineAdv += adv
-		idx++
-	}
-
-	return idx, lineX, lineW, leftY
-}
-
-// inlineItemsGrowFactor grows the inline item slice geometrically when a split
-// needs more room, so repeated splits do not copy the slice every time.
-const inlineItemsGrowFactor = 2
-
-// spliceInlineParts replaces items[idx] with parts in place (grows the slice
-// when needed). Shared by soft-hyphen and overflow mid-token splits.
-func (e *engine) spliceInlineParts(items *[]inlineItem, idx int, parts []inlineItem) {
-	oldLen := len(*items)
-	extra := len(parts) - 1
-
-	if need := oldLen + extra; need > cap(*items) {
-		grownCap := cap(*items) * inlineItemsGrowFactor
-		if grownCap < need {
-			grownCap = need
-		}
-
-		grown := make([]inlineItem, oldLen, grownCap)
-		copy(grown, *items)
-		*items = grown
-	}
-
-	*items = (*items)[:oldLen+extra]
-
-	copy((*items)[idx+len(parts):], (*items)[idx+1:oldLen])
-	copy((*items)[idx:idx+len(parts)], parts)
-}
-
 // lineBounds returns the line origin and width under the inside contour and
 // float exclusion at y. The element's own shape-inside interval (inside,
 // shape_inside.go) narrows the line first; active floats then narrow it
@@ -786,26 +673,6 @@ func (e *engine) lineBounds(
 	return lineX, lineW
 }
 
-// preferClearForTail drops the current line below active floats when the
-// remaining tail fits one full-width line (see preferFloatClearForTail).
-// Returns (lineY, lineX, lineW) to match the call site assignment order.
-func (e *engine) preferClearForTail(
-	items []inlineItem, idx int, lineX, lineW, contentX, contentW, lineY float64,
-	floats *floatState, inside *shapeExclusion,
-) (float64, float64, float64) {
-	if floats == nil || lineW >= contentW-0.5 {
-		return lineY, lineX, lineW
-	}
-
-	if next, ok := e.preferFloatClearForTail(items, idx, contentW, lineW, lineY, floats); ok {
-		nextX, nextW := e.lineBounds(floats, inside, contentX, contentW, next)
-
-		return next, nextX, nextW
-	}
-
-	return lineY, lineX, lineW
-}
-
 // maybeSplitOverflow splits an unbreakable text item that would overflow the
 // current line; returns the replacement items, or nil when no split applies.
 func (e *engine) maybeSplitOverflow(item inlineItem, lineW, lineAdv, contentW float64) []inlineItem {
@@ -830,33 +697,6 @@ func (e *engine) maybeSplitOverflow(item inlineItem, lineW, lineAdv, contentW fl
 	return e.breakOverflowItem(item, room, lineW, restW, lineAdv == 0)
 }
 
-// glueStickyTail advances idx across consecutive no-break items (cite
-// clusters, IPA fragments) that may stick to the current line even when they
-// overflow slightly; returns the new idx and accumulated line advance.
-func (e *engine) glueStickyTail(items []inlineItem, idx, start int, adv float64) (int, float64) {
-	if idx <= start || !noBreakBefore(items[idx-1], items[idx]) {
-		return idx, adv
-	}
-	// Keep short sticky tails (cite ")", "[37]", commas) even if
-	// they overflow slightly. Do NOT glue multi-em tokens
-	// (bare URLs after "(") onto the line — that painted past
-	// the page edge on reference lists.
-	//
-	// Nowrap-to-nowrap chains (wiki Ref cells "[127][128]") must
-	// stay on one line even when the cell is a hair narrower
-	// than the cluster; stacking at the same X was worse.
-	emSize := items[idx].style.FontSize * e.scale
-	if emSize < 1 {
-		emSize = 10
-	}
-
-	if adv > glueLimit(items[idx-1], items[idx], emSize) {
-		return idx, adv
-	}
-
-	return stickChain(items, idx+1, emSize, adv)
-}
-
 // glueLimit returns the max advance that may stick to the current line for
 // the item pair: nowrap clusters (multi-cite / IPA fragments) may glue more.
 func glueLimit(prev, cur inlineItem, emSize float64) float64 {
@@ -867,22 +707,6 @@ func glueLimit(prev, cur inlineItem, emSize float64) float64 {
 	}
 
 	return limit
-}
-
-// stickChain advances idx across consecutive no-break items whose advance
-// stays within the pair's glue limit.
-func stickChain(items []inlineItem, idx int, emSize, lineAdv float64) (int, float64) {
-	for idx < len(items) && !items[idx].forceBreak && noBreakBefore(items[idx-1], items[idx]) {
-		acc := items[idx].marginL + items[idx].w + items[idx].marginR
-		if acc > glueLimit(items[idx-1], items[idx], emSize) {
-			break
-		}
-
-		lineAdv += acc
-		idx++
-	}
-
-	return idx, lineAdv
 }
 
 // isNowrapCluster reports that both items are white-space:nowrap runs that
@@ -1068,59 +892,6 @@ func (e *engine) breakToken(cssSheet string, sty *ResolvedStyle, firstMax, restM
 	}
 
 	return e.splitTextToWidth(cssSheet, sty, firstMax, restMax, softModeOf(pol))
-}
-
-// preferFloatClearForTail reports whether remaining inline content from i
-// should drop below active floats so the last line(s) use full content width
-// instead of sitting as a short orphan beside the float.
-func (e *engine) preferFloatClearForTail(
-	items []inlineItem, idx int, contentW, lineW, lineY float64,
-	floats *floatState,
-) (float64, bool) {
-	if floats == nil || idx >= len(items) {
-		return lineY, false
-	}
-	// First line of the IFC: keep short content beside the float (CSS2.1 /
-	// Chrome). Orphan-tail reclaim only applies after earlier lines already
-	// packed beside the float (wiki "big time."[71]).
-	if idx == 0 {
-		return lineY, false
-	}
-
-	next := floats.clearY(lineY)
-
-	if next-lineY <= floatClearEpsilon {
-		return lineY, false
-	}
-
-	rem, estLH := tailRemaining(items, idx)
-	if rem <= 0 {
-		return lineY, false
-	}
-
-	if estLH < 1 {
-		estLH = 12
-	}
-	// Only when the whole remaining tail fits one full-width line (true
-	// short ending), not when a long paragraph still has room to wrap
-	// usefully beside the float.
-	if rem > contentW+1 {
-		return lineY, false
-	}
-	// Near the float bottom, pull the last full-width-fitting chunk under the
-	// float so we do not leave "…destined for the" beside + orphan
-	// "big time."[71] under. Allow a slightly larger jump when the tail would
-	// need multiple narrow lines but only one full-width line.
-	maxGap := estLH * tailGapBaseFactor
-	if rem > lineW+inlineFitEpsilon {
-		maxGap = estLH * tailGapNarrowFactor
-	}
-
-	if next-lineY <= maxGap {
-		return next, true
-	}
-
-	return lineY, false
 }
 
 // softBreakMode selects where splitTextToWidth may insert breaks inside a token.

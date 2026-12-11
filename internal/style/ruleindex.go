@@ -522,16 +522,39 @@ func (idx *RuleIndex) HasContentPseudo(name string) bool {
 	return idx != nil && idx.contentPseudo[name]
 }
 
+type layerTreeNode struct {
+	children []*layerTreeNode
+	childMap map[string]*layerTreeNode
+	rank     int
+}
+
+func (n *layerTreeNode) getOrAdd(seg string) *layerTreeNode {
+	if n.childMap == nil {
+		n.childMap = make(map[string]*layerTreeNode)
+	}
+
+	if ch, ok := n.childMap[seg]; ok {
+		return ch
+	}
+
+	ch := &layerTreeNode{}
+	n.childMap[seg] = ch
+	n.children = append(n.children, ch)
+
+	return ch
+}
+
 // crossSheetRanks numbers rules and layers across the sheet list. Rule Order
 // and layer rank restart in every sheet, but the cascade compares them across
 // sheets: without this a later sheet could lose to an earlier one at equal
 // specificity, and one layer name could hold two ranks. Orders continue where
-// the previous sheet ended. Layers rank by first appearance across the list.
+// the previous sheet ended. Layers form a dot-separated tree in first-appearance
+// order and are ranked post-order so sublayers always rank below their parent.
 func crossSheetRanks(sheets []*css.Stylesheet) ([]int, [][]int) {
 	base := make([]int, len(sheets))
 	ranks := make([][]int, len(sheets))
-	named := make(map[string]int)
-	next := 0
+	refs := make([][]*layerTreeNode, len(sheets))
+	root := &layerTreeNode{}
 	orderEnd := 0
 
 	for i, sheet := range sheets {
@@ -550,19 +573,46 @@ func crossSheetRanks(sheets []*css.Stylesheet) ([]int, [][]int) {
 
 		names := sheet.LayerRankNames()
 		ranks[i] = make([]int, len(names)+1)
+		refs[i] = make([]*layerTreeNode, len(names)+1)
 
 		for r, name := range names {
-			if rank, ok := named[name]; ok && name != "" {
-				ranks[i][r+1] = rank
+			if name == "" {
+				anon := &layerTreeNode{}
+				root.children = append(root.children, anon)
+				refs[i][r+1] = anon
 
 				continue
 			}
 
-			next++
-			ranks[i][r+1] = next
+			cur := root
+			for _, seg := range strings.Split(name, ".") {
+				cur = cur.getOrAdd(seg)
+			}
 
-			if name != "" {
-				named[name] = next
+			refs[i][r+1] = cur
+		}
+	}
+
+	next := 0
+
+	var assign func(n *layerTreeNode)
+	assign = func(n *layerTreeNode) {
+		for _, ch := range n.children {
+			assign(ch)
+		}
+
+		if n != root {
+			next++
+			n.rank = next
+		}
+	}
+
+	assign(root)
+
+	for i, sheetRefs := range refs {
+		for r := 1; r < len(sheetRefs); r++ {
+			if sheetRefs[r] != nil {
+				ranks[i][r] = sheetRefs[r].rank
 			}
 		}
 	}

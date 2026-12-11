@@ -2,7 +2,9 @@ package layout
 
 import (
 	"math/rand/v2"
+	"strings"
 	"testing"
+	"time"
 )
 
 // TestTailFitsMatchesTailRemaining pins that the bounded scan answers exactly
@@ -35,5 +37,50 @@ func TestTailFitsMatchesTailRemaining(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestLongParagraphBesideTallFloatIsLinear pins #10: preferFloatClearForTail
+// bails early via tailFits so a long paragraph beside a tall float does not
+// scan the full remaining tail on every line.
+func TestLongParagraphBesideTallFloatIsLinear(t *testing.T) {
+	t.Parallel()
+
+	body := `<div style="float:left;width:80px;height:8000px"></div><p style="margin:0;width:300px;font-size:12px">` +
+		strings.Repeat("word ", 6000) + `</p>`
+
+	start := time.Now()
+	res := layoutHTML(t, `<html><body style="margin:0">`+body+`</body></html>`)
+	elapsed := time.Since(start)
+
+	if elapsed > 10*time.Second {
+		t.Fatalf("long paragraph beside tall float took %v, want linear time", elapsed)
+	}
+
+	finiteResult(t, res)
+}
+
+// TestInlineStreamSplitsAreLinear pins #21: splitting many overlong tokens
+// with overflow-wrap:anywhere does not shift the remaining item slice in O(n^2).
+func TestInlineStreamSplitsAreLinear(t *testing.T) {
+	t.Parallel()
+
+	token := strings.Repeat("abcdefghij", 4) + " "
+	body := `<p style="margin:0;width:80px;font-size:12px;overflow-wrap:anywhere">` +
+		strings.Repeat(token, 1500) + `</p>`
+
+	start := time.Now()
+	res := layoutHTML(t, `<html><body style="margin:0">`+body+`</body></html>`)
+	elapsed := time.Since(start)
+
+	if elapsed > 10*time.Second {
+		t.Fatalf("1500 split tokens took %v, want linear time", elapsed)
+	}
+
+	finiteResult(t, res)
+
+	lines := inlineLines(res)
+	if len(lines) < 3000 {
+		t.Fatalf("lines = %d, want split output across many lines", len(lines))
 	}
 }

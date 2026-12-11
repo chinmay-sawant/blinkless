@@ -373,3 +373,60 @@ func buildTwoTableDirectory(t *testing.T, off1, len1, off2, len2 int) []byte {
 
 	return data
 }
+
+func TestCompositeGlyphPointBudgetCapsAllocations(t *testing.T) {
+	t.Parallel()
+
+	// Build a tiny simple glyph (glyph 1) with 1000 points via flag repeat,
+	// requiring zero delta bytes (X_SAME | Y_SAME).
+	simple := make([]byte, glyfHeaderSize+2+2+8)
+	binary.BigEndian.PutUint16(simple[0:], 1)    // numContours = 1
+	binary.BigEndian.PutUint16(simple[10:], 999) // endPts[0] = 999 -> 1000 points
+	binary.BigEndian.PutUint16(simple[12:], 0)   // instructionLength = 0
+	flagByte := byte(glyfOnCurve | glyfRepeatFlag | glyfXSameOrPos | glyfYSameOrPos)
+	// 4 repeat entries of 1+249 = 250 points each -> 1000 points.
+	for i := range 4 {
+		simple[14+2*i] = flagByte
+		simple[14+2*i+1] = 249
+	}
+
+	// Build a composite glyph (glyph 2) referencing glyph 1 200 times (200,000 points).
+	const repeats = 200
+	comp := make([]byte, glyfHeaderSize+repeats*6)
+	binary.BigEndian.PutUint16(comp[0:], 0xffff) // numContours = -1 (composite)
+	for i := range repeats {
+		off := glyfHeaderSize + i*6
+		flags := uint16(glyfArgsXYValues)
+		if i+1 < repeats {
+			flags |= glyfMoreComponents
+		}
+		binary.BigEndian.PutUint16(comp[off:], flags)
+		binary.BigEndian.PutUint16(comp[off+2:], 1) // child glyph 1
+	}
+
+	glyf := append(append([]byte(nil), simple...), comp...)
+	loca := make([]byte, 4*4) // 3 glyphs (0, 1, 2) -> 4 uint32 offsets
+	// glyph 0: [0, 0), glyph 1: [0, len(simple)), glyph 2: [len(simple), len(glyf))
+	binary.BigEndian.PutUint32(loca[4:], 0)
+	binary.BigEndian.PutUint32(loca[8:], uint32(len(simple))) //nolint:gosec // small test slice
+	binary.BigEndian.PutUint32(loca[12:], uint32(len(glyf)))  //nolint:gosec // small test slice
+
+	fnt := &Font{
+		indexToLocFmt: 1,
+		cmap:          map[uint32]uint16{'A': 2},
+		tables: map[string][]byte{
+			"glyf": glyf,
+			"loca": loca,
+		},
+	}
+
+	contours := fnt.GlyphContours('A')
+	totalPts := 0
+	for _, c := range contours {
+		totalPts += len(c)
+	}
+
+	if totalPts == 0 || totalPts > maxGlyphPoints {
+		t.Fatalf("total points = %d, want in (0, %d]", totalPts, maxGlyphPoints)
+	}
+}

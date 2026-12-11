@@ -23,7 +23,11 @@ func TestFetchSubNetworkBaseRefusesLocalFiles(t *testing.T) {
 	loader.EnableLocalFileAccess = true
 	loader.Allow = []string{dir}
 
-	for _, base := range []string{"https://example.com/page.html", "http://example.com/a/"} {
+	for _, base := range []string{
+		"https://example.com/page.html",
+		"http://example.com/a/",
+		" https://example.com/page.html",
+	} {
 		for _, ref := range []string{"file://" + secret, "file:///etc/hostname", "FILE://" + secret} {
 			_, err := loader.FetchSub(t.Context(), base, ref, defaultLP())
 			if err == nil || !strings.Contains(err.Error(), "blocked file access") {

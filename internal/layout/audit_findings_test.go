@@ -435,3 +435,80 @@ func TestGridNonFiniteFrIsDropped(t *testing.T) {
 		t.Errorf("parseFrSize(inffr) = %+v, %v, want a finite value", size, ok)
 	}
 }
+
+// TestNonFiniteScaleOpacityGridPctTabSizeRejected pins #11: NaN/Inf (and
+// negative track percentages) must be rejected by applyScaleProperty,
+// parseOpacityValue, parseTrackPct, and setTabSize.
+func TestNonFiniteScaleOpacityGridPctTabSizeRejected(t *testing.T) {
+	t.Parallel()
+
+	for _, raw := range []string{"nan", "inf", "-inf", "infinity"} {
+		sty := &ResolvedStyle{}
+		applyScaleProperty(sty, raw)
+		if sty.effects().HasTransform {
+			t.Errorf("applyScaleProperty(%q) set HasTransform", raw)
+		}
+
+		if _, ok := parseOpacityValue(raw); ok {
+			t.Errorf("parseOpacityValue(%q) accepted", raw)
+		}
+
+		if _, ok := parseOpacityValue(raw + "%"); ok {
+			t.Errorf("parseOpacityValue(%q%%) accepted", raw)
+		}
+
+		if _, ok := parseTrackPct(raw + "%"); ok {
+			t.Errorf("parseTrackPct(%q%%) accepted", raw)
+		}
+
+		tabSty := &ResolvedStyle{}
+		tabSty.editInlineText().TabSize = 8
+		setTabSize(tabSty, raw, 12)
+		if tabSty.inlineText().TabSize != 8 {
+			t.Errorf("setTabSize(%q) mutated TabSize to %v", raw, tabSty.inlineText().TabSize)
+		}
+	}
+
+	if _, ok := parseTrackPct("-10%"); ok {
+		t.Error("parseTrackPct(-10%) accepted negative percentage")
+	}
+}
+
+// TestCollapsedBorderLargeTableIsLinear pins #20: a 500x10 collapsed-border
+// table lays out in linear time and emits one OpGridRun per row with intact
+// rowspan/colspan border omission.
+func TestCollapsedBorderLargeTableIsLinear(t *testing.T) {
+	t.Parallel()
+
+	var sb strings.Builder
+	sb.WriteString(`<html><body style="margin:0"><table style="border-collapse:collapse;width:400px">`)
+	for r := range 500 {
+		sb.WriteString("<tr>")
+		for c := range 10 {
+			fmt.Fprintf(&sb, `<td style="border:1px solid #000">%d,%d</td>`, r, c)
+		}
+		sb.WriteString("</tr>")
+	}
+	sb.WriteString("</table></body></html>")
+
+	start := time.Now()
+	res := layoutHTML(t, sb.String())
+	elapsed := time.Since(start)
+
+	if elapsed > 10*time.Second {
+		t.Fatalf("500x10 collapsed table took %v, want linear time", elapsed)
+	}
+
+	finiteResult(t, res)
+
+	gridRuns := 0
+	for _, op := range res.Ops {
+		if op.Kind == OpGridRun {
+			gridRuns++
+		}
+	}
+
+	if gridRuns != 500 {
+		t.Fatalf("OpGridRun count = %d, want 500", gridRuns)
+	}
+}

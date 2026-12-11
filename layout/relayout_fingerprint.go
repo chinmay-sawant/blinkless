@@ -24,6 +24,9 @@ var (
 	relayoutFingerprintMu sync.Mutex
 	relayoutFingerprints  = make(map[relayoutFingerprintKey]uint64)
 
+	relayoutSheetCacheMu sync.Mutex
+	relayoutSheetCache   = make(map[weak.Pointer[icss.Stylesheet]]relayoutSheetSummary)
+
 	// relayoutFingerprintSeed keys the fingerprint hash for this process.
 	relayoutFingerprintSeed = maphash.MakeSeed()
 )
@@ -66,8 +69,9 @@ func relayoutSubtreeFingerprint(styled pubstate.Styled, node *ihtml.Node) uint64
 		hash.WriteByte('|')
 	}
 
-	useAttrs := relayoutSheetsUseAttrs(styled.Sheets)
-	need := relayoutSheetsContext(styled.Sheets)
+	summary := relayoutSheetsSummary(styled.Sheets)
+	useAttrs := summary.useAttrs
+	need := summary.context
 
 	if need.whole {
 		hash.WriteString("doc:")
@@ -89,28 +93,101 @@ type relayoutContext struct {
 	whole    bool // :has(), which can read any descendant of an ancestor
 }
 
-// relayoutSheetsContext reports what the sheets' selectors read beyond the
-// element's own subtree and its ancestors.
-func relayoutSheetsContext(sheets []*icss.Stylesheet) relayoutContext {
-	var need relayoutContext
+// relayoutSheetSummary caches the fingerprint inputs derived from one
+// immutable stylesheet: whether any rule reads attributes, and how much
+// surrounding tree context its selectors can observe.
+type relayoutSheetSummary struct {
+	useAttrs bool
+	context  relayoutContext
+}
+
+// relayoutSheetsSummary combines the per-sheet summaries across sheets in one
+// pass, short-circuiting once both full-document context and attribute reads
+// are required.
+func relayoutSheetsSummary(sheets []*icss.Stylesheet) relayoutSheetSummary {
+	var combined relayoutSheetSummary
 
 	for _, sheet := range sheets {
 		if sheet == nil {
 			continue
 		}
 
-		for ruleIndex := range sheet.Rules {
-			for _, selector := range sheet.Rules[ruleIndex].Selectors {
-				noteSelectorContext(selector.Parts, &need)
+		summary := relayoutSheetInfo(sheet)
+		combined.useAttrs = combined.useAttrs || summary.useAttrs
+		combined.context.siblings = combined.context.siblings || summary.context.siblings
+		combined.context.whole = combined.context.whole || summary.context.whole
 
-				if need.whole {
-					return need
-				}
-			}
+		if combined.useAttrs && combined.context.whole {
+			return combined
 		}
 	}
 
-	return need
+	return combined
+}
+
+// relayoutSheetInfo returns the cached summary for sheet or scans it once.
+func relayoutSheetInfo(sheet *icss.Stylesheet) relayoutSheetSummary {
+	key := weak.Make(sheet)
+
+	relayoutSheetCacheMu.Lock()
+	summary, ok := relayoutSheetCache[key]
+	relayoutSheetCacheMu.Unlock()
+
+	if ok {
+		return summary
+	}
+
+	summary = scanRelayoutSheet(sheet)
+
+	relayoutSheetCacheMu.Lock()
+	if len(relayoutSheetCache) >= relayoutFingerprintCap {
+		clear(relayoutSheetCache)
+	}
+
+	relayoutSheetCache[key] = summary
+	relayoutSheetCacheMu.Unlock()
+
+	return summary
+}
+
+// scanRelayoutSheet extracts both attribute usage and selector context from one
+// stylesheet in a single pass over its rules.
+func scanRelayoutSheet(sheet *icss.Stylesheet) relayoutSheetSummary {
+	var summary relayoutSheetSummary
+
+	for ruleIndex := range sheet.Rules {
+		rule := &sheet.Rules[ruleIndex]
+
+		for _, selector := range rule.Selectors {
+			if !summary.context.whole {
+				noteSelectorContext(selector.Parts, &summary.context)
+			}
+
+			if !summary.useAttrs && selectorUsesAttrs(selector) {
+				summary.useAttrs = true
+			}
+		}
+
+		if !summary.useAttrs {
+			for _, decl := range rule.Decls {
+				if declValueUsesAttr(decl) {
+					summary.useAttrs = true
+
+					break
+				}
+			}
+		}
+
+		if summary.useAttrs && summary.context.whole {
+			return summary
+		}
+	}
+
+	if !summary.useAttrs && sheetKeyframesUseAttrs(sheet) {
+		summary.useAttrs = true
+	}
+
+	return summary
 }
 
 // noteSelectorContext adds what one selector reads to need, including the
@@ -123,7 +200,7 @@ func noteSelectorContext(parts []icss.SelectorPart, need *relayoutContext) {
 
 		for _, pseudo := range part.Pseudos {
 			switch {
-			case len(pseudo.Has) > 0 || pseudo.Name == "has":
+			case len(pseudo.Has) > 0 || pseudo.Name == "has" || pseudo.Name == "focus-within" || pseudo.Name == "empty":
 				need.whole = true
 			case strings.HasPrefix(pseudo.Name, "nth-"), strings.HasPrefix(pseudo.Name, "first-"),
 				strings.HasPrefix(pseudo.Name, "last-"), strings.HasPrefix(pseudo.Name, "only-"):
@@ -180,8 +257,7 @@ func writeRelayoutSubtree(builder *maphash.Hash, node *ihtml.Node, useAttrs, inS
 
 	if node.Type == ihtml.TextNode {
 		builder.WriteString("t:")
-		builder.WriteString(node.Text)
-		builder.WriteByte(';')
+		writeRelayoutLenPrefixed(builder, node.Text)
 
 		return
 	}
@@ -197,6 +273,8 @@ func writeRelayoutSubtree(builder *maphash.Hash, node *ihtml.Node, useAttrs, inS
 	for _, child := range node.Children {
 		writeRelayoutSubtree(builder, child, useAttrs, svg)
 	}
+
+	builder.WriteString("/e;")
 }
 
 // writeRelayoutElementHead hashes an element's tag and its relevant attributes,
@@ -209,8 +287,7 @@ func writeRelayoutElementHead(builder *maphash.Hash, node *ihtml.Node, useAttrs,
 	svg := inSVG || node.Name == "svg"
 
 	builder.WriteString("e:")
-	builder.WriteString(node.Name)
-	builder.WriteByte(';')
+	writeRelayoutLenPrefixed(builder, node.Name)
 
 	if !node.HasAttrs() {
 		return
@@ -232,11 +309,21 @@ func writeRelayoutElementHead(builder *maphash.Hash, node *ihtml.Node, useAttrs,
 	slices.Sort(names)
 
 	for _, name := range names {
-		builder.WriteString(name)
+		writeRelayoutLenPrefixed(builder, name)
 		builder.WriteByte('=')
-		builder.WriteString(node.AttrExact(name))
-		builder.WriteByte(';')
+		writeRelayoutLenPrefixed(builder, node.AttrExact(name))
 	}
+}
+
+// writeRelayoutLenPrefixed writes a length-prefixed string so text or attribute
+// values containing delimiters cannot spoof element boundaries or attributes.
+func writeRelayoutLenPrefixed(builder *maphash.Hash, value string) {
+	var buf [20]byte
+
+	builder.Write(strconv.AppendInt(buf[:0], int64(len(value)), 10))
+	builder.WriteByte(':')
+	builder.WriteString(value)
+	builder.WriteByte(';')
 }
 
 // relayoutAttrRelevant reports whether an attribute can reach the cascade or
@@ -265,48 +352,6 @@ func relayoutAttrRelevant(name string, useAttrs, inSVG bool) bool {
 	}
 }
 
-// relayoutSheetsUseAttrs reports whether any sheet can match on attributes:
-// an attribute selector anywhere (including inside :has, :is, and :not), or
-// an attr() call in a declaration value. When true the fingerprint keeps
-// every attribute; otherwise the ignored ones drop out.
-func relayoutSheetsUseAttrs(sheets []*icss.Stylesheet) bool {
-	for _, sheet := range sheets {
-		if sheet == nil {
-			continue
-		}
-
-		for ruleIndex := range sheet.Rules {
-			if ruleUsesAttrs(&sheet.Rules[ruleIndex]) {
-				return true
-			}
-		}
-
-		if sheetKeyframesUseAttrs(sheet) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// ruleUsesAttrs reports whether a rule's selectors or declarations read an
-// attribute.
-func ruleUsesAttrs(rule *icss.Rule) bool {
-	for _, selector := range rule.Selectors {
-		if selectorUsesAttrs(selector) {
-			return true
-		}
-	}
-
-	for _, decl := range rule.Decls {
-		if declValueUsesAttr(decl) {
-			return true
-		}
-	}
-
-	return false
-}
-
 // sheetKeyframesUseAttrs reports whether a keyframe declaration reads an
 // attribute through attr().
 func sheetKeyframesUseAttrs(sheet *icss.Stylesheet) bool {
@@ -323,9 +368,21 @@ func sheetKeyframesUseAttrs(sheet *icss.Stylesheet) bool {
 	return false
 }
 
-// declValueUsesAttr reports whether a declaration value calls attr().
+// declValueUsesAttr reports whether a declaration value calls attr(), using a
+// zero-allocation ASCII case-insensitive scan.
 func declValueUsesAttr(decl icss.Declaration) bool {
-	return strings.Contains(strings.ToLower(decl.Value), "attr(")
+	value := decl.Value
+	for i := 0; i+5 <= len(value); i++ {
+		if value[i]|0x20 == 'a' &&
+			value[i+1]|0x20 == 't' &&
+			value[i+2]|0x20 == 't' &&
+			value[i+3]|0x20 == 'r' &&
+			value[i+4] == '(' {
+			return true
+		}
+	}
+
+	return false
 }
 
 // selectorUsesAttrs reports whether a selector names an attribute, including
@@ -402,4 +459,24 @@ func relayoutStoreFingerprint(prev *Display, doc *css.Document, elementID string
 	}
 
 	relayoutFingerprints[key] = fingerprint
+}
+
+// relayoutInvalidateResult drops every cached no-op fingerprint for prev's
+// retained result so an in-place patch outside RelayoutElement cannot leave
+// stale fingerprints behind.
+func relayoutInvalidateResult(prev *Display) {
+	if prev == nil || prev.result == nil {
+		return
+	}
+
+	target := weak.Make(prev.result)
+
+	relayoutFingerprintMu.Lock()
+	defer relayoutFingerprintMu.Unlock()
+
+	for key := range relayoutFingerprints {
+		if key.result == target {
+			delete(relayoutFingerprints, key)
+		}
+	}
 }

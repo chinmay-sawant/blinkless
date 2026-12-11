@@ -1,7 +1,6 @@
 package layout
 
 import (
-	"strconv"
 	"strings"
 )
 
@@ -13,16 +12,16 @@ func parseOpacityValue(value string) (float64, bool) {
 	}
 
 	if strings.HasSuffix(value, "%") {
-		v, err := strconv.ParseFloat(strings.TrimSpace(value[:len(value)-1]), 64)
-		if err != nil {
+		v, ok := parseFiniteFloat(value[:len(value)-1])
+		if !ok {
 			return 1, false
 		}
 
 		return clamp01(v / oneHundred), true
 	}
 
-	v, err := strconv.ParseFloat(value, 64)
-	if err != nil {
+	v, ok := parseFiniteFloat(value)
+	if !ok {
 		return 1, false
 	}
 

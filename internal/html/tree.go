@@ -93,6 +93,7 @@ type treeBuilder struct {
 	stack              []*Node
 	mode               insertionMode
 	textReturn         insertionMode // mode to restore after a raw-text element
+	droppedTextNode    bool          // raw-text tag dropped at depth cap; discard text and skip pop
 	head               *Node         // head element pointer
 	form               *Node         // form element pointer
 	docMode            DocumentMode
@@ -347,11 +348,7 @@ func (b *treeBuilder) finish() {
 		case modeInText:
 			// EOF in a raw-text element pops it and reprocesses under the
 			// original insertion mode, which then builds head/body as needed.
-			if len(b.stack) > 1 {
-				b.stack = b.stack[:len(b.stack)-1]
-			}
-
-			b.mode = b.textReturn
+			b.exitTextMode()
 		case modeInTemplate:
 			if !b.hasOpenHTMLTemplate() {
 				// No open template: the standard stops parsing (fragment
@@ -584,11 +581,12 @@ func (b *treeBuilder) processInHead(tokItem *token) bool {
 		case "template":
 			// The in-head template rule: insert, mark the active formatting
 			// list, and push the template insertion mode.
-			b.insertHTMLElement(tokItem.data, tokItem.attrs)
-			b.insertMarker()
-			b.framesetOK = false
-			b.mode = modeInTemplate
-			b.pushTemplateMode(modeInTemplate)
+			if b.insertHTMLElement(tokItem.data, tokItem.attrs) != nil {
+				b.insertMarker()
+				b.framesetOK = false
+				b.mode = modeInTemplate
+				b.pushTemplateMode(modeInTemplate)
+			}
 
 			return false
 		case "noscript":
@@ -600,10 +598,9 @@ func (b *treeBuilder) processInHead(tokItem *token) bool {
 
 			return false
 		case "title", "style", "noframes", "script":
-			b.insertHTMLElement(tokItem.data, tokItem.attrs)
+			inserted := b.insertHTMLElement(tokItem.data, tokItem.attrs)
 			if textModeElement(tokItem.data) {
-				b.textReturn = b.mode
-				b.mode = modeInText
+				b.enterTextMode(inserted == nil, false)
 			}
 
 			return false
@@ -762,6 +759,11 @@ func (b *treeBuilder) processAfterHead(tokItem *token) bool {
 func (b *treeBuilder) processInText(tokItem *token) bool {
 	switch tokItem.kind {
 	case tokText:
+		if b.droppedTextNode {
+			b.ignoreNextLF = false
+
+			return false
+		}
 		// A textarea drops one leading LF: the spec ignores it as an
 		// authoring convenience. pre/listing share the flag but consume it
 		// in the in-body text rule.
@@ -776,13 +778,7 @@ func (b *treeBuilder) processInText(tokItem *token) bool {
 			b.appendTextToken(data)
 		}
 	case tokEnd:
-		b.ignoreNextLF = false
-
-		if len(b.stack) > 1 {
-			b.stack = b.stack[:len(b.stack)-1]
-		}
-
-		b.mode = b.textReturn
+		b.exitTextMode()
 	case tokStart, tokComment, tokDoctype:
 		// Raw text is consumed by the tokenizer; these cannot occur here.
 		b.ignoreNextLF = false
@@ -849,7 +845,7 @@ func (b *treeBuilder) processInBodyStart(tokItem *token) bool {
 		return false
 	case "body":
 		if body := b.findInScope("body", defaultScopeStops); body != nil {
-			applyAttributes(body, tokItem.attrs)
+			b.applyAttributes(body, tokItem.attrs)
 			b.framesetOK = false
 		}
 
@@ -1005,30 +1001,23 @@ func (b *treeBuilder) processInBodyStart(tokItem *token) bool {
 
 		return true
 	case "textarea":
-		b.insertHTMLElement(name, tokItem.attrs)
-
-		b.ignoreNextLF = true
+		inserted := b.insertHTMLElement(name, tokItem.attrs)
 		b.framesetOK = false
-		b.textReturn = b.mode
-		b.mode = modeInText
+		b.enterTextMode(inserted == nil, true)
 
 		return false
 	case "xmp":
 		b.closePElementIfOpen()
 		b.reconstructActiveFormatting()
-		b.insertHTMLElement(name, tokItem.attrs)
-
+		inserted := b.insertHTMLElement(name, tokItem.attrs)
 		b.framesetOK = false
-		b.textReturn = b.mode
-		b.mode = modeInText
+		b.enterTextMode(inserted == nil, false)
 
 		return false
 	case "iframe", "noembed":
-		b.insertHTMLElement(name, tokItem.attrs)
-
+		inserted := b.insertHTMLElement(name, tokItem.attrs)
 		b.framesetOK = false
-		b.textReturn = b.mode
-		b.mode = modeInText
+		b.enterTextMode(inserted == nil, false)
 
 		return false
 	case "select":
@@ -1135,10 +1124,7 @@ func (b *treeBuilder) processInBodyStart(tokItem *token) bool {
 		// errors in body; the table insertion modes own the table tags.
 		return false
 	default:
-		if !defaultNoReconstruct[name] {
-			b.reconstructActiveFormatting()
-		}
-
+		b.reconstructActiveFormatting()
 		b.insertHTMLElement(name, tokItem.attrs)
 
 		return false
@@ -1688,49 +1674,6 @@ func (b *treeBuilder) applyAttributes(node *Node, attrs []string) {
 	}
 }
 
-func applyAttributes(node *Node, attrs []string) {
-	const attrPairSize = 2 // attrs slice interleaves name and value
-	numPairs := len(attrs) / attrPairSize
-	if numPairs == 0 {
-		return
-	}
-
-	totalBytes := 0
-
-	for i := 0; i+1 < len(attrs); i += 2 {
-		if len(node.AttrList) >= maxAttributesPerElement {
-			break
-		}
-
-		key, attr := adjustAttributeName(node.Namespace, attrs[i], attrs[i+1])
-
-		pairBytes := len(key) + len(attr.Value)
-		if totalBytes+pairBytes > maxAttributeBytesPerElement {
-			break
-		}
-
-		if node.HasAttr(key) {
-			continue
-		}
-
-		if node.Attrs == nil && (numPairs >= smallAttrMapThreshold || len(node.AttrList)+1 >= smallAttrMapThreshold) {
-			node.EnsureAttrs()
-			if node.Attrs == nil {
-				node.Attrs = make(map[string]string, numPairs)
-			}
-		}
-		if node.AttrList == nil {
-			node.AttrList = make([]Attr, 0, numPairs)
-		}
-
-		if node.Attrs != nil {
-			node.Attrs[key] = attr.Value
-		}
-		node.AttrList = append(node.AttrList, attr)
-		totalBytes += pairBytes
-	}
-}
-
 // processHeadContent handles a head-content start tag seen after the head
 // element was closed: the head is pushed back on the stack, the in-head rules
 // run, and the head is removed again.
@@ -1757,7 +1700,7 @@ func (b *treeBuilder) mergeIntoHTMLElement(attrs []string) {
 
 	html := b.stack[1]
 	if html.Namespace == NamespaceHTML && html.Name == "html" {
-		applyAttributes(html, attrs)
+		b.applyAttributes(html, attrs)
 	}
 }
 

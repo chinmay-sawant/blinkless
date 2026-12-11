@@ -403,3 +403,53 @@ func TestCollectSheetsImportLayerKeepsRules(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectSheetsNestedLayeredImportsPropagateLayer(t *testing.T) {
+	t.Parallel()
+
+	files := map[string]string{
+		"/a.css": `@import url("b.css") layer(outer);`,
+		"/b.css": `@import url("c.css");
+@import url("d.css") layer(inner);
+@import url("e.css") layer;
+.from-b { color: #111 }`,
+		"/c.css": `.from-c { color: #222 }`,
+		"/d.css": `.from-d { color: #333 }`,
+		"/e.css": `.from-e { color: #444 }`,
+	}
+
+	sheets, _, _ := collectImportSheets(t, importFixture{
+		html:  `<html><head><link rel="stylesheet" href="a.css"></head><body></body></html>`,
+		files: files,
+		media: "print",
+	})
+
+	layerByClass := map[string][]string{}
+	for _, s := range sheets {
+		for _, r := range s.Rules {
+			for _, sel := range r.Selectors {
+				for _, part := range sel.Parts {
+					for _, cls := range part.Classes {
+						if r.Layer == 0 {
+							t.Errorf("class %q rule has Layer=0, expected layered", cls)
+						}
+						layerByClass[cls] = s.LayerRankNames()
+					}
+				}
+			}
+		}
+	}
+
+	if got := layerByClass["from-c"]; !slices.Equal(got, []string{"outer"}) {
+		t.Errorf("from-c layers = %q, want [outer]", got)
+	}
+	if got := layerByClass["from-d"]; !slices.Equal(got, []string{"outer.inner"}) {
+		t.Errorf("from-d layers = %q, want [outer.inner]", got)
+	}
+	if got := layerByClass["from-e"]; !slices.Equal(got, []string{""}) {
+		t.Errorf("from-e layers = %q, want [\"\"]", got)
+	}
+	if got := layerByClass["from-b"]; !slices.Equal(got, []string{"outer"}) {
+		t.Errorf("from-b layers = %q, want [outer]", got)
+	}
+}

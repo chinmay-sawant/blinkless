@@ -178,3 +178,27 @@ func TestInstanceClampsOutOfRangeValues(t *testing.T) {
 		t.Fatal("unknown axis must return the receiver")
 	}
 }
+
+func TestInstanceDuplicateAxisTagsLastWins(t *testing.T) {
+	t.Parallel()
+
+	src := parseGowkVar(t)
+
+	bold := src.Instance([]Variation{{Tag: "wght", Value: 900}})
+	thin := src.Instance([]Variation{{Tag: "wght", Value: 100}})
+
+	dupBold := src.Instance([]Variation{{Tag: "wght", Value: 100}, {Tag: "wght", Value: 900}})
+	dupThin := src.Instance([]Variation{{Tag: "wght", Value: 900}, {Tag: "wght", Value: 100}})
+
+	if dupBold != bold {
+		t.Fatalf("duplicate wght [100, 900] did not resolve to wght 900 instance")
+	}
+
+	if dupThin != thin {
+		t.Fatalf("duplicate wght [900, 100] did not resolve to wght 100 instance")
+	}
+
+	if dupBold == dupThin {
+		t.Fatal("duplicate wght in opposite orders collided on the same cached instance")
+	}
+}

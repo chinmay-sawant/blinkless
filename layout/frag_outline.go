@@ -72,6 +72,10 @@ func fragRootOptions(ctx context.Context, doc *css.Document) (*ihtml.Node, ilayo
 		return nil, ilayout.Options{}, ErrNilContext
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, ilayout.Options{}, fmt.Errorf("layout: context: %w", err)
+	}
+
 	styled, ok := pubstate.StyledOf(doc)
 	if !ok {
 		return nil, ilayout.Options{}, ErrNilDocument
