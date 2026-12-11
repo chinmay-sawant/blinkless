@@ -141,7 +141,9 @@ func RelayoutElement(
 	// engine work: the edit was an identical value or touched only attributes
 	// the cascade ignores, so the display already shows it. Image subtrees
 	// skip the check because the image resolver lives outside the fingerprint.
-	fingerprint, cacheable := "", false
+	var fingerprint uint64
+
+	cacheable := false
 
 	if !subtreeHasImage(node) {
 		fingerprint = relayoutSubtreeFingerprint(styled, node)

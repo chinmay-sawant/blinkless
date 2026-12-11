@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"hash/maphash"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +22,10 @@ const relayoutFingerprintCap = 1024
 
 var (
 	relayoutFingerprintMu sync.Mutex
-	relayoutFingerprints  = make(map[relayoutFingerprintKey]string)
+	relayoutFingerprints  = make(map[relayoutFingerprintKey]uint64)
+
+	// relayoutFingerprintSeed keys the fingerprint hash for this process.
+	relayoutFingerprintSeed = maphash.MakeSeed()
 )
 
 // relayoutFingerprintKey identifies one patchable element: the retained result
@@ -34,37 +38,142 @@ type relayoutFingerprintKey struct {
 }
 
 // relayoutSubtreeFingerprint hashes the inputs a plain element patch reads:
-// the viewport, the media, and the pseudo-class state, plus the subtree text
-// and the attributes that can reach the cascade or the paint. An attribute the
-// cascade ignores for this subtree (title, aria, or data storage no selector
-// names and no attr() call reads) is left out, so editing it keeps the
-// fingerprint and the patch returns prev unchanged.
-func relayoutSubtreeFingerprint(styled pubstate.Styled, node *ihtml.Node) string {
-	var fingerprint strings.Builder
+// the viewport, the media, and the pseudo-class state, the subtree text and
+// the attributes that can reach the cascade or the paint, and the context the
+// selectors can see around the subtree. An attribute the cascade ignores for
+// this subtree (title, aria, or data storage no selector names and no attr()
+// call reads) is left out, so editing it keeps the fingerprint and the patch
+// returns prev unchanged.
+//
+// The context is the ancestor chain always, since a descendant selector or an
+// inherited property reads it; the siblings at every level when a selector can
+// read them (+, ~, :nth-*, :first-*, :last-*, :only-*); and the whole document
+// when a selector uses :has(), which can look at any descendant of an ancestor.
+//
+// The result is a 64-bit hash, so the cache keeps eight bytes per element
+// instead of the whole subtree text. A collision would return a stale display
+// and has probability 2^-64 per compare.
+func relayoutSubtreeFingerprint(styled pubstate.Styled, node *ihtml.Node) uint64 {
+	var hash maphash.Hash
 
-	fingerprint.WriteString(strconv.Itoa(styled.WidthPx))
-	fingerprint.WriteByte('|')
-	fingerprint.WriteString(strconv.Itoa(styled.HeightPx))
-	fingerprint.WriteByte('|')
-	fingerprint.WriteString(styled.Media)
-	fingerprint.WriteByte('|')
-	fingerprint.WriteString(styled.State.Focus)
-	fingerprint.WriteByte('|')
-	fingerprint.WriteString(styled.State.Hover)
-	fingerprint.WriteByte('|')
-	fingerprint.WriteString(styled.State.Active)
-	fingerprint.WriteByte('|')
+	hash.SetSeed(relayoutFingerprintSeed)
+
+	for _, field := range [...]string{
+		strconv.Itoa(styled.WidthPx), strconv.Itoa(styled.HeightPx), styled.Media,
+		styled.State.Focus, styled.State.Hover, styled.State.Active,
+	} {
+		hash.WriteString(field)
+		hash.WriteByte('|')
+	}
 
 	useAttrs := relayoutSheetsUseAttrs(styled.Sheets)
-	writeRelayoutSubtree(&fingerprint, node, useAttrs, false)
+	need := relayoutSheetsContext(styled.Sheets)
 
-	return fingerprint.String()
+	if need.whole {
+		hash.WriteString("doc:")
+		writeRelayoutSubtree(&hash, styled.Root, useAttrs, false)
+		hash.WriteByte('|')
+	} else {
+		writeRelayoutContext(&hash, node, useAttrs, need.siblings)
+	}
+
+	hash.WriteString("self:")
+	writeRelayoutSubtree(&hash, node, useAttrs, false)
+
+	return hash.Sum64()
+}
+
+// relayoutContext says which surroundings of a subtree the selectors can read.
+type relayoutContext struct {
+	siblings bool // a sibling combinator or a structural pseudo-class
+	whole    bool // :has(), which can read any descendant of an ancestor
+}
+
+// relayoutSheetsContext reports what the sheets' selectors read beyond the
+// element's own subtree and its ancestors.
+func relayoutSheetsContext(sheets []*icss.Stylesheet) relayoutContext {
+	var need relayoutContext
+
+	for _, sheet := range sheets {
+		if sheet == nil {
+			continue
+		}
+
+		for ruleIndex := range sheet.Rules {
+			for _, selector := range sheet.Rules[ruleIndex].Selectors {
+				noteSelectorContext(selector.Parts, &need)
+
+				if need.whole {
+					return need
+				}
+			}
+		}
+	}
+
+	return need
+}
+
+// noteSelectorContext adds what one selector reads to need, including the
+// selectors nested in :is(), :where() and :not().
+func noteSelectorContext(parts []icss.SelectorPart, need *relayoutContext) {
+	for _, part := range parts {
+		if part.Combinator == "+" || part.Combinator == "~" {
+			need.siblings = true
+		}
+
+		for _, pseudo := range part.Pseudos {
+			switch {
+			case len(pseudo.Has) > 0 || pseudo.Name == "has":
+				need.whole = true
+			case strings.HasPrefix(pseudo.Name, "nth-"), strings.HasPrefix(pseudo.Name, "first-"),
+				strings.HasPrefix(pseudo.Name, "last-"), strings.HasPrefix(pseudo.Name, "only-"):
+				need.siblings = true
+			}
+
+			for _, inner := range pseudo.Is {
+				noteSelectorContext(inner.Parts, need)
+			}
+
+			for _, inner := range pseudo.Not {
+				noteSelectorContext(inner.Parts, need)
+			}
+		}
+	}
+}
+
+// writeRelayoutContext hashes what surrounds node: every ancestor's tag and
+// relevant attributes, and, when siblings is set, the tag and relevant
+// attributes of every child of each ancestor (shallow, so the cost is the
+// number of siblings along the path, not the size of the page).
+func writeRelayoutContext(hash *maphash.Hash, node *ihtml.Node, useAttrs, siblings bool) {
+	for cur := node.Parent; cur != nil; cur = cur.Parent {
+		hash.WriteString("a:")
+		writeRelayoutElementHead(hash, cur, useAttrs, false)
+	}
+
+	if !siblings {
+		return
+	}
+
+	for cur := node; cur != nil && cur.Parent != nil; cur = cur.Parent {
+		hash.WriteString("s:")
+
+		for _, sibling := range cur.Parent.Children {
+			if sibling == cur {
+				hash.WriteString("*;")
+
+				continue
+			}
+
+			writeRelayoutElementHead(hash, sibling, useAttrs, false)
+		}
+	}
 }
 
 // writeRelayoutSubtree hashes one subtree in document order. Text nodes hash
 // their content; other nodes hash their tag and their relevant attributes.
 // Comments and doctypes hash nothing: they never reach paint.
-func writeRelayoutSubtree(builder *strings.Builder, node *ihtml.Node, useAttrs, inSVG bool) {
+func writeRelayoutSubtree(builder *maphash.Hash, node *ihtml.Node, useAttrs, inSVG bool) {
 	if node == nil {
 		return
 	}
@@ -83,36 +192,50 @@ func writeRelayoutSubtree(builder *strings.Builder, node *ihtml.Node, useAttrs, 
 
 	svg := inSVG || node.Name == "svg"
 
+	writeRelayoutElementHead(builder, node, useAttrs, svg)
+
+	for _, child := range node.Children {
+		writeRelayoutSubtree(builder, child, useAttrs, svg)
+	}
+}
+
+// writeRelayoutElementHead hashes an element's tag and its relevant attributes,
+// without its children.
+func writeRelayoutElementHead(builder *maphash.Hash, node *ihtml.Node, useAttrs, inSVG bool) {
+	if node.Type != ihtml.ElementNode {
+		return
+	}
+
+	svg := inSVG || node.Name == "svg"
+
 	builder.WriteString("e:")
 	builder.WriteString(node.Name)
 	builder.WriteByte(';')
 
-	if node.HasAttrs() {
-		var stackNames [8]string
-
-		names := stackNames[:0]
-		if count := node.AttrCount(); count > len(stackNames) {
-			names = make([]string, 0, count)
-		}
-
-		node.ForEachAttr(func(name, _ string) {
-			if relayoutAttrRelevant(name, useAttrs, svg) {
-				names = append(names, name)
-			}
-		})
-
-		slices.Sort(names)
-
-		for _, name := range names {
-			builder.WriteString(name)
-			builder.WriteByte('=')
-			builder.WriteString(node.AttrExact(name))
-			builder.WriteByte(';')
-		}
+	if !node.HasAttrs() {
+		return
 	}
 
-	for _, child := range node.Children {
-		writeRelayoutSubtree(builder, child, useAttrs, svg)
+	var stackNames [8]string
+
+	names := stackNames[:0]
+	if count := node.AttrCount(); count > len(stackNames) {
+		names = make([]string, 0, count)
+	}
+
+	node.ForEachAttr(func(name, _ string) {
+		if relayoutAttrRelevant(name, useAttrs, svg) {
+			names = append(names, name)
+		}
+	})
+
+	slices.Sort(names)
+
+	for _, name := range names {
+		builder.WriteString(name)
+		builder.WriteByte('=')
+		builder.WriteString(node.AttrExact(name))
+		builder.WriteByte(';')
 	}
 }
 
@@ -256,7 +379,7 @@ func pseudoUsesAttrs(pseudo icss.PseudoClass) bool {
 
 // relayoutFingerprintHit reports whether the fingerprint matches the last
 // successful patch of the same retained result, document, and element.
-func relayoutFingerprintHit(prev *Display, doc *css.Document, elementID, fingerprint string) bool {
+func relayoutFingerprintHit(prev *Display, doc *css.Document, elementID string, fingerprint uint64) bool {
 	key := relayoutFingerprintKey{result: weak.Make(prev.result), document: weak.Make(doc), element: elementID}
 
 	relayoutFingerprintMu.Lock()
@@ -268,7 +391,7 @@ func relayoutFingerprintHit(prev *Display, doc *css.Document, elementID, fingerp
 }
 
 // relayoutStoreFingerprint remembers the fingerprint of a successful patch.
-func relayoutStoreFingerprint(prev *Display, doc *css.Document, elementID, fingerprint string) {
+func relayoutStoreFingerprint(prev *Display, doc *css.Document, elementID string, fingerprint uint64) {
 	key := relayoutFingerprintKey{result: weak.Make(prev.result), document: weak.Make(doc), element: elementID}
 
 	relayoutFingerprintMu.Lock()
