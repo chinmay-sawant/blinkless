@@ -731,13 +731,7 @@ func parseAngleDeg(cssSheet string) (float64, bool) {
 	switch {
 	case strings.HasSuffix(cssSheet, "deg"):
 		return parseFiniteFloat(cssSheet[:len(cssSheet)-3])
-	case strings.HasSuffix(cssSheet, "rad"):
-		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-3])
-		if !ok {
-			return 0, false
-		}
-
-		return v * degreesInHalfCircle / math.Pi, true
+	// grad must precede rad: "grad" also ends in "rad".
 	case strings.HasSuffix(cssSheet, "grad"):
 		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-4])
 		if !ok {
@@ -745,6 +739,13 @@ func parseAngleDeg(cssSheet string) (float64, bool) {
 		}
 
 		return v * gradToDegFactor, true
+	case strings.HasSuffix(cssSheet, "rad"):
+		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-3])
+		if !ok {
+			return 0, false
+		}
+
+		return v * degreesInHalfCircle / math.Pi, true
 	case strings.HasSuffix(cssSheet, "turn"):
 		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-4])
 		if !ok {

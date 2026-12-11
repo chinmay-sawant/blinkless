@@ -917,6 +917,12 @@ func matchPseudo(state MatchState, pseudo PseudoClass, node *html.Node) bool {
 		return isLinkAnchor(node)
 	case pseudoClassChecked:
 		return matchChecked(node)
+	case pseudoClassDisabled:
+		return matchDisabled(node)
+	case pseudoClassEnabled:
+		return matchEnabled(node)
+	case pseudoClassFocusWithin:
+		return matchFocusWithin(state, node)
 	case pseudoClassHas:
 		return matchAnyRelative(state, pseudo.Has, node)
 	case condKindNot:
