@@ -171,8 +171,10 @@ func internMeasureStyle(desc textMeasureDesc) uint64 {
 	return measureStyles.intern(desc, maxInternedMeasureStyles)
 }
 
-// intern is the bounded insert used by the process-wide table. Existing
-// descriptors keep their ID even after the table fills.
+// intern is the bounded insert used by the process-wide table. When the table
+// reaches bound it clears the map while keeping next monotonically increasing,
+// releasing pinned font registries for GC without reusing old IDs or disabling
+// caching for subsequent layouts.
 func (t *measureStyleTable) intern(desc textMeasureDesc, bound int) uint64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -181,8 +183,12 @@ func (t *measureStyleTable) intern(desc textMeasureDesc, bound int) uint64 {
 		return id
 	}
 
-	if bound <= 0 || len(t.ids) >= bound {
+	if bound <= 0 {
 		return 0
+	}
+
+	if len(t.ids) >= bound {
+		clear(t.ids)
 	}
 
 	id := t.next

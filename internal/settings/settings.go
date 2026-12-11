@@ -72,19 +72,12 @@ func (m MediaType) String() string {
 // Inert wkhtml keys (javascript, plugins, user-style-sheet, …) are not typed
 // fields (Policy A).
 type Web struct {
-	Images bool
-	// PrintMediaType / MediaType: CSS media selection inputs.
-	PrintMediaType bool
-	MediaType      MediaType
 	// SimplifyDOM opts into chrome-strip heuristics for URL/print mode
 	// (--simplify-dom). Default false so invoice/report HTML is unchanged.
 	SimplifyDOM bool
 	// SimplifyDOMProfile selects extra chrome-strip selectors when SimplifyDOM
 	// is on. Empty = landmarks only; "mediawiki" adds #mw-navigation / .mw-jump-link.
 	SimplifyDOMProfile string
-	// PrintLinkUnderline opts into underlining a[href] after cascade
-	// (--print-link-underline). Default false — author text-decoration wins.
-	PrintLinkUnderline bool
 }
 
 // LoadGlobal holds load settings shared by all page loads. NewLoaderWithError applies
@@ -105,14 +98,12 @@ type LoadGlobal struct {
 // LoadPage holds per-page load settings with engine consumers in load/convert.
 // JS/plugin/encoding stubs are not typed.
 type LoadPage struct {
-	ZoomFactor           float64
 	BlockLocalFileAccess bool
 	LoadErrorHandling    LoadErrorHandling
 	Username             string
 	Password             string
 	CustomHeaders        map[string]string
 	MediaType            MediaType
-	PrintMediaType       bool
 	Timeout              int // seconds; 0 = default
 	// InlineHTML is an in-memory HTML document source (SetBody); when set it
 	// replaces Page as the input and skips URL guessing entirely. InlineBase

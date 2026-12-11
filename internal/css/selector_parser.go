@@ -94,21 +94,43 @@ func addDescendantCombinator(out []string, s string, idx int) []string {
 	return out
 }
 
+// findClosingBracket returns the index in sel of the first unquoted ']' after
+// idx (which points at '['), or -1 if none is found.
+func findClosingBracket(sel string, idx int) int {
+	for i := idx + 1; i < len(sel); {
+		switch sel[i] {
+		case '"', '\'':
+			next, ok := scanQuoted(sel, i, sel[i])
+			if !ok {
+				return -1
+			}
+
+			i = next
+		case ']':
+			return i
+		default:
+			i++
+		}
+	}
+
+	return -1
+}
+
 // writeBracketLiteral keeps [attr] / [attr=value] inside the compound,
 // prefixed with '*' when the compound starts with the bracket. Returns the
 // index of the ']' (or the current idx when unterminated).
 func writeBracketLiteral(cur *strings.Builder, out []string, sel string, idx int) int {
-	jdx := strings.IndexByte(sel[idx:], ']')
-	if jdx < 0 {
+	end := findClosingBracket(sel, idx)
+	if end < 0 {
 		cur.WriteByte('[')
 
 		return idx
 	}
 
 	writeStarPrefix(cur, out)
-	cur.WriteString(sel[idx : idx+jdx+1])
+	cur.WriteString(sel[idx : end+1])
 
-	return idx + jdx
+	return end
 }
 
 // writeStarPrefix prefixes the current compound with '*' when it starts at a
@@ -252,19 +274,19 @@ func parseCompoundClass(sel string, part SelectorPart, idx int) (SelectorPart, i
 }
 
 func parseCompoundAttr(sel string, part SelectorPart, idx int) (SelectorPart, int, bool) {
-	jdx := strings.IndexByte(sel[idx:], ']')
-	if jdx < 0 {
+	end := findClosingBracket(sel, idx)
+	if end < 0 {
 		return part, idx, false
 	}
 
-	attr, ok := parseAttrSelector(sel[idx : idx+jdx+1])
+	attr, ok := parseAttrSelector(sel[idx : end+1])
 	if !ok {
 		return part, idx, false
 	}
 
 	part.Attrs = append(part.Attrs, attr)
 
-	return part, idx + jdx + 1, true
+	return part, end + 1, true
 }
 
 // parseCompoundPseudo parses one :pseudo or ::pseudo-element starting at idx

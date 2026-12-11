@@ -226,25 +226,18 @@ func composeTextTiles(
 ) ([]byte, bool) {
 	var xLo, xHi, yLo, yHi []float64
 
-	colOf, rowOf := map[float64]int{}, map[float64]int{}
-	grid := make([][2]int, len(tiles))
+	colOf, rowOf := map[float64]struct{}{}, map[float64]struct{}{}
 
-	for idx, tile := range tiles {
-		col, ok := colOf[tile.X0]
-		if !ok {
-			col = len(xLo)
-			colOf[tile.X0] = col
+	for _, tile := range tiles {
+		if _, ok := colOf[tile.X0]; !ok {
+			colOf[tile.X0] = struct{}{}
 			xLo, xHi = append(xLo, tile.X0), append(xHi, tile.X1)
 		}
 
-		row, ok := rowOf[tile.Y0]
-		if !ok {
-			row = len(yLo)
-			rowOf[tile.Y0] = row
+		if _, ok := rowOf[tile.Y0]; !ok {
+			rowOf[tile.Y0] = struct{}{}
 			yLo, yHi = append(yLo, tile.Y0), append(yHi, tile.Y1)
 		}
-
-		grid[idx] = [2]int{col, row}
 	}
 
 	cols := axisOfTiles(outW, ppuX, xLo, xHi)

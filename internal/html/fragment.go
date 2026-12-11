@@ -51,10 +51,10 @@ func fragmentContextMode(context *Node) textMode {
 // never part of the output).
 func parseFragment(contextName string, contextNS Namespace, contextAttrs []string, src string) *Node {
 	context := &Node{Type: ElementNode, Name: contextName, Namespace: contextNS}
-	applyAttributes(context, contextAttrs)
 
 	root := &Node{Type: ElementNode, Name: "html"}
 	builder := getTreeBuilder(root)
+	builder.applyAttributes(context, contextAttrs)
 	builder.fragment = true
 	builder.fragmentContext = context
 
@@ -66,7 +66,7 @@ func parseFragment(contextName string, contextNS Namespace, contextAttrs []strin
 
 	scanFragmentTokens(src, context, builder)
 	builder.finish()
-	applySelectedContent(builder.root)
+	builder.applySelectedContentIfNeeded()
 
 	res := builder.root
 	putTreeBuilder(builder)
@@ -85,7 +85,7 @@ func scanFragmentTokens(src string, context *Node, builder *treeBuilder) {
 	case textData:
 		scanTokens(src, emit, builder.foreignCDATAAllowed)
 	case textRCDATA:
-		text, _, _ := scanRawText(preprocessInput(src), 0, "")
+		text := preprocessInput(src)
 		if text != "" {
 			emit(token{kind: tokText, data: UnescapeEntities(replaceNUL(text))})
 		}

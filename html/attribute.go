@@ -513,7 +513,7 @@ func attributeKey(attrs map[string]string, name string, foreign bool) string {
 // list and the map carry the same value.
 func setAttrListValue(node *html.Node, key, value string) {
 	for i := range node.AttrList {
-		if strings.EqualFold(node.AttrList[i].Name, key) {
+		if strings.EqualFold(node.AttrList[i].Key(), key) {
 			node.AttrList[i].Value = value
 
 			return

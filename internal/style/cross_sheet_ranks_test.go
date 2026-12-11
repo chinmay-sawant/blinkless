@@ -48,3 +48,51 @@ func TestRuleIndexNumbersOrderAndLayersAcrossSheets(t *testing.T) {
 		t.Errorf("nil index Layer = %d, want the rule's own %d", got, cands[0].Rule.Layer)
 	}
 }
+
+func TestCrossSheetRanksSublayerBelowParent(t *testing.T) {
+	t.Parallel()
+
+	first, err := css.Parse(`@layer outer { p { color: red } } @layer later { p { color: green } }`)
+	if err != nil {
+		t.Fatalf("Parse first: %v", err)
+	}
+
+	second, err := css.Parse(`@layer outer.inner { p { color: blue } }`)
+	if err != nil {
+		t.Fatalf("Parse second: %v", err)
+	}
+
+	index := NewRuleIndex([]*css.Stylesheet{first, second})
+
+	outerRank := index.Layer(RuleSel{Sheet: 0, Rule: &first.Rules[0]})
+	laterRank := index.Layer(RuleSel{Sheet: 0, Rule: &first.Rules[1]})
+	innerRank := index.Layer(RuleSel{Sheet: 1, Rule: &second.Rules[0]})
+
+	if !(innerRank < outerRank && outerRank < laterRank) {
+		t.Fatalf("ranks: inner=%d outer=%d later=%d, want inner < outer < later",
+			innerRank, outerRank, laterRank)
+	}
+}
+
+func TestCrossSheetRanksAnonymousWrappedImportDoesNotCollide(t *testing.T) {
+	t.Parallel()
+
+	imported, err := css.Parse(`@layer theme { p { color: red } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imported.WrapInLayer("")
+
+	mainSheet, err := css.Parse(`@layer theme { p { color: blue } }`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	index := NewRuleIndex([]*css.Stylesheet{imported, mainSheet})
+	importedRank := index.Layer(RuleSel{Sheet: 0, Rule: &imported.Rules[0]})
+	mainRank := index.Layer(RuleSel{Sheet: 1, Rule: &mainSheet.Rules[0]})
+
+	if importedRank == mainRank {
+		t.Fatalf("anonymous-wrapped inner @layer theme collided with top-level @layer theme (both rank %d)", importedRank)
+	}
+}

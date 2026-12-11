@@ -1,13 +1,11 @@
 // Package line owns the engine's log-line severity protocol. Emitters
-// prefix lines with a severity marker (via Emit) and consumers classify
-// them with SeverityOf, so the grammar lives in exactly one place instead
-// of being re-derived with substring guesses.
+// prefix lines with a severity marker via Emit so the formatting grammar
+// lives in one place.
 package line
 
 import (
 	"fmt"
 	"io"
-	"strings"
 )
 
 // Severity is the classification of one engine log line.
@@ -66,36 +64,4 @@ func Emit(writer io.Writer, sev Severity, format string, args ...any) {
 	// Avoid prefix+format allocation: write prefix, then formatted message.
 	_, _ = io.WriteString(writer, prefix)
 	_, _ = fmt.Fprintf(writer, format+"\n", args...)
-}
-
-// SeverityOf classifies one engine log line by its leading marker token.
-// Lines without a marker (or with an unknown one) are Info by design: the
-// engine prints bare progress lines ("Loading pages (1/1)", "Done") with no
-// prefix, and those must classify as the least alarming level. Unknown (the
-// zero value) is never returned here; it exists so a zero Severity used as
-// an Emit argument is visible in output as "unknown" instead of masquerading
-// as info.
-func SeverityOf(s string) Severity {
-	trimmed := strings.TrimSpace(s)
-	if len(trimmed) == 0 {
-		return Info
-	}
-
-	if len(trimmed) >= 8 && strings.EqualFold(trimmed[:8], "warning:") {
-		return Warn
-	}
-
-	if len(trimmed) >= 5 && strings.EqualFold(trimmed[:5], "warn:") {
-		return Warn
-	}
-
-	if len(trimmed) >= 6 && strings.EqualFold(trimmed[:6], "error:") {
-		return Error
-	}
-
-	if len(trimmed) >= 4 && strings.EqualFold(trimmed[:4], "err:") {
-		return Error
-	}
-
-	return Info
 }

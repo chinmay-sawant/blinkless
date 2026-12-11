@@ -150,3 +150,41 @@ func TestStickyViewHorizontalBottomAndFixedDescendant(t *testing.T) {
 		t.Fatal("invalid viewport changed geometry")
 	}
 }
+
+func TestStickyViewMultipleMovingBoxesAccumulateOpDeltas(t *testing.T) {
+	t.Parallel()
+	display := &layout.Display{
+		Width: 400, Height: 600, PointsPerPixel: 0.75, PixelPerPoint: 4.0 / 3.0,
+		Boxes: []layout.Box{
+			{ID: "root", ParentIndex: -1, W: 400, H: 600},
+			{
+				ID: "s1", ParentIndex: 0, X: 0, Y: 20, W: 100, H: 40, OperationIDs: []uint64{1, 3},
+				Sticky: &layout.StickyConstraint{
+					Insets: [4]float64{0, 0, 0, 0}, Viewport: true,
+					Set: [4]bool{true, false, false, false}, Bounds: [4]float64{0, 0, 400, 600},
+				},
+			},
+			{
+				ID: "s2", ParentIndex: 0, X: 120, Y: 50, W: 100, H: 40, OperationIDs: []uint64{2, 3},
+				Sticky: &layout.StickyConstraint{
+					Insets: [4]float64{10, 0, 0, 0}, Viewport: true,
+					Set: [4]bool{true, false, false, false}, Bounds: [4]float64{0, 0, 400, 600},
+				},
+			},
+		},
+		Ops: []layout.DisplayOp{
+			{ID: 1, Kind: layout.DisplayOpFillRect, X: 0, Y: 15, W: 75, H: 30},
+			{ID: 2, Kind: layout.DisplayOpFillRect, X: 90, Y: 37.5, W: 75, H: 30},
+			{ID: 3, Kind: layout.DisplayOpFillRect, X: 0, Y: 37.5, W: 75, H: 30},
+		},
+	}
+
+	// scrollY=100: s1 moves +80 (20->100), s2 moves +60 (50->110), shared op 3 moves +140.
+	view := layout.StickyView(display, 0, 100, 400, 200)
+	wantF := []float64{80 * 0.75, 60 * 0.75, 140 * 0.75}
+	for i, want := range wantF {
+		if !view.Ops[i].XformSet || math.Abs(view.Ops[i].XformValue().F-want) > 0.001 {
+			t.Fatalf("op %d xform = %+v, want F=%g", i+1, view.Ops[i].XformValue(), want)
+		}
+	}
+}

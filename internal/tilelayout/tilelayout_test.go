@@ -86,3 +86,29 @@ func TestRectsCapAndModes(t *testing.T) {
 		t.Errorf("natural tile: %+v ok=%v", rects, ok)
 	}
 }
+
+func TestNonFiniteValuesRejected(t *testing.T) {
+	t.Parallel()
+
+	nat := Natural{W: 20, H: 10}
+
+	for _, bad := range []string{"nan%", "inf%", "-inf%", "nanpx", "infpx", "10px infpx"} {
+		if _, _, ok := TileSize(bad, 100, 40, nat, px); ok {
+			t.Errorf("TileSize(%q) accepted non-finite input", bad)
+		}
+	}
+
+	for _, bad := range []string{"nan%", "inf%", "-inf%", "nanpx", "infpx", "left inf% top 0px"} {
+		if _, _, ok := Position(bad, 100, 40, px); ok {
+			t.Errorf("Position(%q) accepted non-finite input", bad)
+		}
+	}
+
+	if starts := AxisStarts("repeat", 0, 100, 10, math.NaN(), 0, 100, 100); starts != nil {
+		t.Errorf("AxisStarts(NaN) = %v, want nil", starts)
+	}
+
+	if starts := AxisStarts("repeat", 0, 100, 10, math.Inf(1), 0, 100, 100); starts != nil {
+		t.Errorf("AxisStarts(Inf) = %v, want nil", starts)
+	}
+}

@@ -401,6 +401,39 @@ func TestParseInline(t *testing.T) {
 	}
 }
 
+func TestParseInlineComments(t *testing.T) {
+	t.Parallel()
+
+	first := ParseInline("/* note */ color: red;")
+	if len(first) != 1 || first[0].Prop != "color" || first[0].Value != "red" {
+		t.Fatalf("ParseInline leading comment = %+v, want color: red", first)
+	}
+
+	second := ParseInline("color: /* red */ blue")
+	if len(second) != 1 || second[0].Prop != "color" || second[0].Value != "blue" {
+		t.Fatalf("ParseInline mid-value comment = %+v, want color: blue", second)
+	}
+}
+
+func TestParseAttrSelectorQuotedBracket(t *testing.T) {
+	t.Parallel()
+
+	sel, ok := parseSelector(`input[name="items[0]"]`)
+	if !ok || len(sel.Parts) != 1 {
+		t.Fatalf("parseSelector = (%+v, %v), want 1 part", sel, ok)
+	}
+
+	part := sel.Parts[0]
+	if part.Tag != "input" || len(part.Attrs) != 1 {
+		t.Fatalf("part = %+v, want input with 1 attr", part)
+	}
+
+	attr := part.Attrs[0]
+	if attr.Name != "name" || attr.Op != "=" || attr.Value != "items[0]" {
+		t.Fatalf("attr = %+v, want name=\"items[0]\"", attr)
+	}
+}
+
 func TestParseSelectorCompounds(t *testing.T) {
 	t.Parallel()
 

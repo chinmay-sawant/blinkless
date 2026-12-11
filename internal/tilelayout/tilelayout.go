@@ -133,12 +133,12 @@ func TileSize(raw string, boxW, boxH float64, nat Natural, length Length) (float
 		if strings.HasSuffix(token, "%") {
 			pct, err := strconv.ParseFloat(strings.TrimSuffix(token, "%"), 64)
 
-			return full * pct / 100, false, err == nil && pct >= 0
+			return full * pct / 100, false, err == nil && isFinite(pct) && pct >= 0
 		}
 
 		size, ok := length(token)
 
-		return size, false, ok && size >= 0
+		return size, false, ok && isFinite(size) && size >= 0
 	}
 
 	width, autoW, okW := dim(fields[0], boxW)
@@ -150,7 +150,7 @@ func TileSize(raw string, boxW, boxH float64, nat Natural, length Length) (float
 
 	width, height = fillAutoSides(width, height, autoW, autoH, boxW, boxH, nat, hasNat)
 
-	return width, height, width > Epsilon && height > Epsilon
+	return width, height, isFinite(width) && isFinite(height) && width > Epsilon && height > Epsilon
 }
 
 // autoDim reads the second size token; a missing one is auto.
@@ -260,7 +260,7 @@ func AxisStarts(mode string, boxLo, boxLen, tile, start, coverLo, coverHi float6
 	first := math.Floor((coverLo - start) / tile)
 	last := math.Ceil((coverHi - start) / tile)
 
-	if last-first > float64(maxTiles) {
+	if !isFinite(first) || !isFinite(last) || last-first > float64(maxTiles) {
 		return nil
 	}
 
@@ -364,12 +364,12 @@ func posResolve(item posItem, free float64, near, far string, length Length) (fl
 		if strings.HasSuffix(item.offset, "%") {
 			pct, err := strconv.ParseFloat(strings.TrimSuffix(item.offset, "%"), 64)
 
-			return pct / 100, true, err == nil
+			return pct / 100, true, err == nil && isFinite(pct)
 		}
 
 		value, ok := length(item.offset)
 
-		return value, false, ok
+		return value, false, ok && isFinite(value)
 	}
 
 	value, percent, ok := amount()
@@ -398,4 +398,8 @@ func posResolve(item posItem, free float64, near, far string, length Length) (fl
 	}
 
 	return 0, false
+}
+
+func isFinite(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }

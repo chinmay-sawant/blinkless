@@ -415,13 +415,13 @@ func applyScaleProperty(style *ResolvedStyle, value string) {
 	if len(parts) == 0 {
 		return
 	}
-	sx, err1 := strconv.ParseFloat(parts[0], 64)
-	if err1 != nil {
+	sx, ok1 := parseFiniteFloat(parts[0])
+	if !ok1 {
 		return
 	}
 	sy := sx
 	if len(parts) >= 2 {
-		if s2, err2 := strconv.ParseFloat(parts[1], 64); err2 == nil {
+		if s2, ok2 := parseFiniteFloat(parts[1]); ok2 {
 			sy = s2
 		}
 	}

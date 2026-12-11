@@ -26,3 +26,17 @@ func TestParseStopsAtRuleCap(t *testing.T) {
 		t.Fatalf("Parse of an ordinary sheet failed: %v", err)
 	}
 }
+
+func TestParseStopsAtSelectorAndDeclarationCap(t *testing.T) {
+	t.Parallel()
+
+	manySelectors := strings.Repeat("a,", maxParsedRules) + "a{}"
+	if _, err := Parse(manySelectors); !errors.Is(err, errTooManyRules) {
+		t.Errorf("many selectors: Parse error = %v, want errTooManyRules", err)
+	}
+
+	manyDecls := "a{" + strings.Repeat("x:1;", maxParsedRules+1) + "}"
+	if _, err := Parse(manyDecls); !errors.Is(err, errTooManyRules) {
+		t.Errorf("many decls: Parse error = %v, want errTooManyRules", err)
+	}
+}

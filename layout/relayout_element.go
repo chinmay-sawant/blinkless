@@ -233,16 +233,16 @@ func RelayoutElementWithOverrides(
 		return nil, ErrNoRetainedState
 	}
 
+	engineOverrides, err := engineStyleOverrides(elementID, overrides)
+	if err != nil {
+		return nil, err
+	}
+
 	// An override that cannot change geometry or paint hands prev back with
 	// no engine work, even for a subtree the engine would refuse: there is
 	// nothing to re-place, so there is nothing the refusal protects.
 	if patch, ok := relayoutInertOverridePatch(prev, styled, node, overrides); ok {
 		return patch, nil
-	}
-
-	engineOverrides, err := engineStyleOverrides(elementID, overrides)
-	if err != nil {
-		return nil, err
 	}
 
 	layoutOpts, err := relayoutOptions(styled, prev, options, nil)
@@ -254,6 +254,8 @@ func RelayoutElementWithOverrides(
 	if err != nil {
 		return nil, overrideRelayoutError(err)
 	}
+
+	relayoutInvalidateResult(prev)
 
 	boxes := boxesFrom(ilayout.PlacedElements(res))
 
@@ -325,11 +327,15 @@ func RelayoutElementsWithOverrides(
 	if err != nil {
 		mapped := overrideRelayoutError(err)
 		if errors.Is(err, ilayout.ErrPartialRelayout) {
+			relayoutInvalidateResult(prev)
+
 			return patchedDisplay(styled, prev), fmt.Errorf("%w: %w", ErrPartialRelayout, mapped)
 		}
 
 		return nil, mapped
 	}
+
+	relayoutInvalidateResult(prev)
 
 	return patchedDisplay(styled, prev), nil
 }
@@ -979,30 +985,44 @@ func validObjectPosition(value string) bool {
 // understands: an absolute keyword or a pixel length. Anything else falls
 // through to the engine.
 func validFontSize(value string) bool {
-	switch strings.ToLower(strings.TrimSpace(value)) {
+	trimmed := strings.ToLower(strings.TrimSpace(value))
+
+	switch trimmed {
 	case "xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large":
 		return true
 	default:
-		return validPixelLength(strings.ToLower(strings.TrimSpace(value)))
+		parsed, ok := parsePixelLength(trimmed)
+
+		return ok && parsed >= 0
 	}
 }
 
 // validPixelLength reports whether value is a plain pixel length.
 func validPixelLength(value string) bool {
+	_, ok := parsePixelLength(value)
+
+	return ok
+}
+
+// parsePixelLength parses a finite pixel length value such as "12px".
+func parsePixelLength(value string) (float64, bool) {
 	number, ok := strings.CutSuffix(value, "px")
 	if !ok {
-		return false
+		return 0, false
 	}
 
 	number = strings.TrimSpace(number)
 
 	if number == "" {
-		return false
+		return 0, false
 	}
 
 	parsed, err := strconv.ParseFloat(number, 64)
+	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		return 0, false
+	}
 
-	return err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0)
+	return parsed, true
 }
 
 // validPercentLength reports whether value is a plain percentage.

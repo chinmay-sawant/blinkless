@@ -62,23 +62,39 @@ func (f *Font) Instance(vars []Variation) *Font {
 	key := variationCacheKey(vars)
 
 	f.instMu.Lock()
-	defer f.instMu.Unlock()
 
 	if inst, ok := f.instances[key]; ok {
+		f.instMu.Unlock()
+
 		return inst
 	}
 
 	if len(f.instances) >= maxInstanceCacheEntries {
+		f.instMu.Unlock()
+
 		return f
 	}
 
-	if f.instances == nil {
-		f.instances = map[string]*Font{}
-	}
+	f.instMu.Unlock()
 
 	inst, err := instanceFont(f, vars)
 	if err != nil || inst == nil {
 		inst = f // remember the failure
+	}
+
+	f.instMu.Lock()
+	defer f.instMu.Unlock()
+
+	if existing, ok := f.instances[key]; ok {
+		return existing
+	}
+
+	if len(f.instances) >= maxInstanceCacheEntries {
+		return inst
+	}
+
+	if f.instances == nil {
+		f.instances = map[string]*Font{}
 	}
 
 	f.instances[key] = inst
@@ -87,7 +103,8 @@ func (f *Font) Instance(vars []Variation) *Font {
 }
 
 // clampVariations drops settings for tags the face has no axis for, clamps the
-// rest to the axis range, and rounds to two decimals. The input is not changed.
+// rest to the axis range, rounds to two decimals, and deduplicates tags with
+// last-wins semantics. The input is not changed.
 func clampVariations(axes []VariationAxis, vars []Variation) []Variation {
 	out := make([]Variation, 0, len(vars))
 
@@ -103,7 +120,21 @@ func clampVariations(axes []VariationAxis, vars []Variation) []Variation {
 			}
 
 			value = math.Max(float64(axis.Minimum), math.Min(float64(axis.Maximum), value))
-			out = append(out, Variation{Tag: v.Tag, Value: float32(math.Round(value*100) / 100)})
+			clamped := Variation{Tag: v.Tag, Value: float32(math.Round(value*100) / 100)}
+
+			replaced := false
+			for i := range out {
+				if out[i].Tag == clamped.Tag {
+					out[i] = clamped
+					replaced = true
+
+					break
+				}
+			}
+
+			if !replaced {
+				out = append(out, clamped)
+			}
 
 			break
 		}

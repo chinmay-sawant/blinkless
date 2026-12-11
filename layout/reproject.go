@@ -135,6 +135,8 @@ func RestampTransforms(
 		return &ElementPatch{Display: prev}, nil
 	}
 
+	relayoutInvalidateResult(prev)
+
 	return restampElementPatch(prev, overrides, restamped), nil
 }
 

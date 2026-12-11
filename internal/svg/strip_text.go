@@ -18,7 +18,8 @@ const (
 // missing. Other bytes stay in place so geometry still rasterizes. Text
 // glyphs disappear.
 func stripSVGTextElements(data []byte) []byte {
-	if !bytesContainsFold(data, []byte("<text")) && !bytesContainsFold(data, []byte("<tspan")) {
+	if !bytesContainsFold(data, []byte("<text")) && !bytesContainsFold(data, []byte("<tspan")) &&
+		!bytesContainsFold(data, []byte(":text")) && !bytesContainsFold(data, []byte(":tspan")) {
 		return data
 	}
 

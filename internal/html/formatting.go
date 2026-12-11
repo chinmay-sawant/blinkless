@@ -13,13 +13,6 @@ var formattingTags = map[string]bool{
 	"strong": true, "tt": true, "u": true,
 }
 
-// defaultNoReconstruct lists start tags with their own in-body rules that
-// insert without reconstructing active formatting elements. The engine routes
-// them through the default start-tag branch until their dedicated rules land.
-var defaultNoReconstruct = map[string]bool{
-	"rb": true, "rtc": true, "rp": true, "rt": true,
-}
-
 // isFormattingTag reports whether name is tracked in the active formatting
 // list.
 func isFormattingTag(name string) bool {
@@ -56,17 +49,23 @@ func (b *treeBuilder) pushActiveFormatting(node *Node) {
 	}
 
 	start := b.activeFormattingMarkerStart()
-	matches := make([]int, 0, 4)
+	firstMatch := -1
+	matchCount := 0
 
 	for i := start; i < len(b.activeFormatting); i++ {
 		if sameFormattingElement(b.activeFormatting[i], node) {
-			matches = append(matches, i)
+			if firstMatch < 0 {
+				firstMatch = i
+			}
+			matchCount++
+			if matchCount >= 3 {
+				break
+			}
 		}
 	}
 
-	if len(matches) >= 3 {
-		idx := matches[0]
-		b.activeFormatting = append(b.activeFormatting[:idx], b.activeFormatting[idx+1:]...)
+	if matchCount >= 3 {
+		b.activeFormatting = append(b.activeFormatting[:firstMatch], b.activeFormatting[firstMatch+1:]...)
 	}
 
 	if len(b.activeFormatting) >= maxActiveFormatting {
@@ -144,6 +143,25 @@ func sameFormattingElement(a, b *Node) bool {
 	if a == nil || b == nil || a.Name != b.Name || a.Namespace != b.Namespace ||
 		len(a.AttrList) != len(b.AttrList) {
 		return false
+	}
+
+	if len(a.AttrList) == 0 {
+		return true
+	}
+
+	if a.Attrs != nil && b.Attrs != nil {
+		if len(a.Attrs) != len(b.Attrs) {
+			return false
+		}
+
+		for k, v := range a.Attrs {
+			bv, ok := b.Attrs[k]
+			if !ok || bv != v {
+				return false
+			}
+		}
+
+		return true
 	}
 
 	for _, attr := range a.AttrList {

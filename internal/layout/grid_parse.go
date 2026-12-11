@@ -321,8 +321,8 @@ func parseTrackPct(tok string) (gridTrackSize, bool) {
 		return gridTrackSize{}, false
 	}
 
-	pct, err := strconv.ParseFloat(strings.TrimSuffix(tok, "%"), 64)
-	if err != nil {
+	pct, ok := parseFiniteFactor(strings.TrimSuffix(tok, "%"))
+	if !ok {
 		return gridTrackSize{}, false
 	}
 

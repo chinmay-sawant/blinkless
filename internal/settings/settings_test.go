@@ -43,15 +43,3 @@ func TestMediaTypeZeroIsUnset(t *testing.T) {
 		t.Fatalf("MediaType zero value = %d, want MediaUnset", MediaType(0))
 	}
 }
-
-func TestHttpErrorCode(t *testing.T) {
-	t.Parallel()
-
-	if HttpErrorCode(401) != 3 {
-		t.Error("401 must map to exit 3")
-	}
-
-	if HttpErrorCode(500) != 1 {
-		t.Error("500 must map to exit 1")
-	}
-}

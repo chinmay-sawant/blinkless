@@ -283,14 +283,14 @@ func TestLoadHTTPErrorCodes(t *testing.T) {
 	loader := mustLoader(t)
 
 	for _, testCase := range []struct {
-		path string
-		code int
+		path   string
+		status int
 	}{
-		{"/404", 2},
-		{"/401", 3},
+		{"/404", http.StatusNotFound},
+		{"/401", http.StatusUnauthorized},
 	} {
 		_, err := loader.Load(t.Context(), srv.URL+testCase.path, defaultLP())
-		checkAbortError(t, err, testCase.path, testCase.code)
+		checkAbortError(t, err, testCase.path, testCase.status)
 	}
 
 	// skip policy: no error, Skip=true
@@ -320,13 +320,13 @@ func TestLoadHTTPErrorCodes(t *testing.T) {
 }
 
 // checkAbortError asserts that err is an HttpStatusError with the given
-// HTTP error code.
-func checkAbortError(t *testing.T, err error, path string, code int) {
+// HTTP status code.
+func checkAbortError(t *testing.T, err error, path string, status int) {
 	t.Helper()
 
 	var he *settings.HttpStatusError
-	if !errors.As(err, &he) || he.HttpErrorCode() != code {
-		t.Errorf("%s error = %v, want HttpStatusError code %d", path, err, code)
+	if !errors.As(err, &he) || he.Status != status {
+		t.Errorf("%s error = %v, want HttpStatusError status %d", path, err, status)
 	}
 }
 
@@ -1639,5 +1639,56 @@ func TestLoaderDoesNotReplayCookies(t *testing.T) {
 
 	if len(replays) != 2 || replays[1] != "" {
 		t.Fatalf("Cookie headers = %q, want none on either request", replays)
+	}
+}
+
+func TestLoadDataURLPreservesPlus(t *testing.T) {
+	t.Parallel()
+
+	loader := mustLoader(t)
+
+	res, err := loader.Load(t.Context(), "data:text/css,p+p{color:red}", defaultLP())
+	if err != nil {
+		t.Fatalf("Load data URL: %v", err)
+	}
+
+	if got := string(res.Body); got != "p+p{color:red}" {
+		t.Fatalf("data URL body = %q, want %q", got, "p+p{color:red}")
+	}
+}
+
+func TestLoadCaseInsensitiveInlineAndDataSchemes(t *testing.T) {
+	t.Parallel()
+
+	loader := mustLoader(t)
+
+	dataRes, err := loader.Load(t.Context(), "DATA:text/html,hi", defaultLP())
+	if err != nil {
+		t.Fatalf("Load uppercase DATA URL: %v", err)
+	}
+
+	if string(dataRes.Body) != "hi" || dataRes.ContentType != "text/html" {
+		t.Fatalf("DATA URL = (%q, %q), want (\"hi\", \"text/html\")", string(dataRes.Body), dataRes.ContentType)
+	}
+
+	inlineRes, err := loader.Load(t.Context(), "INLINE:<p>hi</p>", defaultLP())
+	if err != nil {
+		t.Fatalf("Load uppercase INLINE URL: %v", err)
+	}
+
+	if string(inlineRes.Body) != "<p>hi</p>" {
+		t.Fatalf("INLINE body = %q, want %q", string(inlineRes.Body), "<p>hi</p>")
+	}
+}
+
+func TestLoadBase64UnpaddedRespectsMaxBodySize(t *testing.T) {
+	t.Parallel()
+
+	loader := mustLoader(t)
+	loader.MaxBodySize = 2
+
+	// "YWJj" decodes to "abc" (3 bytes, no '=' padding) and must exceed MaxBodySize=2.
+	if _, err := loader.Load(t.Context(), "data:text/plain;base64,YWJj", defaultLP()); err == nil {
+		t.Fatal("expected unpadded 3-byte base64 payload to fail MaxBodySize=2")
 	}
 }

@@ -8,17 +8,38 @@ import (
 
 // ParseInline parses a style="" attribute value into declarations.
 func ParseInline(style string) []Declaration {
-	return parseDeclarations(style)
+	return parseDeclarations(stripComments(style))
 }
 
 // parseDeclarations splits a declaration block on top-level ';' and parses
 // each "prop: value" pair. Garbage pairs are skipped.
 func parseDeclarations(block string) []Declaration {
+	decls, _ := parseDeclarationsCapped(block, 0)
+
+	return decls
+}
+
+// parseDeclarationsCapped parses declarations with an optional item cap
+// (limit > 0). Returns ok=false when the block exceeds limit items.
+func parseDeclarationsCapped(block string, limit int) ([]Declaration, bool) {
 	if strings.TrimSpace(block) == "" {
-		return nil
+		return nil, true
 	}
 
-	parts := splitTopLevel(block, ';')
+	var (
+		parts []string
+		ok    bool
+	)
+
+	if limit > 0 {
+		parts, ok = splitTopLevelCapped(block, ';', limit)
+		if !ok {
+			return nil, false
+		}
+	} else {
+		parts = splitTopLevel(block, ';')
+	}
+
 	decls := make([]Declaration, 0, len(parts))
 
 	for _, part := range parts {
@@ -57,7 +78,7 @@ func parseDeclarations(block string) []Declaration {
 		decls = append(decls, Declaration{Prop: prop, Value: value, Important: important})
 	}
 
-	return decls
+	return decls, true
 }
 
 func validPropName(page string) bool {
@@ -591,6 +612,10 @@ func parseVarFn(val string) (string, string, bool) {
 		return "", "", false
 	}
 
+	if matchingVarParen(val, varFunctionPrefixLen) != len(val)-1 {
+		return "", "", false
+	}
+
 	inner := val[4:]
 	if !strings.HasSuffix(inner, ")") {
 		return "", "", false
@@ -639,6 +664,10 @@ func ResolveVar(val2 string, lookup func(name string) (string, bool)) string {
 
 		name, fallback, ok := parseVarFn(val2)
 		if !ok {
+			if end := matchingVarParen(val2, varFunctionPrefixLen); end >= 0 && end < len(val2)-1 {
+				return ResolveVars(val2, lookup)
+			}
+
 			return val2
 		}
 

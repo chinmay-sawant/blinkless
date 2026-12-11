@@ -104,6 +104,13 @@ type Stylesheet struct {
 	// layerNames[rank-1] is the name of that rank, "" for an anonymous layer.
 	// A rule index uses it to give layers one rank across sheets.
 	layerNames []string `exhaustruct:"optional"`
+	// layerPrefix and layerAnon track the enclosing @layer during parsing so
+	// nested @layer blocks qualify their names under the outer layer.
+	layerPrefix string `exhaustruct:"optional"`
+	layerAnon   bool   `exhaustruct:"optional"`
+	// parsedItems counts selectors and declarations parsed into this sheet so a
+	// single huge rule cannot bypass maxParsedRules.
+	parsedItems int `exhaustruct:"optional"`
 }
 
 // ImportRule is one @import. URL is the raw url("...") or unquoted path.
@@ -557,7 +564,12 @@ func parseTopLevelRule(src string, str *Stylesheet, order *int) (string, error) 
 	}
 
 	if selText != "" {
-		if r, ok := parseOneRule(selText, block, "all", nil, order); ok {
+		r, ok, err := parseOneRule(str, selText, block, "all", nil, order)
+		if err != nil {
+			return "", err
+		}
+
+		if ok {
 			str.Rules = append(str.Rules, r)
 		}
 	}
@@ -567,15 +579,48 @@ func parseTopLevelRule(src string, str *Stylesheet, order *int) (string, error) 
 
 // parseOneRule builds a Rule from selector text + declaration block, owning
 // the order counter. Shared by Parse and parseRuleList.
-func parseOneRule(selText, block, media string, contQ *ContainerQuery, order *int) (Rule, bool) {
-	sel, ok := parseSelectorList(selText)
+func parseOneRule(
+	str *Stylesheet, selText, block, media string, contQ *ContainerQuery, order *int,
+) (Rule, bool, error) {
+	rem := maxParsedRules - str.parsedItems
+	if rem < 1 {
+		return Rule{}, false, errTooManyRules
+	}
+
+	sel, ok, exceeded := parseSelectorListCapped(selText, rem)
+	if exceeded {
+		return Rule{}, false, errTooManyRules
+	}
+
 	if !ok || len(sel) == 0 {
-		return Rule{}, false
+		return Rule{}, false, nil
+	}
+
+	str.parsedItems += len(sel)
+	if str.parsedItems > maxParsedRules {
+		return Rule{}, false, errTooManyRules
+	}
+
+	declRem := maxParsedRules - str.parsedItems
+	if declRem < 1 {
+		if strings.TrimSpace(block) != "" {
+			return Rule{}, false, errTooManyRules
+		}
+	}
+
+	decls, declOK := parseDeclarationsCapped(block, max(declRem, 1))
+	if !declOK {
+		return Rule{}, false, errTooManyRules
+	}
+
+	str.parsedItems += len(decls)
+	if str.parsedItems > maxParsedRules {
+		return Rule{}, false, errTooManyRules
 	}
 
 	rVal := Rule{
 		Selectors: sel,
-		Decls:     parseDeclarations(block),
+		Decls:     decls,
 		Media:     media,
 		Order:     *order,
 	}
@@ -587,7 +632,7 @@ func parseOneRule(selText, block, media string, contQ *ContainerQuery, order *in
 
 	*order++
 
-	return rVal, true
+	return rVal, true, nil
 }
 
 // skipAtRule consumes one at-rule from src. A ';' before the first '{' is a
@@ -721,7 +766,12 @@ func parseRuleList(
 
 		block = rem
 
-		if r, ok := parseOneRule(selText, declBlock, media, contQ, orderPtr); ok {
+		r, ok, err := parseOneRule(str, selText, declBlock, media, contQ, orderPtr)
+		if err != nil {
+			return nil, err
+		}
+
+		if ok {
 			rules = append(rules, r)
 		}
 
@@ -1127,9 +1177,14 @@ func takeBlock(src string, open int) (string, string, error) {
 // a whole stylesheet.
 func ParseSelectors(s string) ([]Selector, bool) { return parseSelectorListStrict(s, false) }
 
-// parseSelectorList splits a selector list on top-level commas.
-func parseSelectorList(s string) ([]Selector, bool) {
-	parts := splitTopLevel(s, ',')
+// parseSelectorListCapped splits a selector list on top-level commas, aborting
+// early if the number of comma-separated parts exceeds limit.
+func parseSelectorListCapped(s string, limit int) ([]Selector, bool, bool) {
+	parts, ok := splitTopLevelCapped(s, ',', limit)
+	if !ok {
+		return nil, false, true
+	}
+
 	out := make([]Selector, 0, len(parts))
 
 	for _, part := range parts {
@@ -1145,11 +1200,19 @@ func parseSelectorList(s string) ([]Selector, bool) {
 		out = append(out, sel)
 	}
 
-	return out, len(out) > 0
+	return out, len(out) > 0, false
 }
 
 // splitTopLevel splits on sep outside parens, brackets and quotes.
 func splitTopLevel(str string, sep byte) []string {
+	out, _ := splitTopLevelCapped(str, sep, 0)
+
+	return out
+}
+
+// splitTopLevelCapped splits on sep outside parens, brackets and quotes. When
+// limit > 0, returns ok=false as soon as more than limit parts are seen.
+func splitTopLevelCapped(str string, sep byte, limit int) ([]string, bool) {
 	var out []string
 
 	depth := 0
@@ -1169,14 +1232,21 @@ func splitTopLevel(str string, sep byte) []string {
 		case sep:
 			if depth == 0 {
 				out = append(out, strings.TrimSpace(str[start:idx]))
+				if limit > 0 && len(out) > limit {
+					return nil, false
+				}
+
 				start = idx + 1
 			}
 		}
 	}
 
 	out = append(out, strings.TrimSpace(str[start:]))
+	if limit > 0 && len(out) > limit {
+		return nil, false
+	}
 
-	return out
+	return out, true
 }
 
 // Specificity returns (a, b, c): ID count, class/attribute/pseudo count, type count.

@@ -105,3 +105,58 @@ func TestSetInnerHTMLRespectsDepthCap(t *testing.T) {
 		t.Fatalf("shallow fragment = %v, %v, want success", ok, err)
 	}
 }
+
+func TestSetInnerHTMLElementDepthBoundary(t *testing.T) {
+	t.Parallel()
+
+	// html(1) -> body(2) -> 1021 divs -> span#atmax(1024 == MaxElementDepth).
+	const divs = ihtml.MaxElementDepth - 3
+	src := strings.Repeat("<div>", divs) + `<span id="atmax"></span>` + strings.Repeat("</div>", divs)
+
+	doc, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Text child at depth 1025 is allowed under an element at depth 1024.
+	if ok, err := doc.SetInnerHTML("atmax", "leaf text"); !ok || err != nil {
+		t.Fatalf("leaf text at MaxElementDepth+1 = %v, %v, want success", ok, err)
+	}
+
+	// An element child would sit at depth 1025 > MaxElementDepth and must be rejected.
+	if ok, err := doc.SetInnerHTML("atmax", "<b>too deep</b>"); ok || err == nil {
+		t.Fatalf("element at MaxElementDepth+1 = %v, %v, want error", ok, err)
+	}
+}
+
+func TestSetAttributeDoesNotDuplicateNamespacedForeignAttr(t *testing.T) {
+	t.Parallel()
+
+	doc, err := Parse([]byte(`<svg><use id="u" xlink:href="#old"></use></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !doc.SetAttribute("u", "xlink:href", "#new") {
+		t.Fatal("SetAttribute returned false")
+	}
+
+	node := doc.root.FindFirst(func(n *ihtml.Node) bool { return n.Attribute("id") == "u" })
+	if node == nil {
+		t.Fatal("use element not found")
+	}
+
+	count := 0
+	for _, a := range node.AttrList {
+		if a.Key() == "xlink:href" {
+			count++
+			if a.Value != "#new" {
+				t.Fatalf("AttrList xlink:href = %q, want #new", a.Value)
+			}
+		}
+	}
+
+	if count != 1 {
+		t.Fatalf("AttrList has %d xlink:href entries, want 1 (AttrList=%+v)", count, node.AttrList)
+	}
+}

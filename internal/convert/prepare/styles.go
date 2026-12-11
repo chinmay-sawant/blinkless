@@ -172,7 +172,7 @@ func (collector *sheetCollector) collectStyle(ctx context.Context, node *html.No
 		collector.opts.Cache.noteInline(node, sheet)
 	}
 
-	collector.addWithImports(ctx, sheet, collector.resources.Base(), 0)
+	collector.addWithImports(ctx, sheet, collector.resources.Base(), 0, importLayer{})
 }
 
 func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Node) {
@@ -197,7 +197,7 @@ func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Nod
 
 	if cached := collector.opts.Cache.linkSheet(node); cached.sheet != nil {
 		collector.noteSeen(cached.seen)
-		collector.addWithImports(ctx, cached.sheet, cached.base, 0)
+		collector.addWithImports(ctx, cached.sheet, cached.base, 0, importLayer{})
 
 		return
 	}
@@ -227,23 +227,45 @@ func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Nod
 		base:  resourceBase(resource),
 		seen:  resource.URL,
 	})
-	collector.addWithImports(ctx, sheet, resourceBase(resource), 0)
+	collector.addWithImports(ctx, sheet, resourceBase(resource), 0, importLayer{})
+}
+
+type importLayer struct {
+	active bool
+	name   string
+}
+
+func combineImportLayer(outer importLayer, rule css.ImportRule) importLayer {
+	if !rule.HasLayer {
+		return outer
+	}
+	if !outer.active {
+		return importLayer{active: true, name: rule.Layer}
+	}
+	if outer.name == "" || rule.Layer == "" {
+		return importLayer{active: true, name: ""}
+	}
+	return importLayer{active: true, name: outer.name + "." + rule.Layer}
 }
 
 // addWithImports appends imported sheets (recursively) before sheet so @import
 // rules precede the importer, matching CSS cascade order.
-func (collector *sheetCollector) addWithImports(ctx context.Context, sheet *css.Stylesheet, base string, depth int) {
+func (collector *sheetCollector) addWithImports(
+	ctx context.Context, sheet *css.Stylesheet, base string, depth int, layer importLayer,
+) {
 	if sheet == nil || collector.err != nil {
 		return
 	}
-	collector.fetchImports(ctx, sheet, base, depth)
+	collector.fetchImports(ctx, sheet, base, depth, layer)
 	if collector.err != nil {
 		return
 	}
 	collector.add(sheet)
 }
 
-func (collector *sheetCollector) fetchImports(ctx context.Context, sheet *css.Stylesheet, base string, depth int) {
+func (collector *sheetCollector) fetchImports(
+	ctx context.Context, sheet *css.Stylesheet, base string, depth int, layer importLayer,
+) {
 	if collector.err != nil || sheet == nil || len(sheet.Imports) == 0 {
 		return
 	}
@@ -252,12 +274,12 @@ func (collector *sheetCollector) fetchImports(ctx context.Context, sheet *css.St
 		return
 	}
 	for index := range sheet.Imports {
-		collector.fetchOneImport(ctx, sheet, index, base, depth)
+		collector.fetchOneImport(ctx, sheet, index, base, depth, layer)
 	}
 }
 
 func (collector *sheetCollector) fetchOneImport(
-	ctx context.Context, sheet *css.Stylesheet, index int, base string, depth int,
+	ctx context.Context, sheet *css.Stylesheet, index int, base string, depth int, layer importLayer,
 ) {
 	if collector.err != nil {
 		return
@@ -274,10 +296,12 @@ func (collector *sheetCollector) fetchOneImport(
 		return
 	}
 
+	nextLayer := combineImportLayer(layer, sheet.Imports[index])
+
 	key := importKey{sheet: sheet, index: index}
 	if cached := collector.opts.Cache.importSheet(key); cached.sheet != nil {
 		collector.noteSeen(cached.seen)
-		collector.addWithImports(ctx, cached.sheet, cached.base, depth+1)
+		collector.addWithImports(ctx, cached.sheet, cached.base, depth+1, nextLayer)
 
 		return
 	}
@@ -287,8 +311,8 @@ func (collector *sheetCollector) fetchOneImport(
 		return
 	}
 
-	if rule := sheet.Imports[index]; rule.HasLayer {
-		imported.WrapInLayer(rule.Layer)
+	if nextLayer.active {
+		imported.WrapInLayer(nextLayer.name)
 	}
 
 	collector.opts.Cache.noteImport(key, cachedSheet{
@@ -296,7 +320,7 @@ func (collector *sheetCollector) fetchOneImport(
 		base:  sheetBase,
 		seen:  seen,
 	})
-	collector.addWithImports(ctx, imported, sheetBase, depth+1)
+	collector.addWithImports(ctx, imported, sheetBase, depth+1, nextLayer)
 }
 
 func (collector *sheetCollector) prepareImportRef(rule css.ImportRule, base string) string {

@@ -139,10 +139,10 @@ func TestSharedTextWidthSeparatesOpticalVariationEmoji(t *testing.T) {
 	}
 }
 
-// TestMeasureStyleInternBoundReturnsZero pins the table bound: existing
-// descriptors keep their ID, a new descriptor at the bound gets 0 so callers
-// bypass the shared cache instead of reusing an ID.
-func TestMeasureStyleInternBoundReturnsZero(t *testing.T) {
+// TestMeasureStyleInternBoundClearsAndAdvances pins #4: when the table hits
+// bound it clears old entries (releasing pinned registries) while keeping next
+// monotonically increasing so IDs never collide and caching stays active.
+func TestMeasureStyleInternBoundClearsAndAdvances(t *testing.T) {
 	t.Parallel()
 
 	table := &measureStyleTable{
@@ -150,9 +150,9 @@ func TestMeasureStyleInternBoundReturnsZero(t *testing.T) {
 		next: 1,
 	}
 
-	first := textMeasureDesc{weight: 400}
-	second := textMeasureDesc{weight: 500}
-	third := textMeasureDesc{weight: 600}
+	first := textMeasureDesc{weight: 400, registry: pdf.NewRegistry()}
+	second := textMeasureDesc{weight: 500, registry: pdf.NewRegistry()}
+	third := textMeasureDesc{weight: 600, registry: pdf.NewRegistry()}
 
 	if id := table.intern(first, 2); id != 1 {
 		t.Fatalf("first intern = %d, want 1", id)
@@ -166,12 +166,23 @@ func TestMeasureStyleInternBoundReturnsZero(t *testing.T) {
 		t.Fatalf("second intern = %d, want 2", id)
 	}
 
-	if id := table.intern(third, 2); id != 0 {
-		t.Fatalf("full-table intern = %d, want 0", id)
+	// Hitting bound clears the map (unpinning first and second) and assigns 3.
+	if id := table.intern(third, 2); id != 3 {
+		t.Fatalf("post-bound intern = %d, want 3", id)
 	}
 
-	if got := len(table.ids); got != 2 {
-		t.Fatalf("interned entries = %d, want 2", got)
+	if got := len(table.ids); got != 1 {
+		t.Fatalf("interned entries after clear = %d, want 1", got)
+	}
+
+	// Re-interning third hits the live cache; re-interning first gets a fresh
+	// ID (4) that never collides with old ID 1.
+	if id := table.intern(third, 2); id != 3 {
+		t.Fatalf("repeat post-bound intern = %d, want 3", id)
+	}
+
+	if id := table.intern(first, 2); id != 4 {
+		t.Fatalf("re-interned first = %d, want 4", id)
 	}
 }
 

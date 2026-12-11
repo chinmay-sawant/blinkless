@@ -298,9 +298,11 @@ func (e *engine) emitTableCells(
 	lastNonEmpty := lastNonEmptyRow(rowHeights)
 
 	if collapse {
-		// Column boundaries are the same for every row; compute once instead
-		// of reallocating nCols+1 floats per row inside emitCollapsedRowGrid.
+		// Column boundaries and collapsed border edges are the same for every
+		// row; precompute both once in O(cells) instead of scanning all cells
+		// per edge.
 		xList := gridColumnEdges(posX+padL, colW)
+		grid := buildCollapsedGrid(tableBox, len(rowHeights), len(xList)-1)
 
 		poll := newCtxPoll(e.ctx)
 		for rowIdx, cells := range cellData {
@@ -319,7 +321,7 @@ func (e *engine) emitTableCells(
 			}
 
 			if rowHeights[rowIdx] > 0.01 {
-				e.emitCollapsedRowGrid(tableBox, rowIdx, rowIdx == lastNonEmpty, xList, rowTops, rowHeights)
+				e.emitCollapsedRowGrid(tableBox, &grid, rowIdx, rowIdx == lastNonEmpty, xList, rowTops, rowHeights)
 			}
 		}
 
@@ -839,7 +841,7 @@ func lastNonEmptyRow(rowHeights []float64) int {
 // immediately after that row's cells and folded into the row's op range.
 // xList holds the precomputed column boundary positions (shared across rows).
 func (e *engine) emitCollapsedRowGrid(
-	tableBox *box, rowIdx int, lastRow bool, xList []float64, rowTops, rowHeights []float64,
+	tableBox *box, grid *collapsedGrid, rowIdx int, lastRow bool, xList []float64, rowTops, rowHeights []float64,
 ) {
 	if rowIdx < 0 || rowIdx >= len(rowHeights) || rowHeights[rowIdx] <= 0.01 || len(xList) < 2 {
 		return
@@ -856,11 +858,11 @@ func (e *engine) emitCollapsedRowGrid(
 	// paint.capTablePageBreaks re-seals full tops for page fragments where
 	// those holes look open.
 	stroke := &rowGridStroker{e: e, batch: true, segs: e.gridScratch[:0]}
-	emitGridTopEdges(stroke, tableBox, rowIdx, xList, yStart)
-	emitGridVerticals(stroke, tableBox, rowIdx, nCols, xList, yStart, yEnd)
+	emitGridTopEdges(stroke, grid, rowIdx, xList, yStart)
+	emitGridVerticals(stroke, grid, rowIdx, nCols, xList, yStart, yEnd)
 
 	if lastRow {
-		emitGridBottomEdges(stroke, tableBox, rowIdx, xList, yEnd)
+		emitGridBottomEdges(stroke, grid, rowIdx, xList, yEnd)
 	}
 
 	e.gridScratch = stroke.segs
@@ -887,39 +889,43 @@ func gridColumnEdges(left float64, colW []float64) []float64 {
 
 // emitGridTopEdges strokes the row's top edge, skipping rowspan
 // continuations so a multi-row cell is not bisected mid-table.
-func emitGridTopEdges(stroke *rowGridStroker, tableBox *box, rowIdx int, xList []float64, yStart float64) {
-	for cidx := range len(xList) - 1 {
-		if rowIdx > 0 && rowspanCovers(tableBox, rowIdx-1, rowIdx, cidx) {
+func emitGridTopEdges(stroke *rowGridStroker, grid *collapsedGrid, rowIdx int, xList []float64, yStart float64) {
+	base := rowIdx * grid.nCols
+	for cidx := range grid.nCols {
+		edge := grid.hEdges[base+cidx]
+		if (rowIdx > 0 && edge.covered) || !edge.has || !borderVisible(edge.side) {
 			continue
 		}
 
-		if side, ok := horizontalTableBorder(tableBox, rowIdx, cidx); ok {
-			stroke.hline(xList[cidx], xList[cidx+1], yStart, side)
-		}
+		stroke.hline(xList[cidx], xList[cidx+1], yStart, edge.side)
 	}
 }
 
 // emitGridVerticals strokes the row's vertical edges.
 func emitGridVerticals(
-	stroke *rowGridStroker, tableBox *box, rowIdx, nCols int, xList []float64, yStart, yEnd float64,
+	stroke *rowGridStroker, grid *collapsedGrid, rowIdx, nCols int, xList []float64, yStart, yEnd float64,
 ) {
+	base := rowIdx * (nCols + 1)
 	for cidx := 0; cidx <= nCols; cidx++ {
-		if cidx > 0 && cidx < nCols && colspanCovers(tableBox, rowIdx, cidx-1, cidx) {
+		edge := grid.vEdges[base+cidx]
+		if (cidx > 0 && cidx < nCols && edge.covered) || !edge.has || !borderVisible(edge.side) {
 			continue
 		}
 
-		if side, ok := verticalTableBorder(tableBox, rowIdx, cidx); ok {
-			stroke.vline(xList[cidx], yStart, yEnd, side)
-		}
+		stroke.vline(xList[cidx], yStart, yEnd, edge.side)
 	}
 }
 
 // emitGridBottomEdges strokes the bottom edge of the last row.
-func emitGridBottomEdges(stroke *rowGridStroker, tableBox *box, rowIdx int, xList []float64, yEnd float64) {
-	for ci := range len(xList) - 1 {
-		if side, ok := horizontalTableBorder(tableBox, rowIdx+1, ci); ok {
-			stroke.hline(xList[ci], xList[ci+1], yEnd, side)
+func emitGridBottomEdges(stroke *rowGridStroker, grid *collapsedGrid, rowIdx int, xList []float64, yEnd float64) {
+	base := (rowIdx + 1) * grid.nCols
+	for ci := range grid.nCols {
+		edge := grid.hEdges[base+ci]
+		if !edge.has || !borderVisible(edge.side) {
+			continue
 		}
+
+		stroke.hline(xList[ci], xList[ci+1], yEnd, edge.side)
 	}
 }
 
@@ -1031,78 +1037,113 @@ func resolveOneVisibleBorder(firstBorder, secondBorder border, firstVisible, sec
 	return firstBorder
 }
 
-func horizontalTableBorder(tableBox *box, boundary, col int) (border, bool) {
-	var (
-		best  border
-		found bool
-	)
-
-	for _, cell := range tableBox.children {
-		if cell.kind != boxKindCell {
-			continue
-		}
-
-		if cell.col > col || cell.col+cell.span <= col {
-			continue
-		}
-
-		if cell.row == boundary && borderVisible(cell.style.borders().BorderTop) {
-			if !found {
-				best = cell.style.borders().BorderTop
-				found = true
-			} else {
-				best = resolveBorderConflict(best, cell.style.borders().BorderTop)
-			}
-		}
-
-		if cell.row+cell.rowSpan == boundary && borderVisible(cell.style.borders().BorderBottom) {
-			if !found {
-				best = cell.style.borders().BorderBottom
-				found = true
-			} else {
-				best = resolveBorderConflict(best, cell.style.borders().BorderBottom)
-			}
-		}
-	}
-
-	return best, found && borderVisible(best)
+type collapsedEdge struct {
+	side    border
+	has     bool
+	covered bool
 }
 
-func verticalTableBorder(tableBox *box, row, boundary int) (border, bool) {
-	var (
-		best  border
-		found bool
-	)
+type collapsedGrid struct {
+	nRows  int
+	nCols  int
+	hEdges []collapsedEdge // (nRows+1) * nCols
+	vEdges []collapsedEdge // nRows * (nCols+1)
+}
+
+func mergeCollapsedEdge(edge *collapsedEdge, cand border) {
+	if !borderVisible(cand) {
+		return
+	}
+
+	if !edge.has {
+		edge.side = cand
+		edge.has = true
+
+		return
+	}
+
+	edge.side = resolveBorderConflict(edge.side, cand)
+}
+
+// buildCollapsedGrid resolves every horizontal and vertical collapsed table
+// border and interior rowspan/colspan cover flag in one linear pass over the
+// table's cells.
+func buildCollapsedGrid(tableBox *box, nRows, nCols int) collapsedGrid {
+	if nRows <= 0 || nCols <= 0 {
+		return collapsedGrid{}
+	}
+
+	grid := collapsedGrid{
+		nRows:  nRows,
+		nCols:  nCols,
+		hEdges: make([]collapsedEdge, (nRows+1)*nCols),
+		vEdges: make([]collapsedEdge, nRows*(nCols+1)),
+	}
 
 	for _, cell := range tableBox.children {
 		if cell.kind != boxKindCell {
 			continue
 		}
 
-		if cell.row > row || cell.row+cell.rowSpan <= row {
-			continue
-		}
+		borders := cell.style.borders()
+		cStart := max(0, cell.col)
+		cEnd := min(nCols, cell.col+cell.span)
 
-		if cell.col == boundary && borderVisible(cell.style.borders().BorderLeft) {
-			if !found {
-				best = cell.style.borders().BorderLeft
-				found = true
-			} else {
-				best = resolveBorderConflict(best, cell.style.borders().BorderLeft)
+		if cell.row >= 0 && cell.row <= nRows && borderVisible(borders.BorderTop) {
+			base := cell.row * nCols
+			for c := cStart; c < cEnd; c++ {
+				mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderTop)
 			}
 		}
 
-		if cell.col+cell.span == boundary && borderVisible(cell.style.borders().BorderRight) {
-			if !found {
-				best = cell.style.borders().BorderRight
-				found = true
-			} else {
-				best = resolveBorderConflict(best, cell.style.borders().BorderRight)
+		if endRow := cell.row + cell.rowSpan; endRow >= 0 && endRow <= nRows && borderVisible(borders.BorderBottom) {
+			base := endRow * nCols
+			for c := cStart; c < cEnd; c++ {
+				mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderBottom)
+			}
+		}
+
+		if cell.rowSpan > 1 && cell.row >= 0 {
+			bEnd := min(nRows, cell.row+cell.rowSpan)
+			for b := max(1, cell.row+1); b < bEnd; b++ {
+				base := b * nCols
+				for c := cStart; c < cEnd; c++ {
+					grid.hEdges[base+c].covered = true
+				}
+			}
+		}
+
+		rStart := max(0, cell.row)
+		rEnd := min(nRows, cell.row+cell.rowSpan)
+
+		if cell.col >= 0 && cell.col <= nCols && borderVisible(borders.BorderLeft) {
+			for r := rStart; r < rEnd; r++ {
+				mergeCollapsedEdge(&grid.vEdges[r*(nCols+1)+cell.col], borders.BorderLeft)
+			}
+		}
+
+		if endCol := cell.col + cell.span; endCol >= 0 && endCol <= nCols && borderVisible(borders.BorderRight) {
+			for r := rStart; r < rEnd; r++ {
+				mergeCollapsedEdge(&grid.vEdges[r*(nCols+1)+endCol], borders.BorderRight)
+			}
+		}
+
+		if cell.span > 1 && cell.row >= 0 {
+			rs := max(1, cell.rowSpan)
+			rowEnd := min(nRows, cell.row+rs)
+			bStart := max(1, cell.col+1)
+			bEnd := min(nCols, cell.col+cell.span)
+
+			for r := cell.row; r < rowEnd; r++ {
+				base := r * (nCols + 1)
+				for b := bStart; b < bEnd; b++ {
+					grid.vEdges[base+b].covered = true
+				}
 			}
 		}
 	}
 
-	return best, found && borderVisible(best)
+	return grid
 }
 
 // expandRowOpRange includes [start,end] paint ops in every cell of the row so
@@ -1132,72 +1173,6 @@ func expandRowOpRange(row []*box, start, end int) {
 			cell.opEnd = end
 		}
 	}
-}
-
-// rowspanCovers reports whether some cell occupies column ci across the
-// boundary between row above and row below (so the horizontal rule is omitted).
-func rowspanCovers(tb *box, above, below, cidx int) bool {
-	for _, cell := range tb.children {
-		if cell.kind != boxKindCell {
-			continue
-		}
-		if cell.rowSpan <= 1 {
-			continue
-		}
-
-		start := cell.row
-		if start < 0 {
-			continue
-		}
-
-		if start <= above && start+cell.rowSpan > below &&
-			cell.col <= cidx && cell.col+cell.span > cidx {
-			return true
-		}
-	}
-
-	return false
-}
-
-func colspanCovers(tableBox *box, rowIdx, leftCol, rightCol int) bool {
-	if rowIdx < 0 || rowIdx >= len(tableBox.rows) {
-		return false
-	}
-
-	for _, cell := range tableBox.rows[rowIdx] {
-		if cell.span > 1 && cell.col <= leftCol && cell.col+cell.span > rightCol {
-			return true
-		}
-	}
-
-	// Rowspan continuation rows have no local cell — find covering cell.
-	return rowspanCellCovers(tableBox, rowIdx, leftCol, rightCol)
-}
-
-// rowspanCellCovers reports whether a rowspan>1 cell whose vertical range
-// includes ri spans columns (leftCol, rightCol).
-func rowspanCellCovers(tableBox *box, rowIdx, leftCol, rightCol int) bool {
-	for _, cell := range tableBox.children {
-		if cell.kind != boxKindCell {
-			continue
-		}
-		start := cell.row
-		if start < 0 {
-			continue
-		}
-
-		rs := cell.rowSpan
-		if rs < 1 {
-			rs = 1
-		}
-
-		if start <= rowIdx && start+rs > rowIdx &&
-			cell.span > 1 && cell.col <= leftCol && cell.col+cell.span > rightCol {
-			return true
-		}
-	}
-
-	return false
 }
 
 // buildCell measures a table cell's min/max-content width (no ops emitted).

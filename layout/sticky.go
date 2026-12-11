@@ -72,7 +72,10 @@ func StickyView(display *Display, scrollX, scrollY, viewportW, viewportH float64
 		return display
 	}
 
-	var view *Display
+	var (
+		view     *Display
+		opDeltas map[uint64][2]float64
+	)
 
 	for index, box := range display.Boxes {
 		constraint := box.Sticky
@@ -100,13 +103,23 @@ func StickyView(display *Display, scrollX, scrollY, viewportW, viewportH float64
 			view.result = nil
 			view.Ops = slices.Clone(display.Ops)
 			view.Boxes = slices.Clone(display.Boxes)
+			opDeltas = make(map[uint64][2]float64, len(box.OperationIDs))
 		}
 
-		translateSticky(view, display, index, deltaX, deltaY)
+		for _, id := range box.OperationIDs {
+			cur := opDeltas[id]
+			opDeltas[id] = [2]float64{cur[0] + deltaX, cur[1] + deltaY}
+		}
+
+		translateStickyBoxes(view, display, index, deltaX, deltaY)
 	}
 
 	if view == nil {
 		return display
+	}
+
+	if len(opDeltas) > 0 {
+		translateStickyOps(view, display, opDeltas)
 	}
 
 	return view
@@ -170,22 +183,21 @@ func stickyAxis(
 	return position - normal
 }
 
-func translateSticky(view, source *Display, root int, deltaX, deltaY float64) {
-	ids := make(map[uint64]bool, len(source.Boxes[root].OperationIDs))
-
-	for _, id := range source.Boxes[root].OperationIDs {
-		ids[id] = true
-	}
-
-	translation := Matrix2D{A: 1, B: 0, C: 0, D: 1, E: deltaX * source.PointsPerPixel, F: deltaY * source.PointsPerPixel}
-	translateStickyOps(view, source, ids, translation)
-	translateStickyBoxes(view, source, root, deltaX, deltaY)
-}
-
-func translateStickyOps(view, source *Display, ids map[uint64]bool, translation Matrix2D) {
+func translateStickyOps(view, source *Display, deltas map[uint64][2]float64) {
 	for index, operation := range source.Ops {
-		if !ids[operation.ID] || operation.Fixed {
+		if operation.Fixed {
 			continue
+		}
+
+		delta, ok := deltas[operation.ID]
+		if !ok || (delta[0] == 0 && delta[1] == 0) {
+			continue
+		}
+
+		translation := Matrix2D{
+			A: 1, B: 0, C: 0, D: 1,
+			E: delta[0] * source.PointsPerPixel,
+			F: delta[1] * source.PointsPerPixel,
 		}
 
 		matrix := IdentityMatrix()

@@ -43,6 +43,9 @@ func SnapDisplayToDevicePixels(display *Display, dsf float64) (*Display, error) 
 	}
 
 	snapped := *display
+	snapped.result = nil
+	snapped.boxByID = nil
+	snapped.ownsBoxes = false
 	snapped.Ops = slices.Clone(display.Ops)
 	snapped.Order = slices.Clone(display.Order)
 	snapped.Boxes = slices.Clone(display.Boxes)
