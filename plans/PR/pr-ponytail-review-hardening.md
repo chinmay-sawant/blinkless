@@ -1,7 +1,7 @@
 ## Summary
 
-- A whole-repo audit found many places where one small hostile input could hang or crash the engine, plus several wrong results. This PR fixes the 19 findings rated "must fix" or "should fix", fixes the two CI failures the first push hit, makes `:disabled`, `:enabled` and `:focus-within` match, removes dead code, and records the first full benchmark baseline. Every fix has a regression test.
-- Label: **experimental**. The selector additions, the wasm timeout change and the new network policy field are new behavior that has had no release soak.
+- A whole-repo audit found many places where one small hostile input could hang or crash the engine, plus several wrong results. This PR fixes the 19 findings rated "must fix" or "should fix" and most of the smaller ones, fixes the two CI failures the first push hit, makes `:disabled`, `:enabled` and `:focus-within` match, removes dead code, and records a full benchmark baseline with scaling benchmarks. Every fix has a regression test that fails without it.
+- Label: **experimental**. The selector additions, the cross-sheet cascade numbering, the dropped cookie jar and the new network policy field are new behavior that has had no release soak.
 
 ---
 
@@ -9,7 +9,7 @@
 
 - Audit scope: all of blinkless, read by five reviewers in parallel, with the top findings re-checked in code.
 - Load assumed: a library that often reads untrusted HTML and CSS, including in the wasm build.
-- Left out on purpose: about 15 smaller findings (see **Follow-ups**).
+- Left out: two audit findings that gave no location, and four hand-kept name lists (see **Follow-ups**).
 - Issues: see **Related issues**.
 
 ---
@@ -29,6 +29,10 @@
 
 - Resolved custom-property values are capped at 64 KiB. A 1 KB `var()` doubling chain used to run out of memory.
 - `@layer` nesting counts toward the parse depth cap.
+- A sheet with more than a million rules is refused while it is parsed, at the top level and inside `@media`, not after every rule is already built.
+- An `offset-path` function with more than 64 KiB of arguments is rejected.
+- Rule order and layer rank count across sheets. Both restarted in each sheet, so a later sheet could lose to an earlier one at equal specificity, and one `@layer` name could hold two ranks (`internal/style/ruleindex.go`).
+- `@import url() layer(name)` and `layer` keep the imported sheet. The prelude went into the media query, which never matched, so the whole sheet was dropped. The rules join the layer, and the sheet's own layers nest under it.
 - String and comment scanners honour backslash escapes. `content:"\""` no longer drops the whole stylesheet.
 - `:not`, `:is` and `:where` keep hover, focus and active state. `nth-child(2n + 1)` accepts spaces. `:has(> a b)` tries other candidates. `:only-child`, `:nth-last-child` and `:empty` now match.
 - `:disabled` and `:enabled` follow the HTML rules: the `disabled` attribute, a disabled `optgroup` parent, and a disabled `fieldset` ancestor except inside its first `legend`. `:focus-within` matches the focused element and its ancestors, and spends the shared `:has()` visit budget (`internal/css/form_state_pseudos.go`).
@@ -39,18 +43,21 @@
 
 - SVG tag scans move past each tag. A run of `<` characters used to be quadratic and held the global canvas lock.
 - The variable-font instance cache clamps axis values and holds at most 32 entries.
+- A composite glyph has a budget of 4096 components. A glyph that listed itself twice made 2^32 calls under the depth cap alone.
+- The loader keeps no cookie jar. A `Set-Cookie` from one fetch was sent on the next, and the wasm binding reuses one loader across documents.
 - `file:` subresources are blocked when the base URL is http or https.
 - New `css.Options.RestrictNetwork` selects the restricted network policy. The default is unchanged.
 - Bodies fetched by `css.Apply` are capped at 32 MiB, and idle connections are closed afterwards.
 
 ### Layout and wasm
 
-- `text-wrap-style: avoid-short-last-line`, wrapping flex lines and long `animation-name` lists run in linear time.
+- `text-wrap-style: avoid-short-last-line`, wrapping flex lines, long `animation-name` lists, long paragraphs and runs of headings run in linear time. A 50k-word paragraph went from 384 ms to about 30 ms.
+- `RelayoutElement` no longer returns the old display when only an ancestor, an earlier sibling or a `:has()` target changed. The no-op hash covers the ancestor chain, the siblings when a selector can read them, and the whole document when a selector uses `:has()`. The cache keeps a 64-bit hash instead of the full subtree text (`layout/relayout_fingerprint.go`).
 - Non-finite flex, length, transform and grid values are dropped.
 - `Display.Width` and `Height` are clamped and rounded up. `height:1e20px` no longer gives a negative size.
 - The text width cache is keyed by font registry.
 - A flex item with `flex-grow:0` no longer takes space left by a sibling that hit `max-width`. `flex-shrink` and `flex-basis` are validated.
-- wasm: `Err()` also checks the clock against the deadline, and oversize output is refused before it is marshalled.
+- wasm: `Err()` also checks the clock against the deadline, and oversize output is refused before it is marshalled. A test now runs under real js/wasm and shows a plain `context.WithTimeout` stays nil for 3 s in a busy loop where the clock-based check fires at 200 ms.
 
 ### CI fixes
 
@@ -91,6 +98,8 @@
 | `Display.Height` rounds up instead of truncating | Hosts that sized a buffer from it get at most one extra pixel. |
 | `file:` is refused for subresources of an http(s) page | Load local files from a local base URL. |
 | `:disabled`, `:enabled` and `:focus-within` now match | Pages that styled them and never saw the style will now see it. |
+| A later sheet wins ties against an earlier one, and layers rank by first use across sheets | Matches browsers. A page that relied on an earlier, longer sheet winning will change. |
+| `@import ... layer()` keeps the sheet; the loader keeps no cookies | Pages that lost an imported sheet now get it. Nothing in the library used cookies. |
 
 ---
 
@@ -141,9 +150,9 @@ no visual surface changed; drawing-list tests (make golden) pass
 
 ## Follow-ups (out of scope)
 
-- The wasm timeout fix is defensive. The claim that the js/wasm runtime never runs the timer goroutine during layout is unverified and needs a real wasm run.
-- The baseline covers the interactive relayout path and selector matching well, but not `html`, `markup`, `internal/svg`, `internal/load` or wasm, and nothing scales the paths fixed here (flex-wrap items, `animation-name` lists, SVG `<` runs, foster parenting) to 1k, 10k and 100k items. CI does not run benchmarks.
-- About 15 smaller findings: stale `RelayoutElement` fingerprint, quadratic `headingGroupEnd` and `tailRemaining`, the rule-count cap running after the parse, `offset-path` length, and the hand-kept name and predicate pairs in `declared_*`.
+- Two audit findings ("unreachable hard-cap checks") gave no file or line, so they are not fixed. The four hand-kept name lists and predicates in `declared_*` are a maintenance cost, not a bug, and are left alone.
+- Many over-wide unbreakable tokens in one paragraph still cost a slice shift per split (`spliceInlineParts`). 8000 tokens take about 1 s. Everything else on the paragraph path is linear.
+- CI does not run benchmarks. `make bench-compare` is a manual check.
 
 ---
 
@@ -164,10 +173,10 @@ no visual surface changed; drawing-list tests (make golden) pass
 
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
-| `.go` | 92 | 2760 | 2019 |
+| `.go` | 118 | 4452 | 2344 |
 | `.md` | 8 | 275 | 205 |
 | `.mod` | 1 | 3 | 3 |
 | `.sum` | 1 | 4 | 0 |
 | `.txt` | 2 | 348 | 6 |
 | No extension | 1 | 16 | 1 |
-| **Total** | **105** | **3406** | **2234** |
+| **Total** | **131** | **5098** | **2559** |
