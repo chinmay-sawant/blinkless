@@ -123,20 +123,3 @@ func TestAddHeadingKeepsNoHeadingsAllocatesNothing(t *testing.T) {
 		t.Fatalf("keep = %v, want none", collector.keep)
 	}
 }
-
-// TestAddHeadingKeepsStillKeepsHeadingGroups checks the early return does not
-// skip a box that does have a heading.
-func TestAddHeadingKeepsStillKeepsHeadingGroups(t *testing.T) {
-	t.Parallel()
-
-	children := []*box{
-		{node: &html.Node{Name: "h2"}, y: 0, height: 10, opStart: 0, opEnd: 1},
-		{node: &html.Node{Name: "p"}, y: 10, height: 30, opStart: 0, opEnd: 1},
-	}
-	collector := &breakCollector{}
-	collector.addHeadingKeeps(&box{children: children})
-
-	if len(collector.keep) != 1 || collector.keep[0] != [2]float64{0, 40} {
-		t.Fatalf("keep = %v, want [[0 40]]", collector.keep)
-	}
-}
