@@ -11,6 +11,15 @@ import (
 	"time"
 )
 
+// emulateTagsForTest takes the canvas semaphore because emulateTags can reach
+// canvas Path.Settle, which keeps mutable package-level state.
+func emulateTagsForTest(data []byte) []byte {
+	canvasSem <- struct{}{}
+	defer unlockCanvas()
+
+	return emulateTags(data)
+}
+
 func TestRasterizeContextStopsWaitingForMutex(t *testing.T) {
 	canvasSem <- struct{}{}
 	t.Cleanup(unlockCanvas)
@@ -79,7 +88,7 @@ func TestEmulateTagsStopsAtTagCap(t *testing.T) {
 
 	body.WriteString(`</svg>`)
 
-	if emulateTags(body.Bytes()) != nil {
+	if emulateTagsForTest(body.Bytes()) != nil {
 		t.Fatal("tag cap still rewrote the document")
 	}
 }
@@ -132,11 +141,11 @@ func TestEmulateScansStayLinearOnRepeatedAngleBrackets(t *testing.T) {
 	data := []byte("<svg>polygon" + strings.Repeat("<", runs) + ">")
 	started := time.Now()
 
-	if got := emulatePresentation(data); !bytes.Equal(got, data) {
+	if got := emulatePresentationForTest(data); !bytes.Equal(got, data) {
 		t.Fatal("emulatePresentation changed an input with no rewritable tag")
 	}
 
-	if emulateTags(data) != nil {
+	if emulateTagsForTest(data) != nil {
 		t.Fatal("emulateTags rewrote an input with no rewritable tag")
 	}
 
@@ -160,7 +169,7 @@ func TestEmulateTagsRewritesAfterSkippedTag(t *testing.T) {
 
 	data := []byte(`<svg><g id="a"><path d="M60 5 L95 75 L10 30 L110 30 L25 75 Z" fill-rule="evenodd"/></g></svg>`)
 
-	got := emulateTags(data)
+	got := emulateTagsForTest(data)
 	if got == nil {
 		t.Fatal("emulateTags left a qualifying path untouched")
 	}
