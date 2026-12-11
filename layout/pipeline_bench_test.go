@@ -196,6 +196,26 @@ func BenchmarkScaleLongParagraph(b *testing.B) {
 	})
 }
 
+// BenchmarkScaleBreakableTokens wraps N unbreakable tokens that are each wider
+// than the line, so every token is split in the middle with overflow-wrap.
+func BenchmarkScaleBreakableTokens(b *testing.B) {
+	token := strings.Repeat("x", 90)
+
+	for _, n := range []int{500, 2000, 8000} {
+		src := []byte(`<style>body{margin:0;width:200px;overflow-wrap:anywhere}</style><p>` +
+			strings.Repeat(token+" ", n) + `</p>`)
+
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+
+			for b.Loop() {
+				pipelineOnce(b, src)
+			}
+		})
+	}
+}
+
 // BenchmarkScaleFosterParent parses and lays out a table followed by N stray
 // divs, which the parser must foster-parent before the table.
 func BenchmarkScaleFosterParent(b *testing.B) {

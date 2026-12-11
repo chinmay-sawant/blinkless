@@ -458,12 +458,14 @@ func (c *breakCollector) addHeadingKeeps(parent *box) {
 		return
 	}
 
+	ends := headingGroupEnds(parent.children)
+
 	for idx, child := range parent.children {
 		if !isHeadingBox(child) || child.opStart > child.opEnd {
 			continue
 		}
 
-		end := headingGroupEnd(parent.children, idx)
+		end := ends[idx]
 		if end <= child.y+child.height {
 			continue
 		}
@@ -472,50 +474,58 @@ func (c *breakCollector) addHeadingKeeps(parent *box) {
 	}
 }
 
-// headingGroupEnd returns the bottom edge of the content the heading at
-// headingIdx keeps with in its sibling list. The group runs through
-// following headings (they open subsections of the same heading) and
-// through intro blocks that immediately precede a heading (a lead line
-// before a subsection), and closes after the first content block that ends
-// the run. Boxes without operations (zero-height break markers, hidden
-// elements) neither extend the group nor close it.
-func headingGroupEnd(siblings []*box, headingIdx int) float64 {
-	heading := siblings[headingIdx]
-	end := heading.y + heading.height
+// headingGroupEnds returns, for every heading with operations in siblings, the
+// bottom edge of the content it keeps with. The group runs through following
+// headings (they open subsections of the same heading) and through intro
+// blocks that immediately precede a heading (a lead line before a subsection),
+// and closes after the first content block that ends the run. Boxes without
+// operations (zero-height break markers, hidden elements) neither extend the
+// group nor close it.
+//
+// One backward pass builds every end: a heading's group is its own bottom, the
+// next box's bottom, and the group of the heading that box leads into. Walking
+// forward from each heading instead is quadratic in a run of headings. Entries
+// for other siblings are unset.
+func headingGroupEnds(siblings []*box) []float64 {
+	ends := make([]float64, len(siblings))
+	// nextOps[i] is the index of the first sibling after i that has
+	// operations, or -1.
+	nextOps := make([]int, len(siblings))
+	following := -1
 
-	for next := headingIdx + 1; next < len(siblings); next++ {
-		block := siblings[next]
-		if block.opStart > block.opEnd {
-			continue
+	for i := len(siblings) - 1; i >= 0; i-- {
+		nextOps[i] = following
+
+		if siblings[i].opStart <= siblings[i].opEnd {
+			following = i
 		}
-
-		if blockBottom := block.y + block.height; blockBottom > end {
-			end = blockBottom
-		}
-
-		if isHeadingBox(block) || nextOpensHeading(siblings, next+1) {
-			continue
-		}
-
-		break
 	}
 
-	return end
-}
-
-// nextOpensHeading reports whether the next sibling box with operations is
-// a heading. A block right before one is intro content for the subsection,
-// so it extends the keep group instead of closing it.
-func nextOpensHeading(siblings []*box, from int) bool {
-	for idx := from; idx < len(siblings); idx++ {
-		if siblings[idx].opStart > siblings[idx].opEnd {
+	for i := len(siblings) - 1; i >= 0; i-- {
+		heading := siblings[i]
+		if !isHeadingBox(heading) || heading.opStart > heading.opEnd {
 			continue
 		}
 
-		return isHeadingBox(siblings[idx])
+		end := heading.y + heading.height
+
+		if first := nextOps[i]; first >= 0 {
+			block := siblings[first]
+			end = max(end, block.y+block.height)
+
+			if isHeadingBox(block) {
+				end = max(end, ends[first])
+			} else if second := nextOps[first]; second >= 0 && isHeadingBox(siblings[second]) {
+				// A block right before a heading is intro content for the
+				// subsection, so the group continues through that heading.
+				end = max(end, ends[second])
+			}
+		}
+
+		ends[i] = end
 	}
 
-	return false
+	return ends
 }
 
 // isHeadingBox reports whether the box is an h1-h6 element.

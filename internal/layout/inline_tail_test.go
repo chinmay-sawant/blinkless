@@ -1,41 +1,39 @@
 package layout
 
 import (
-	"math"
+	"math/rand/v2"
 	"testing"
 )
 
-// TestTailAdvancesMatchesTailRemaining pins that the one-pass table returns the
-// per-index sums the per-line loop used to recompute, including across hard
-// breaks and negative margins.
-func TestTailAdvancesMatchesTailRemaining(t *testing.T) {
+// TestTailFitsMatchesTailRemaining pins that the bounded scan answers exactly
+// what summing the whole tail would, on random item lists with hard breaks and
+// negative margins, for limits below, near, and above the true sum.
+func TestTailFitsMatchesTailRemaining(t *testing.T) {
 	t.Parallel()
 
-	items := []inlineItem{
-		{w: 10, marginL: 1, marginR: 2},
-		{w: 20},
-		{forceBreak: true, w: 99},
-		{w: 5, marginL: -3},
-		{w: 7, marginR: 4},
-		{forceBreak: true},
-		{w: 8},
-	}
+	rng := rand.New(rand.NewPCG(7, 9))
 
-	got := tailAdvances(items, nil)
-	if len(got) != len(items)+1 {
-		t.Fatalf("len = %d, want %d", len(got), len(items)+1)
-	}
-
-	for i := range items {
-		want, _ := tailRemaining(items, i)
-		if math.Abs(got[i]-want) > 1e-9 {
-			t.Errorf("tailAdvances[%d] = %v, want %v", i, got[i], want)
+	for round := range 4000 {
+		items := make([]inlineItem, 1+rng.IntN(14))
+		for i := range items {
+			items[i] = inlineItem{
+				w:          float64(rng.IntN(30)),
+				marginL:    float64(rng.IntN(9) - 4),
+				marginR:    float64(rng.IntN(9) - 4),
+				forceBreak: rng.IntN(7) == 0,
+			}
 		}
-	}
 
-	// A reused buffer with leftover contents must be overwritten.
-	again := tailAdvances(items[:2], got)
-	if again[0] != 33 || again[2] != 0 {
-		t.Errorf("reused buffer = %v, want [33 20 0]", again)
+		bound := negativeAdvanceBound(items)
+
+		for i := range items {
+			sum, _ := tailRemaining(items, i)
+
+			for _, limit := range []float64{sum - 50, sum - 0.5, sum, sum + 0.5, sum + 50} {
+				if got, want := tailFits(items, i, limit, bound), sum <= limit; got != want {
+					t.Fatalf("round %d i=%d limit=%v sum=%v: tailFits = %v, want %v", round, i, limit, sum, got, want)
+				}
+			}
+		}
 	}
 }

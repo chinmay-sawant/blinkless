@@ -400,12 +400,11 @@ func (e *engine) layoutInlineFloatsGeneric(
 	avoidSegStart := 0
 	avoidItemCount := -1
 
-	// tailSum[i] is the advance of items[i:] up to the next hard break, built
-	// once per item list. Summing the tail again for every line is quadratic
-	// in the paragraph length. A splice that changes the item count rebuilds it.
-	var tailSum []float64
-
-	tailSumCount := -1
+	// negBound is how far negative margins could pull a tail sum down. It lets
+	// tailFits stop at the first line's worth of items instead of summing the
+	// rest of the paragraph for every line. A mid-token split keeps margins only
+	// at the outer edges, so a splice never raises it.
+	negBound := negativeAdvanceBound(items)
 
 	// shape-inside lite: the element's own content narrows to the inside
 	// contour at each line Y before float exclusion runs (shape_inside.go).
@@ -486,13 +485,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		// Pack one line under current exclusion width.
 		start := idx
-		if tailSumCount != len(items) {
-			tailSumCount = len(items)
-			tailSum = tailAdvances(items, tailSum)
-		}
-
-		tailW := tailSum[start]
-		lastLikely := tailW <= breakW+1e-6
+		lastLikely := tailFits(items, start, breakW+1e-6, negBound)
 
 		blockHyphen := true
 
@@ -1130,27 +1123,40 @@ func (e *engine) preferFloatClearForTail(
 	return lineY, false
 }
 
-// tailAdvances fills out[i] with the first result of tailRemaining(items, i)
-// for every index, in one backward pass. out is reused when it has room.
-func tailAdvances(items []inlineItem, out []float64) []float64 {
-	if cap(out) < len(items)+1 {
-		out = make([]float64, len(items)+1)
+// negativeAdvanceBound sums the negative parts of every item's advance. A sum
+// over any run of items is at least minus this value.
+func negativeAdvanceBound(items []inlineItem) float64 {
+	bound := 0.0
+
+	for i := range items {
+		bound += max(0, -items[i].marginL) + max(0, -items[i].w) + max(0, -items[i].marginR)
 	}
 
-	out = out[:len(items)+1]
-	out[len(items)] = 0
+	return bound
+}
 
-	for i := len(items) - 1; i >= 0; i-- {
-		if items[i].forceBreak {
-			out[i] = 0
+// tailFits reports whether tailRemaining(items, i) is at most limit, without
+// summing past the point where the answer is settled. The sum adds terms in the
+// same order as tailRemaining, so a scan that runs to the end gives the same
+// value. It stops early only when the partial sum, even after the most negative
+// margins still ahead (negBound), is already over limit.
+func tailFits(items []inlineItem, i int, limit, negBound float64) bool {
+	rem := 0.0
 
-			continue
+	for j := i; j < len(items); j++ {
+		item := items[j]
+		if item.forceBreak {
+			break
 		}
 
-		out[i] = items[i].marginL + items[i].w + items[i].marginR + out[i+1]
+		rem += item.marginL + item.w + item.marginR
+
+		if rem-negBound > limit {
+			return false
+		}
 	}
 
-	return out
+	return rem <= limit
 }
 
 // tailRemaining sums the advance of items[i:] up to the next hard break and
