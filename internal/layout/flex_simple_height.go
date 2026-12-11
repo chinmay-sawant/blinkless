@@ -689,17 +689,3 @@ func isSimpleFlexReplacedElement(node *html.Node) bool {
 		return false
 	}
 }
-
-// SetSimpleFlexCrossBypassForTest turns the simple row content-cross fast path
-// off or on. Differential tests use it to force the per-item measure.
-// Production code never calls it.
-func SetSimpleFlexCrossBypassForTest(bypass bool) {
-	simpleFlexCrossBypass.Store(bypass)
-}
-
-// SetSimpleFlexMinBypassForTest turns the fixed-width single-run min-content
-// fast path off or on. Differential tests use it to force the full cell walk.
-// Production code never calls it.
-func SetSimpleFlexMinBypassForTest(bypass bool) {
-	simpleFlexMinBypass.Store(bypass)
-}

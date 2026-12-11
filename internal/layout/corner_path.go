@@ -60,11 +60,6 @@ type CornerPath struct {
 // square +Inf, bevel 0, scoop -1, notch -Inf.
 const CornerShapeRoundK float64 = 1
 
-// CornerShapeIsRound reports whether k is the round exponent. Paint must not
-// emit OpPath when every corner of a box is round: a round box keeps today's
-// OpFillRect radii and OpStrokeRect arcs unchanged.
-func CornerShapeIsRound(k float64) bool { return k == CornerShapeRoundK }
-
 // setCornerPath stores cmds on the op extra payload, copying them so later
 // edits of the caller slice cannot move painted geometry. An empty list
 // clears the payload.

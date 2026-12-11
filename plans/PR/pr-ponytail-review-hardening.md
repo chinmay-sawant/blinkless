@@ -8,7 +8,7 @@
 
 - Audit scope: all of blinkless, read by five reviewers in parallel, with the top findings re-checked in code.
 - Load assumed: a library that often reads untrusted HTML and CSS, including in the wasm build.
-- Left out on purpose: the unused `internal/settings` code and about 15 smaller findings.
+- Left out on purpose: about 15 smaller findings (see **Follow-ups**).
 - Issues: see **Related issues**.
 
 ---
@@ -116,12 +116,17 @@ no visual surface changed; drawing-list tests (make golden) pass
 
 ---
 
+## Added after the first CI run
+
+- CI `race`: `TestEmulateTagsRewritesAfterSkippedTag` called `emulateTags` without the canvas semaphore, so it raced with a Canvas-backed test. The new SVG tests now take the semaphore, like the #66 helper.
+- CI `govulncheck`: `toolchain go1.26.12` and `golang.org/x/net v0.64.0` (with `x/text v0.44.0`) close the standard library and module findings.
+- `:disabled`, `:enabled` and `:focus-within` now match. `:focus-within` looks for the focused id below the candidate and spends the shared `:has()` visit budget.
+- `grad` angles parse: `parseAngleDeg` and `parseCSSAngle` tested the `rad` suffix first, and `grad` also ends in `rad`. Both reject non-finite numbers.
+- Dead code removed: unreachable functions found with `deadcode -test`, their orphaned helpers, the `ErrNilCommand` sentinel, and the unused wkhtmltopdf-era parts of `internal/settings` (clone, page sizes, unit parsing, object roles, PDF profile and version parsing, header, footer, TOC, margin and image types).
+
 ## Follow-ups (out of scope)
 
 - The wasm timeout fix is defensive. The claim that the js/wasm runtime never runs the timer goroutine during layout is unverified.
-- `:disabled`, `:enabled` and `:focus-within` still never match.
-- `parseAngleDeg` checks the `rad` suffix before `grad`, so `90grad` is rejected.
-- Delete the unused wkhtmltopdf-era `internal/settings` code.
 - About 15 smaller findings: stale `RelayoutElement` fingerprint, quadratic `headingGroupEnd` and `tailRemaining`, the rule-count cap running after the parse, `offset-path` length, and some dead code.
 
 ---

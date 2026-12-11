@@ -152,8 +152,8 @@ func (r *Result) Release() {
 		return
 	}
 
-	// The flattened box list was rented at exact capacity in finalizeResult
-	// and assembleNodeResult. When boxesShared is set, r does not own the
+	// The flattened box list was rented at exact capacity in finalizeResult.
+	// When boxesShared is set, r does not own the
 	// r.boxes slice (it still belongs to the source Result of a failed batch).
 	if !r.boxesShared {
 		returnBoxPtrs(r.boxes)

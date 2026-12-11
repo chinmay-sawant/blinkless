@@ -600,9 +600,3 @@ type PaintRestyleStats struct {
 func PaintRestyleStatsSnapshot() PaintRestyleStats {
 	return PaintRestyleStats{Hits: paintRestyleHits.Load(), Misses: paintRestyleMisses.Load()}
 }
-
-// ResetPaintRestyleStats zeroes the paint restyle counters.
-func ResetPaintRestyleStats() {
-	paintRestyleHits.Store(0)
-	paintRestyleMisses.Store(0)
-}

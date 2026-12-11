@@ -84,7 +84,6 @@ var (
 	errBodyTooLarge               = errors.New("exceeds max body size")
 	errInvalidBodyLimit           = errors.New("invalid max body size")
 	errInvalidRedirects           = errors.New("invalid max redirects")
-	errNilClient                  = errors.New("load: client is nil")
 	errUninitializedLoader        = errors.New("loader client is not initialized")
 	errContentLengthRangeMismatch = errors.New("content-length and content-range mismatch")
 	errMetadataTooLarge           = errors.New("metadata exceeds limit")
@@ -192,19 +191,6 @@ func cloneNetworkPolicy(src NetworkPolicy) NetworkPolicy {
 	dst.AllowedHosts = cloneStrings(src.AllowedHosts)
 
 	return dst
-}
-
-// ApplyNetworkPolicy stores policy into dst with all slice fields cloned.
-func ApplyNetworkPolicy(dst *settings.LoadGlobal, policy NetworkPolicy) {
-	if dst == nil {
-		return
-	}
-
-	dst.NetworkPolicySet = true
-	dst.NetworkAllowedSchemes = cloneStrings(policy.AllowedSchemes)
-	dst.NetworkAllowedHosts = cloneStrings(policy.AllowedHosts)
-	dst.NetworkBlockPrivate = policy.BlockPrivateNetworks
-	dst.NetworkBlockCrossHost = policy.BlockCrossHostRedirects
 }
 
 // ResolveEffectiveLoadGlobal returns the load settings for one conversion
@@ -478,31 +464,6 @@ func (l *Loader) CloseIdleConnections() {
 	l.Client.CloseIdleConnections()
 }
 
-// SetLog sets the loader's log writer.
-func (l *Loader) SetLog(w io.Writer) {
-	if l == nil {
-		return
-	}
-
-	l.Log = w
-}
-
-// SetClient replaces the HTTP client after validating it is non-nil.
-// The caller retains ownership of the client's transport and jar.
-func (l *Loader) SetClient(client *http.Client) error {
-	if l == nil {
-		return ErrNilLoader
-	}
-
-	if client == nil {
-		return errNilClient
-	}
-
-	l.Client = client
-
-	return nil
-}
-
 // SetMaxBodySize updates the maximum response body size. Negative values
 // are rejected; use 0 for the engine default handling via validateLimits.
 func (l *Loader) SetMaxBodySize(maxBodySize int64) error {
@@ -548,16 +509,6 @@ func (l *Loader) maxRedirects() int {
 	defer l.maxRedirectsMu.RUnlock()
 
 	return l.MaxRedirects
-}
-
-// SetResolver replaces the IP resolver. Nil restores the default resolver
-// (net.DefaultResolver) on next lookup.
-func (l *Loader) SetResolver(r IPResolver) {
-	if l == nil {
-		return
-	}
-
-	l.Resolver = r
 }
 
 // NewLoaderWithError builds a Loader from global load settings and validates
