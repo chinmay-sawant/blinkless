@@ -43,6 +43,13 @@ const (
 	hslSectorBM       = 5 // blue-magenta
 )
 
+// maxParsedRules stops a stylesheet from building more rules than any page
+// needs. The count is checked as rules are built, so a 32 MiB sheet of empty
+// rules is refused after a million, not after all of them are in memory.
+const maxParsedRules = 1_000_000
+
+var errTooManyRules = errors.New("css: stylesheet has too many rules")
+
 // Pseudo-class and pseudo-element names shared across selector parsing.
 const (
 	pseudoClassHas          = "has"
@@ -269,6 +276,10 @@ func parse(src string) (*Stylesheet, error) {
 
 		if err != nil {
 			return nil, err
+		}
+
+		if order > maxParsedRules {
+			return nil, errTooManyRules
 		}
 	}
 
@@ -705,6 +716,10 @@ func parseRuleList(
 
 		if r, ok := parseOneRule(selText, declBlock, media, contQ, orderPtr); ok {
 			rules = append(rules, r)
+		}
+
+		if *orderPtr > maxParsedRules {
+			return nil, errTooManyRules
 		}
 	}
 
