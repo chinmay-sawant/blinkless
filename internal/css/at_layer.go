@@ -103,3 +103,44 @@ func setRuleLayer(rules []Rule, rank int) {
 		rules[i].Layer = rank
 	}
 }
+
+// WrapInLayer puts the whole sheet into one layer, as @import url() layer(name)
+// does. Unlayered rules join the layer. Layers the sheet already declares
+// become its sublayers (renamed name.inner) and keep their order, so the
+// sheet's own unlayered rules still beat them. An empty name is anonymous.
+func (s *Stylesheet) WrapInLayer(name string) {
+	if s == nil {
+		return
+	}
+
+	for i, inner := range s.layerNames {
+		if name != "" && inner != "" {
+			s.layerNames[i] = name + "." + inner
+		}
+	}
+
+	for i, inner := range s.Layers {
+		if name != "" {
+			s.Layers[i] = name + "." + inner
+		}
+	}
+
+	s.layerRanks = nil
+
+	rank := s.layerRank(name)
+
+	if name != "" {
+		s.layerRanks = make(map[string]int, len(s.layerNames))
+		for i, n := range s.layerNames {
+			if n != "" {
+				s.layerRanks[n] = i + 1
+			}
+		}
+	}
+
+	for i := range s.Rules {
+		if s.Rules[i].Layer == 0 {
+			s.Rules[i].Layer = rank
+		}
+	}
+}

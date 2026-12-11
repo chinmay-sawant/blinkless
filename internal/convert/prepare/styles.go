@@ -287,6 +287,10 @@ func (collector *sheetCollector) fetchOneImport(
 		return
 	}
 
+	if rule := sheet.Imports[index]; rule.HasLayer {
+		imported.WrapInLayer(rule.Layer)
+	}
+
 	collector.opts.Cache.noteImport(key, cachedSheet{
 		sheet: imported,
 		base:  sheetBase,

@@ -111,6 +111,10 @@ type Stylesheet struct {
 type ImportRule struct {
 	URL   string
 	Media string
+	// HasLayer is set by a layer or layer(name) prelude. The imported rules
+	// then join the layer Layer names; an empty Layer is an anonymous one.
+	HasLayer bool
+	Layer    string
 }
 
 // PageStyle stores the unnamed @page declarations parsed from a sheet.
