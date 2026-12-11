@@ -31,6 +31,39 @@ func TestDeadlineContextReportsExpiryWithoutTimer(t *testing.T) {
 	}
 }
 
+// TestDeadlineContextStopsBusyLoop pins the case the clock check exists for.
+// On js/wasm there is one thread and no preemption, so the timer goroutine of
+// context.WithTimeout cannot run while a loop polls Err (measured: Err stays
+// nil for the whole loop). Layout polls Err the same way. With the clock check
+// the loop stops near the deadline on every platform.
+func TestDeadlineContextStopsBusyLoop(t *testing.T) {
+	t.Parallel()
+
+	const (
+		timeout = 100 * time.Millisecond
+		guard   = 3 * time.Second
+	)
+
+	timer, cancel := context.WithTimeout(context.Background(), timeout)
+	t.Cleanup(cancel)
+
+	ctx := withClockDeadline(timer, timeout)
+	started := time.Now()
+	spins := 0
+
+	for ctx.Err() == nil && time.Since(started) < guard {
+		spins++
+	}
+
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		t.Fatalf("Err = %v after %v and %d spins, want DeadlineExceeded", ctx.Err(), time.Since(started), spins)
+	}
+
+	if elapsed := time.Since(started); elapsed > guard/2 {
+		t.Fatalf("busy loop ran %v, want it to stop near %v", elapsed, timeout)
+	}
+}
+
 // TestMinOpJSONBytesIsALowerBound keeps the early output cap safe: a zero op
 // must serialize to at least minOpJSONBytes.
 func TestMinOpJSONBytesIsALowerBound(t *testing.T) {
