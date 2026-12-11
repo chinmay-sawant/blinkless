@@ -16,7 +16,7 @@ make bench-compare
 
 This re-runs the same set into `/tmp/blinkless-bench-new.txt` and prints a
 `benchstat` comparison against `baseline.txt`. Run it on an idle machine and
-change one thing at a time. It takes about six minutes.
+change one thing at a time. It is slow, because the scaling benchmarks run up to 50k items 6 times each.
 
 ## Reading the result
 
@@ -31,3 +31,11 @@ change one thing at a time. It takes about six minutes.
   about 25% on those needs a second run before it counts.
 - `B/op` and `allocs/op` are stable (0 to 2% spread) and are the most reliable
   regression signal.
+
+## Scaling benchmarks
+
+`Scale*` benchmarks (`./layout`, `./internal/css`, `./internal/html`) run the
+same shape at 10x steps, for example 1k, 10k and 100k items. Read them as a
+ratio: each step should cost about ten times the one before. A bigger jump
+means a quadratic path came back, whatever the absolute time. `Pipeline*`
+benchmarks run a whole article or dashboard page from HTML to display list.

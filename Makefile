@@ -192,9 +192,12 @@ bench-baseline:
 	{ echo "commit: $$(git rev-parse --short HEAD)"; echo "go: $$(go version)"; \
 	  echo "host: $$(uname -sr), $$(nproc) logical CPUs"; $(BENCH_FULL); } > testdata/benchmarks/baseline.txt
 
+# benchstat drops a file's rows when its header lines (commit, host, ...) differ
+# from the other file's, so the baseline is compared without them.
 bench-compare:
 	$(BENCH_FULL) > /tmp/blinkless-bench-new.txt
-	benchstat testdata/benchmarks/baseline.txt /tmp/blinkless-bench-new.txt
+	grep -vE '^(commit|date|go|host|command|note):' testdata/benchmarks/baseline.txt > /tmp/blinkless-bench-base.txt
+	benchstat /tmp/blinkless-bench-base.txt /tmp/blinkless-bench-new.txt
 
 # Short fuzz smoke over every target in scripts/fuzz-targets.txt (also the CI
 # fuzz job). One target per go test call because -fuzz takes a single match.

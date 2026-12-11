@@ -72,7 +72,9 @@
 
 ### Benchmarks
 
-- New baseline: `testdata/benchmarks/baseline.txt` holds all 49 benchmarks, 6 runs each with `-benchmem`, plus a README. `make bench-compare` checks a change against it and `make bench-baseline` re-takes it.
+- New baseline: `testdata/benchmarks/baseline.txt` holds all 84 benchmarks, 6 runs each with `-benchmem`, plus a README. `make bench-compare` checks a change against it and `make bench-baseline` re-takes it. `bench-compare` also had a bug: benchstat dropped the baseline column because of its header lines. The target now strips them.
+- New benchmarks: whole-page `PipelineArticle` and `PipelineDashboard`, and `Scale*` benchmarks at 10x steps for paragraphs, flex wrap, `animation-name` lists, foster parenting, CSS rules and HTML siblings, nesting and misnesting.
+- Against the first baseline, most rows are flat or faster. `RelayoutPatchRepeat` is about 12% slower (18.9 to 21.2 us) because the no-op check now hashes the ancestor chain. That is the price of not returning a stale display.
 - Two broken benchmarks fixed: `BenchmarkRelayoutRowPatchVisibility` panicked on `master` (nil `Attrs` map), and `BenchmarkGridMemo*` looped over the parent `b.N` and reported 0.0003 ns/op.
 
 ---
