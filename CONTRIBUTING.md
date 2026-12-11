@@ -53,7 +53,7 @@ make build
 Raise concurrency only when you have RAM: `make test TEST_P=4 TEST_PARALLEL=4`.
 Do not run bare `go test ./...` on a many-core laptop with ~8 GiB; that is what freezes the machine.
 
-Minimum: Go 1.26 or newer; `go.mod` pins the toolchain (`go1.26.4`).
+Minimum: Go 1.26.12 or newer (`go.mod` specifies `go 1.26.12`).
 
 ---
 
