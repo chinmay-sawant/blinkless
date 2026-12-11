@@ -14,7 +14,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -556,11 +555,6 @@ func NewLoaderWithNetworkPolicy(global settings.LoadGlobal, network NetworkPolic
 }
 
 func (l *Loader) initClient() error {
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return fmt.Errorf("create cookie jar: %w", err)
-	}
-
 	// Default TLS verification stays on (http.Transport system roots).
 	dialer := &net.Dialer{
 		Timeout:   DefaultConnectTimeout,
@@ -583,7 +577,6 @@ func (l *Loader) initClient() error {
 
 	l.Client = &http.Client{
 		Transport: transport,
-		Jar:       jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if err := l.checkNetworkURL(req.Context(), req.URL); err != nil {
 				return err
