@@ -11,7 +11,7 @@ import (
 func TestTailFitsMatchesTailRemaining(t *testing.T) {
 	t.Parallel()
 
-	rng := rand.New(rand.NewPCG(7, 9))
+	rng := rand.New(rand.NewPCG(7, 9)) //nolint:gosec // fixed seed: a reproducible test fixture, not a secret
 
 	for round := range 4000 {
 		items := make([]inlineItem, 1+rng.IntN(14))

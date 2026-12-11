@@ -51,7 +51,7 @@ func referenceNextOpensHeading(siblings []*box, from int) bool {
 func TestHeadingGroupEndsMatchesForwardScan(t *testing.T) {
 	t.Parallel()
 
-	rng := rand.New(rand.NewPCG(1, 2))
+	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // fixed seed: a reproducible test fixture, not a secret
 	names := []string{"h1", "h2", "h3", "p", "div", "p"}
 
 	for round := range 3000 {
