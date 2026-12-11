@@ -458,6 +458,20 @@ func (c *breakCollector) addHeadingKeeps(parent *box) {
 		return
 	}
 
+	hasHeading := false
+
+	for _, child := range parent.children {
+		if isHeadingBox(child) && child.opStart <= child.opEnd {
+			hasHeading = true
+
+			break
+		}
+	}
+
+	if !hasHeading {
+		return
+	}
+
 	ends := headingGroupEnds(parent.children)
 
 	for idx, child := range parent.children {

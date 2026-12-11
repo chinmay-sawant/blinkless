@@ -53,6 +53,14 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   (`internal/svg/present_test.go:10-16`), preventing test calls from
   overlapping while Canvas uses shared path state. This changes test
   scheduling only; engine behavior and API are unchanged.
+- **No allocations for boxes without headings.** `addHeadingKeeps` built the
+  heading group tables for every box that has children, so a 1,000-row list
+  paid about one extra allocation per row on each layout, and class and
+  attribute patches went from about 140 to about 1,140 allocations. It now
+  returns before building anything when no child is a heading with
+  operations. Boxes with headings take the same linear path as before
+  (`internal/layout/pagebreaks.go`). Test:
+  `TestAddHeadingKeepsNoHeadingsAllocatesNothing`.
 
 ## 0.1.14 (2026-12-06)
 

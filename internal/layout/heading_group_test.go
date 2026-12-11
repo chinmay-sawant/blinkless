@@ -102,3 +102,41 @@ func TestHeadingGroupEndsLongRunIsLinear(t *testing.T) {
 		t.Fatalf("first heading group ends at %v, want %d", ends[0], count)
 	}
 }
+
+// TestAddHeadingKeepsNoHeadingsAllocatesNothing guards the early return: a box
+// whose children are not headings must not build the group tables, because
+// that ran once per box on every layout.
+func TestAddHeadingKeepsNoHeadingsAllocatesNothing(t *testing.T) {
+	children := make([]*box, 20)
+	for i := range children {
+		children[i] = &box{node: &html.Node{Name: "div"}, y: float64(i), height: 1, opStart: 0, opEnd: 1}
+	}
+
+	parent := &box{children: children}
+	collector := &breakCollector{}
+
+	if got := testing.AllocsPerRun(100, func() { collector.addHeadingKeeps(parent) }); got != 0 {
+		t.Fatalf("addHeadingKeeps without headings allocated %v times, want 0", got)
+	}
+
+	if len(collector.keep) != 0 {
+		t.Fatalf("keep = %v, want none", collector.keep)
+	}
+}
+
+// TestAddHeadingKeepsStillKeepsHeadingGroups checks the early return does not
+// skip a box that does have a heading.
+func TestAddHeadingKeepsStillKeepsHeadingGroups(t *testing.T) {
+	t.Parallel()
+
+	children := []*box{
+		{node: &html.Node{Name: "h2"}, y: 0, height: 10, opStart: 0, opEnd: 1},
+		{node: &html.Node{Name: "p"}, y: 10, height: 30, opStart: 0, opEnd: 1},
+	}
+	collector := &breakCollector{}
+	collector.addHeadingKeeps(&box{children: children})
+
+	if len(collector.keep) != 1 || collector.keep[0] != [2]float64{0, 40} {
+		t.Fatalf("keep = %v, want [[0 40]]", collector.keep)
+	}
+}
