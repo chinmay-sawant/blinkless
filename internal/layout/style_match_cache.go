@@ -292,6 +292,18 @@ func (ctx *styleContext) sharedMatches() *sharedMatchSet {
 type ruleHit struct {
 	rule    *css.Rule
 	a, b, c int
+	// order and layer are the rule's source order and layer rank counted across
+	// every sheet (see style.RuleIndex.Order). The rule's own fields restart
+	// in each sheet.
+	order, layer int
+}
+
+// hitFor builds the hit for one matched candidate.
+func (ctx *styleContext) hitFor(cand style.RuleSel, a, b, c int) ruleHit {
+	return ruleHit{
+		rule: cand.Rule, a: a, b: b, c: c,
+		order: ctx.index.Order(cand), layer: ctx.index.Layer(cand),
+	}
 }
 
 // matchCacheKey identifies elements whose element-local selector outcomes are
@@ -812,7 +824,7 @@ func (ctx *styleContext) scanMatches(
 		}
 
 		a, b, c := css.Specificity(sel)
-		hits = append(hits, ruleHit{rule: rule, a: a, b: b, c: c})
+		hits = append(hits, ctx.hitFor(cand, a, b, c))
 
 		if entry != nil && ctx.selectorReusable(rule, sel) {
 			entry.reusable[idx] = true
@@ -886,7 +898,7 @@ func (ctx *styleContext) replayMatches(
 			if next < len(entry.hits) && entry.hits[next] == cand {
 				sel := cand.Rule.Selectors[cand.Sel]
 				a, b, c := css.Specificity(sel)
-				hits = append(hits, ruleHit{rule: cand.Rule, a: a, b: b, c: c})
+				hits = append(hits, ctx.hitFor(cand, a, b, c))
 				next++
 			}
 
@@ -903,7 +915,7 @@ func (ctx *styleContext) replayMatches(
 		}
 
 		a, b, c := css.Specificity(sel)
-		hits = append(hits, ruleHit{rule: cand.Rule, a: a, b: b, c: c})
+		hits = append(hits, ctx.hitFor(cand, a, b, c))
 	}
 
 	ctx.ruleHits = hits

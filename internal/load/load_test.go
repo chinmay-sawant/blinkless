@@ -1603,3 +1603,41 @@ func TestWildcardAllowlistIsLabelBoundary(t *testing.T) {
 		t.Fatalf("notexample.com should not match *.example.com: %v", err)
 	}
 }
+
+// TestLoaderDoesNotReplayCookies pins that a Set-Cookie from one fetch is not
+// sent on the next. A loader is reused across fetches, and in some hosts across
+// documents, so a jar would carry one page's cookies into another's requests.
+func TestLoaderDoesNotReplayCookies(t *testing.T) {
+	t.Parallel()
+
+	var (
+		muLock  sync.Mutex
+		replays []string
+	)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(respWriter http.ResponseWriter, req *http.Request) {
+		muLock.Lock()
+		replays = append(replays, req.Header.Get("Cookie"))
+		muLock.Unlock()
+
+		respWriter.Header().Add("Set-Cookie", "session=abc; Path=/")
+		respWriter.Header().Set("Content-Type", "text/css")
+		_, _ = respWriter.Write([]byte("p{}"))
+	}))
+	defer srv.Close()
+
+	loader := mustLoader(t)
+
+	for range 2 {
+		if _, err := loader.Load(t.Context(), srv.URL+"/a.css", defaultLP()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	muLock.Lock()
+	defer muLock.Unlock()
+
+	if len(replays) != 2 || replays[1] != "" {
+		t.Fatalf("Cookie headers = %q, want none on either request", replays)
+	}
+}

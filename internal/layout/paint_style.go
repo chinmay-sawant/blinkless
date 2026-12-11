@@ -13,30 +13,6 @@ type PaintStyle struct {
 	FakeBold            bool
 }
 
-// StyleOf resolves paint appearance for op. Translucent fills keep their
-// source RGB and alpha. Consumers composite that color with source-over alpha.
-func StyleOf(paintOp *Op) PaintStyle {
-	if paintOp == nil {
-		return PaintStyle{FillAlpha: 1, StrokeWidth: 1}
-	}
-
-	pstyle := PaintStyle{
-		FillR: paintOp.R, FillG: paintOp.G, FillB: paintOp.B, FillAlpha: 1,
-		StrokeWidth: paintOp.Width,
-	}
-	if pstyle.StrokeWidth <= 0 {
-		pstyle.StrokeWidth = 1
-	}
-
-	if paintOp.Alpha > 0 && paintOp.Alpha < 1 {
-		pstyle.FillAlpha = paintOp.Alpha
-	}
-
-	pstyle.FakeBold = FakeBoldFor(paintOp)
-
-	return pstyle
-}
-
 // FakeBoldFor reports whether CSS bold should be synthesized for op.
 // Latin only. CJK stroking produces streak artifacts.
 func FakeBoldFor(paintOp *Op) bool {

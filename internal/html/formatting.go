@@ -386,8 +386,8 @@ func (b *treeBuilder) adoptionAgency(tokItem *token) {
 
 // stackIndex returns node's position in the open-element stack, or -1.
 func (b *treeBuilder) stackIndex(node *Node) int {
-	for i, entry := range b.stack {
-		if entry == node {
+	for i := len(b.stack) - 1; i >= 0; i-- {
+		if b.stack[i] == node {
 			return i
 		}
 	}

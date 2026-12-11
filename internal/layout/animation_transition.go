@@ -87,30 +87,47 @@ func animationRecordsFromStyle(style animationStyle) []AnimationRecord {
 	names := cssListOr(style.Name, "none")
 	records := make([]AnimationRecord, len(names))
 
+	// Split each longhand list once. Splitting per name made the cost grow
+	// with the square of the list length.
+	durations := cssListOr(style.Duration, "auto")
+	iterations := cssListOr(style.IterationCount, "1")
+	delayStarts := cssListOr(style.DelayStart, "0s")
+	delayEnds := cssListOr(style.DelayEnd, "0s")
+	timings := cssListOr(style.TimingFunction, "ease")
+	directions := cssListOr(style.Direction, "normal")
+	fillModes := cssListOr(style.FillMode, "none")
+	playStates := cssListOr(style.PlayState, "running")
+	compositions := cssListOr(style.Composition, "replace")
+	timelines := cssListOr(style.Timeline, "auto")
+	rangeStarts := cssListOr(style.RangeStart, "normal")
+	rangeEnds := cssListOr(style.RangeEnd, "normal")
+	rangeCenters := cssListOr(style.RangeCenter, "normal")
+	triggers := cssListOr(style.Trigger, "none")
+
 	for index, name := range names {
-		duration, durationAuto := animationDurationAt(style.Duration, index)
-		iteration, iterationInfinite := animationIterationAt(style.IterationCount, index)
-		delayStart, _ := cssTimeMilliseconds(cssListAtOr(style.DelayStart, index, "0s"), true)
-		delayEnd, _ := cssTimeMilliseconds(cssListAtOr(style.DelayEnd, index, "0s"), false)
+		duration, durationAuto := animationDurationValue(cssPickAt(durations, index, "auto"))
+		iteration, iterationInfinite := animationIterationValue(cssPickAt(iterations, index, "1"))
+		delayStart, _ := cssTimeMilliseconds(cssPickAt(delayStarts, index, "0s"), true)
+		delayEnd, _ := cssTimeMilliseconds(cssPickAt(delayEnds, index, "0s"), false)
 
 		records[index] = AnimationRecord{
 			Name:              name,
 			DurationMS:        duration,
 			DurationAuto:      durationAuto,
-			TimingFunction:    cssListAtOr(style.TimingFunction, index, "ease"),
+			TimingFunction:    cssPickAt(timings, index, "ease"),
 			IterationCount:    iteration,
 			IterationInfinite: iterationInfinite,
-			Direction:         cssListAtOr(style.Direction, index, "normal"),
-			FillMode:          cssListAtOr(style.FillMode, index, "none"),
-			PlayState:         cssListAtOr(style.PlayState, index, "running"),
-			Composition:       cssListAtOr(style.Composition, index, "replace"),
+			Direction:         cssPickAt(directions, index, "normal"),
+			FillMode:          cssPickAt(fillModes, index, "none"),
+			PlayState:         cssPickAt(playStates, index, "running"),
+			Composition:       cssPickAt(compositions, index, "replace"),
 			DelayStartMS:      delayStart,
 			DelayEndMS:        delayEnd,
-			Timeline:          cssListAtOr(style.Timeline, index, "auto"),
-			RangeStart:        cssListAtOr(style.RangeStart, index, "normal"),
-			RangeEnd:          cssListAtOr(style.RangeEnd, index, "normal"),
-			RangeCenter:       cssListAtOr(style.RangeCenter, index, "normal"),
-			Trigger:           cssListAtOr(style.Trigger, index, "none"),
+			Timeline:          cssPickAt(timelines, index, "auto"),
+			RangeStart:        cssPickAt(rangeStarts, index, "normal"),
+			RangeEnd:          cssPickAt(rangeEnds, index, "normal"),
+			RangeCenter:       cssPickAt(rangeCenters, index, "normal"),
+			Trigger:           cssPickAt(triggers, index, "none"),
 		}
 	}
 
@@ -170,8 +187,7 @@ func transitionRecordsFromStyle(style transitionStyle) []TransitionRecord {
 	return records
 }
 
-func animationDurationAt(value string, index int) (float64, bool) {
-	value = cssListAtOr(value, index, "auto")
+func animationDurationValue(value string) (float64, bool) {
 	if value == "auto" {
 		return 0, true
 	}
@@ -181,13 +197,12 @@ func animationDurationAt(value string, index int) (float64, bool) {
 	return ms, false
 }
 
-func animationIterationAt(value string, index int) (float64, bool) {
-	value = cssListAtOr(value, index, "1")
+func animationIterationValue(value string) (float64, bool) {
 	if value == "infinite" {
 		return 0, true
 	}
 
-	count, _ := strconv.ParseFloat(value, 64)
+	count, _ := parseFiniteFloat(value)
 
 	return count, false
 }
@@ -200,8 +215,9 @@ func cssListOr(value, fallback string) []string {
 	return splitCommaLayers(value)
 }
 
-func cssListAtOr(value string, index int, fallback string) string {
-	values := cssListOr(value, fallback)
+// cssPickAt returns values[index%len(values)], cycling a short list, or
+// fallback when the list is empty.
+func cssPickAt(values []string, index int, fallback string) string {
 	if len(values) == 0 {
 		return fallback
 	}

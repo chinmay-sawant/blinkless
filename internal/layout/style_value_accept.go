@@ -821,10 +821,14 @@ func layoutDeclarationValueAccepted(prop, value string) bool {
 		return flexFlowValueAccepted(value)
 	case flexKeyword:
 		return flexShorthandValueAccepted(value)
-	case "flex-grow":
-		number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	case "flex-grow", "flex-shrink":
+		_, ok := parseFiniteFactor(value)
 
-		return err == nil && number >= 0
+		return ok
+	case "flex-basis":
+		return flexBasisValueAccepted(value)
+	case "grid-template-columns", "grid-template-rows":
+		return gridTemplateFrFactorsFinite(value)
 	case "order":
 		_, err := strconv.Atoi(strings.TrimSpace(value))
 
@@ -1447,9 +1451,49 @@ func flexPairValueAccepted(grow, second string) bool {
 }
 
 func flexNumberAccepted(token string) bool {
-	_, err := strconv.ParseFloat(token, 64)
+	_, ok := parseFiniteFactor(token)
 
-	return err == nil
+	return ok
+}
+
+// flexBasisValueAccepted mirrors setFlexBasisValue: auto, a percentage, or a
+// length the box grammar takes.
+func flexBasisValueAccepted(value string) bool {
+	if value == overflowAuto {
+		return true
+	}
+
+	if _, unit, ok := css.ParseLength(value); ok && unit == "%" {
+		return true
+	}
+
+	_, ok := lengthBox(value, 0, 0, overflowAuto)
+
+	return ok
+}
+
+// gridTemplateFrFactorsFinite rejects a track list that spells an fr factor
+// as a non-finite or hex number such as inffr, which browsers drop. Other
+// track grammar stays with the parser.
+func gridTemplateFrFactorsFinite(value string) bool {
+	fields := strings.FieldsFunc(strings.ToLower(value), func(char rune) bool {
+		return strings.ContainsRune(" \t\n,()[]", char)
+	})
+
+	for _, field := range fields {
+		factor, ok := strings.CutSuffix(field, "fr")
+		if !ok {
+			continue
+		}
+
+		if _, err := strconv.ParseFloat(factor, 64); err == nil {
+			if _, finite := parseFiniteFloat(factor); !finite {
+				return false
+			}
+		}
+	}
+
+	return true
 }
 
 // flexFlowValueAccepted mirrors parseFlexFlow: one or more tokens from the
@@ -1837,9 +1881,9 @@ func gridBareTrackSizeAccepted(token string) bool {
 	}
 
 	if factor, ok := strings.CutSuffix(token, "fr"); ok {
-		number, err := strconv.ParseFloat(strings.TrimSpace(factor), 64)
+		_, ok := parseFiniteFactor(factor)
 
-		return err == nil && number >= 0
+		return ok
 	}
 
 	length, ok := lengthBox(token, 0, 0, "")

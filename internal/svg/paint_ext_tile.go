@@ -125,7 +125,10 @@ func paintExtCollectGradients(data []byte) map[string]*paintExtGradient {
 			break
 		}
 
-		pos = start + 1
+		// Resume after this tag. Restarting at start+1 rescans the same span
+		// from every '<' inside it, which is quadratic on '<<<<...>' input. A '<'
+		// inside a tag span before its '>' is not a real tag start.
+		pos = end + 1
 
 		if bytes.HasPrefix(data[start:], []byte("</")) {
 			if open != nil && strings.EqualFold(strings.TrimSpace(string(data[start+2:end])), openName) {

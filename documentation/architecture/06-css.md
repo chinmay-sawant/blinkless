@@ -529,6 +529,16 @@ imports layout, convert, load, or settings. All viewport/media/container
 - **Runtime-state pseudos**: `:hover`/`:focus`/`:active` are kept on the
   compound and match only through the caller-supplied `MatchState` ids
   (match.go:447); `:target` and unknown pseudos stay unmatched (match.go:420).
+- **Form and descendant-focus pseudos** (`internal/css/form_state_pseudos.go`):
+  `:disabled` and `:enabled` apply to `button`, `input`, `select`,
+  `textarea`, `fieldset`, `optgroup` and `option`. An element is disabled by
+  its own `disabled` attribute, by a disabled `optgroup` parent, or by a
+  disabled `fieldset` ancestor unless it sits in that fieldset's first
+  `legend`. `:focus-within` matches the focused element and every ancestor,
+  by looking for the focused id below the candidate; the walk spends the
+  shared `:has()` visit budget and fails closed when it runs out. None of the
+  three is element-local, so the cascade never caches their outcome per
+  element signature.
 - **Hover scopes**: `css.Document.HoverChangedScopes(previous)`
   (`css/hover_scopes.go:83`) returns the outermost id-bearing subtrees whose
   hover-dependent selector matches changed. An empty result with `true`

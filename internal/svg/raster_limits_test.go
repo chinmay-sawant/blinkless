@@ -6,9 +6,19 @@ import (
 	"errors"
 	"image/png"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
+
+// emulateTagsForTest takes the canvas semaphore because emulateTags can reach
+// canvas Path.Settle, which keeps mutable package-level state.
+func emulateTagsForTest(data []byte) []byte {
+	canvasSem <- struct{}{}
+	defer unlockCanvas()
+
+	return emulateTags(data)
+}
 
 func TestRasterizeContextStopsWaitingForMutex(t *testing.T) {
 	canvasSem <- struct{}{}
@@ -78,7 +88,7 @@ func TestEmulateTagsStopsAtTagCap(t *testing.T) {
 
 	body.WriteString(`</svg>`)
 
-	if emulateTags(body.Bytes()) != nil {
+	if emulateTagsForTest(body.Bytes()) != nil {
 		t.Fatal("tag cap still rewrote the document")
 	}
 }
@@ -118,5 +128,49 @@ func TestRasterizeMismatchedAspectRatioBounded(t *testing.T) {
 	if config.Width > maxRasterSide || config.Height > maxRasterSide ||
 		int64(config.Width)*int64(config.Height) > maxRasterSide*maxRasterSide {
 		t.Fatalf("raster dimensions %dx%d exceed pixel budget", config.Width, config.Height)
+	}
+}
+
+// TestEmulateScansStayLinearOnRepeatedAngleBrackets checks that a long run of
+// '<' closed by one '>' is scanned once, not once per '<'.
+func TestEmulateScansStayLinearOnRepeatedAngleBrackets(t *testing.T) {
+	t.Parallel()
+
+	const runs = 200000
+
+	data := []byte("<svg>polygon" + strings.Repeat("<", runs) + ">")
+	started := time.Now()
+
+	if got := emulatePresentationForTest(data); !bytes.Equal(got, data) {
+		t.Fatal("emulatePresentation changed an input with no rewritable tag")
+	}
+
+	if emulateTagsForTest(data) != nil {
+		t.Fatal("emulateTags rewrote an input with no rewritable tag")
+	}
+
+	if got := emulateCollectFloods(append([]byte("<filter>feFlood"), data...)); len(got) != 0 {
+		t.Fatalf("floods = %v, want none", got)
+	}
+
+	if got := emulateCollectClips(append([]byte("<clipPath>"), data...)); len(got) != 0 {
+		t.Fatalf("clips = %v, want none", got)
+	}
+
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("tag scans took %v on %d repeated '<'", elapsed, runs)
+	}
+}
+
+// TestEmulateTagsRewritesAfterSkippedTag checks that moving past an unmodified
+// tag still reaches a later qualifying tag.
+func TestEmulateTagsRewritesAfterSkippedTag(t *testing.T) {
+	t.Parallel()
+
+	data := []byte(`<svg><g id="a"><path d="M60 5 L95 75 L10 30 L110 30 L25 75 Z" fill-rule="evenodd"/></g></svg>`)
+
+	got := emulateTagsForTest(data)
+	if got == nil {
+		t.Fatal("emulateTags left a qualifying path untouched")
 	}
 }

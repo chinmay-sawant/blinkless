@@ -275,10 +275,6 @@ type Result struct {
 	// placement built before the mark existed); the next splice scans once
 	// and then stores.
 	nextOpID uint64
-	// skipInitialBeforeAlways is set for independently painted body blocks.
-	// Those results already start a fresh page, so page-break-before:always
-	// on the block itself would insert a blank page.
-	skipInitialBeforeAlways bool
 }
 
 // BoxCount returns the number of element boxes in the layout result.

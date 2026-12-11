@@ -220,7 +220,7 @@ A range edge is exported as written: a keyword, a range name such as `cover`, an
 
 ## Limits
 
-`html.Parse` does not cap the source length. `internal/html.ParseWithLimit` does, and a non-positive limit uses 64 MiB. `css.Parse` returns an error when the stylesheet is over 32 MiB. Element nesting stops at 1024. The 0.0.2 note lists the other caps.
+`html.Parse` rejects a source over 64 MiB (`html.MaxParseBytes`). `html.ParseWithLimit` takes another bound, and a non-positive limit uses 64 MiB. `markup.Parse` uses the same 64 MiB bound. `css.Parse` returns an error when the stylesheet is over 32 MiB. Element nesting stops at 1024. The 0.0.2 note lists the other caps.
 
 ## WASM drawing-list JSON
 

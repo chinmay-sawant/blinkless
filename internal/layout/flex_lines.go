@@ -39,6 +39,7 @@ func (e *engine) flexWrapLines(
 	defer putFlexBools(frozenScratch)
 
 	maxLines := flexLineCountOf(style)
+	run := &flexLineRun{}
 	poll := newCtxPoll(e.ctx)
 	for _, item := range items {
 		if poll.poll() {
@@ -47,7 +48,7 @@ func (e *engine) flexWrapLines(
 			return nil
 		}
 
-		line = e.flexWrapPlaceItem(&lines, line, item, reverse, colGap, contentW, trial, widthScratch, frozenScratch, maxLines)
+		line = e.flexWrapPlaceItem(&lines, line, item, reverse, colGap, contentW, trial, widthScratch, frozenScratch, maxLines, run)
 	}
 
 	if len(line) > 0 {
@@ -70,7 +71,7 @@ func (e *engine) flexWrapLines(
 func (e *engine) flexWrapPlaceItem(
 	lines *[][]flexMeas, line []flexMeas, item flexMeas,
 	reverse bool, colGap, contentW float64,
-	trial []flexMeas, widthScratch []float64, frozenScratch []bool, maxLines int,
+	trial []flexMeas, widthScratch []float64, frozenScratch []bool, maxLines int, run *flexLineRun,
 ) []flexMeas {
 	// wrap-before: flex forces a new flex line even when the item fits
 	// (wrap_break.go; nowrap returns before this loop).
@@ -79,17 +80,38 @@ func (e *engine) flexWrapPlaceItem(
 		line = nil
 	}
 
-	// The fit trial copies the committed line plus the candidate into the
-	// container-owned scratch instead of allocating a trial slice per item.
-	n := copy(trial, line)
-	trial[n] = item
-
-	if len(line) > 0 && !flexAtLineCap(len(*lines), maxLines) &&
-		!e.flexLineFitsInto(trial[:n+1], contentW, colGap, widthScratch[:n+1], frozenScratch[:n+1]) {
-		*lines = append(*lines, finalizeFlexLine(line, reverse))
-		line = nil
+	if len(line) == 0 {
+		*run = flexLineRun{simple: true}
 	}
 
+	extent, simple := e.flexRunExtent(item, contentW)
+
+	// An open line of rigid, uncapped items fits while its floored sizes plus
+	// margins and gaps fit. Nothing then grows, shrinks or clamps, so the
+	// trial below would agree and is skipped. This keeps a line of many
+	// items linear instead of re-resolving the whole line per item.
+	fastFit := len(line) > 0 && run.simple && simple &&
+		run.sum+colGap+extent <= contentW+layoutEpsilon
+
+	// The fit trial copies the committed line plus the candidate into the
+	// container-owned scratch instead of allocating a trial slice per item.
+	if len(line) > 0 && !fastFit && !flexAtLineCap(len(*lines), maxLines) {
+		n := copy(trial, line)
+		trial[n] = item
+
+		if !e.flexLineFitsInto(trial[:n+1], contentW, colGap, widthScratch[:n+1], frozenScratch[:n+1]) {
+			*lines = append(*lines, finalizeFlexLine(line, reverse))
+			line = nil
+			*run = flexLineRun{simple: true}
+		}
+	}
+
+	if len(line) > 0 {
+		run.sum += colGap
+	}
+
+	run.sum += extent
+	run.simple = run.simple && simple
 	line = append(line, item)
 
 	// wrap-after: flex ends the line after the item.
@@ -99,6 +121,28 @@ func (e *engine) flexWrapPlaceItem(
 	}
 
 	return line
+}
+
+// flexLineRun is the running state of the open wrapped line: the sum of each
+// item's floored main size plus margins and gaps, and whether every item so
+// far is rigid (no flex-grow, no max-width), which is when that sum is exact.
+type flexLineRun struct {
+	sum    float64
+	simple bool
+}
+
+// flexRunExtent returns an item's floored main size plus its row margins, and
+// whether the item is rigid for the line-run shortcut.
+func (e *engine) flexRunExtent(item flexMeas, contentW float64) (float64, bool) {
+	size := item.baseW
+	if floor := e.flexMinMainSize(item, contentW); floor > size {
+		size = floor
+	}
+
+	style := e.stylePtr(item.n)
+	simple := item.grow <= 0 && style != nil && style.geometry().MaxWidth < 0
+
+	return size + flexRowNormalMargins(e, item), simple
 }
 
 func (e *engine) flexLineFitsInto(items []flexMeas, contentW, gap float64, widths []float64, frozen []bool) bool {

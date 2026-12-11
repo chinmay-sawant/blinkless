@@ -296,10 +296,6 @@ func ParseBoxShadowInset(value string) (bool, bool) {
 	}
 }
 
-// ParseBoxShadowPosition is an alias for ParseBoxShadowInset for the
-// box-shadow-position longhand (inset vs outset). See ParseBoxShadowInset.
-func ParseBoxShadowPosition(value string) (bool, bool) { return ParseBoxShadowInset(value) }
-
 // ApplyBoxShadowPosition parses box-shadow-position (inset/outset) and stores
 // style.BoxShadowInset. When a box-shadow shorthand Raw string is already set,
 // paint keeps that layer list (including its own inset keyword) so we match

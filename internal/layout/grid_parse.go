@@ -306,8 +306,8 @@ func parseFrSize(tok string) (gridTrackSize, bool) {
 		return gridTrackSize{}, false
 	}
 
-	v, err := strconv.ParseFloat(strings.TrimSuffix(lower, "fr"), 64)
-	if err != nil || v <= 0 {
+	v, ok := parseFiniteFloat(strings.TrimSuffix(lower, "fr"))
+	if !ok || v <= 0 {
 		v = 1
 	}
 

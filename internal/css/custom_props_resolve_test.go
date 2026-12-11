@@ -2,6 +2,7 @@ package css
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -94,5 +95,47 @@ func TestSupportsPreservesCustomPropertyCase(t *testing.T) {
 		return prop == "--myColor" && value == "red"
 	}) {
 		t.Fatal("SupportsMatches did not pass --myColor verbatim")
+	}
+}
+
+func TestResolveCustomPropsDoublingChainBounded(t *testing.T) {
+	t.Parallel()
+
+	declared := map[string]string{"--a0": "x"}
+	for i := 1; i <= 40; i++ {
+		declared[fmt.Sprintf("--a%d", i)] = fmt.Sprintf("var(--a%d) var(--a%d)", i-1, i-1)
+	}
+
+	declared["--ok"] = "1px solid var(--a0)"
+
+	got := ResolveCustomProps(declared, nil)
+
+	for name, v := range got {
+		if len(v) > maxResolvedValueLen {
+			t.Fatalf("%s expanded to %d bytes, cap is %d", name, len(v), maxResolvedValueLen)
+		}
+	}
+
+	if got["--a40"] != "" && len(got["--a40"]) > 1 {
+		t.Errorf("--a40 = %d bytes, want invalid", len(got["--a40"]))
+	}
+
+	if got["--a3"] != "x x x x x x x x" {
+		t.Errorf("--a3 = %q", got["--a3"])
+	}
+
+	if got["--ok"] != "1px solid x" {
+		t.Errorf("--ok = %q", got["--ok"])
+	}
+}
+
+func TestResolveVarsCapsLength(t *testing.T) {
+	t.Parallel()
+
+	big := strings.Repeat("a", maxResolvedValueLen/2+1)
+	got := ResolveVars("var(--b) var(--b)", func(string) (string, bool) { return big, true })
+
+	if got != "" {
+		t.Errorf("over-long ResolveVars = %d bytes, want empty", len(got))
 	}
 }

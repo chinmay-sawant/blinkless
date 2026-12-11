@@ -266,7 +266,7 @@ func selectContentDecl(ctx *styleContext, node *html.Node, pseudoEl string) *con
 				continue
 			}
 
-			h := contentHit{value: d.Value, a: rowH.a, b: rowH.b, c: rowH.c, order: rowH.rule.Order, important: d.Important}
+			h := contentHit{value: d.Value, a: rowH.a, b: rowH.b, c: rowH.c, order: rowH.order, important: d.Important}
 			if betterContentHit(h, best) {
 				hh := h
 				best = &hh

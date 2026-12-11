@@ -86,10 +86,6 @@ const (
 	featureEndTagIdx = 5
 	decimalBase      = 10
 
-	// Bezier / midpoint.
-	midpointDiv   = 2
-	minCurveSteps = 2
-
 	// Registry scan depth.
 	fontScanMaxDepth = 2
 )

@@ -18,7 +18,8 @@ func parseLayerRule(src string, str *Stylesheet, order *int) (string, error) {
 
 // parseLayerBlockRules parses one @layer statement or block and returns the
 // rules stamped with the layer rank. media/contQ/depth describe the enclosing
-// block when the @layer is nested inside @media/@container.
+// block when the @layer is nested inside @media/@container. depth is the
+// nesting level of the layer body, so nested layers hit maxParseDepth.
 func parseLayerBlockRules(
 	src string, str *Stylesheet, order *int, media string, contQ *ContainerQuery, depth int,
 ) (string, []Rule, error) {
@@ -68,6 +69,7 @@ func (s *Stylesheet) layerRank(name string) int {
 
 	if name == "" {
 		s.layerCount++
+		s.layerNames = append(s.layerNames, "")
 
 		return s.layerCount
 	}
@@ -78,14 +80,67 @@ func (s *Stylesheet) layerRank(name string) int {
 
 	s.layerCount++
 	s.layerRanks[name] = s.layerCount
+	s.layerNames = append(s.layerNames, name)
 	s.Layers = append(s.Layers, name)
 
 	return s.layerCount
+}
+
+// LayerRankNames returns the layer name of every rank in this sheet: element
+// i is the name of rank i+1, and "" marks an anonymous layer. The slice is
+// shared; callers must not change it.
+func (s *Stylesheet) LayerRankNames() []string {
+	if s == nil {
+		return nil
+	}
+
+	return s.layerNames
 }
 
 // setRuleLayer stamps rank on every rule of a layer block.
 func setRuleLayer(rules []Rule, rank int) {
 	for i := range rules {
 		rules[i].Layer = rank
+	}
+}
+
+// WrapInLayer puts the whole sheet into one layer, as @import url() layer(name)
+// does. Unlayered rules join the layer. Layers the sheet already declares
+// become its sublayers (renamed name.inner) and keep their order, so the
+// sheet's own unlayered rules still beat them. An empty name is anonymous.
+func (s *Stylesheet) WrapInLayer(name string) {
+	if s == nil {
+		return
+	}
+
+	for i, inner := range s.layerNames {
+		if name != "" && inner != "" {
+			s.layerNames[i] = name + "." + inner
+		}
+	}
+
+	for i, inner := range s.Layers {
+		if name != "" {
+			s.Layers[i] = name + "." + inner
+		}
+	}
+
+	s.layerRanks = nil
+
+	rank := s.layerRank(name)
+
+	if name != "" {
+		s.layerRanks = make(map[string]int, len(s.layerNames))
+		for i, n := range s.layerNames {
+			if n != "" {
+				s.layerRanks[n] = i + 1
+			}
+		}
+	}
+
+	for i := range s.Rules {
+		if s.Rules[i].Layer == 0 {
+			s.Rules[i].Layer = rank
+		}
 	}
 }

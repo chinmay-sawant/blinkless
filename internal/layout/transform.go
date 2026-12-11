@@ -2,7 +2,6 @@ package layout
 
 import (
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/css"
@@ -720,14 +719,7 @@ func splitTransformArgsInto(args string, buf *[16]string) []string {
 }
 
 func parseUnitless(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return 0, false
-	}
-
-	return f, true
+	return parseFiniteFloat(s)
 }
 
 func parseAngleDeg(cssSheet string) (float64, bool) {
@@ -738,26 +730,25 @@ func parseAngleDeg(cssSheet string) (float64, bool) {
 
 	switch {
 	case strings.HasSuffix(cssSheet, "deg"):
-		v, err := strconv.ParseFloat(strings.TrimSpace(cssSheet[:len(cssSheet)-3]), 64)
-
-		return v, err == nil
-	case strings.HasSuffix(cssSheet, "rad"):
-		v, err := strconv.ParseFloat(strings.TrimSpace(cssSheet[:len(cssSheet)-3]), 64)
-		if err != nil {
-			return 0, false
-		}
-
-		return v * degreesInHalfCircle / math.Pi, true
+		return parseFiniteFloat(cssSheet[:len(cssSheet)-3])
+	// grad must precede rad: "grad" also ends in "rad".
 	case strings.HasSuffix(cssSheet, "grad"):
-		v, err := strconv.ParseFloat(strings.TrimSpace(cssSheet[:len(cssSheet)-4]), 64)
-		if err != nil {
+		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-4])
+		if !ok {
 			return 0, false
 		}
 
 		return v * gradToDegFactor, true
+	case strings.HasSuffix(cssSheet, "rad"):
+		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-3])
+		if !ok {
+			return 0, false
+		}
+
+		return v * degreesInHalfCircle / math.Pi, true
 	case strings.HasSuffix(cssSheet, "turn"):
-		v, err := strconv.ParseFloat(strings.TrimSpace(cssSheet[:len(cssSheet)-4]), 64)
-		if err != nil {
+		v, ok := parseFiniteFloat(cssSheet[:len(cssSheet)-4])
+		if !ok {
 			return 0, false
 		}
 
@@ -765,9 +756,7 @@ func parseAngleDeg(cssSheet string) (float64, bool) {
 	default:
 		// Unitless angles are invalid in modern CSS; accept bare numbers as deg
 		// for authoring convenience in fixtures.
-		v, err := strconv.ParseFloat(cssSheet, 64)
-
-		return v, err == nil
+		return parseFiniteFloat(cssSheet)
 	}
 }
 
@@ -784,7 +773,7 @@ func parseTransformLength(cssS string, fontSize float64) (float64, float64, bool
 	val, unit, ok := css.ParseLength(cssS)
 	if !ok {
 		// bare number = px per CSS Transforms for matrix e/f; for translate too historically
-		if f, err := strconv.ParseFloat(cssS, 64); err == nil {
+		if f, ok := parseFiniteFloat(cssS); ok {
 			return pxToPt(f), 0, false, true
 		}
 
@@ -942,7 +931,7 @@ func parseRotateAngle(value string) (float64, bool) {
 
 	// Try legacy bare numbers that parseAngleDeg already handles; second
 	// fallback via ParseFloat (treat as deg) for author convenience.
-	if deg, err := strconv.ParseFloat(strings.TrimSpace(angleTok), 64); err == nil {
+	if deg, ok := parseFiniteFloat(angleTok); ok {
 		return deg, true
 	}
 

@@ -65,6 +65,8 @@ type Document struct {
 	// version is the tree's MutationVersion when sheets were collected. A
 	// state-only Relayout reuses sheets and registry while it still matches.
 	version uint64
+	// restrictNetwork carries Options.RestrictNetwork into Relayout.
+	restrictNetwork bool
 	// states memoizes UsesStatePseudo for sheets; documents that share the
 	// same sheets share it.
 	states *statePseudoMemo
@@ -84,6 +86,13 @@ type Options struct {
 	Focus  string
 	Hover  string
 	Active string
+	// RestrictNetwork limits the network fetches Apply makes for linked and
+	// imported stylesheets and for @font-face sources. When true, hosts that
+	// resolve to loopback, private, link-local, or metadata addresses are
+	// refused, and a redirect may not leave the original host. The default
+	// (false) keeps the permissive behavior: any http or https host is allowed.
+	// Set it when the document comes from an untrusted source.
+	RestrictNetwork bool
 }
 
 // Parse parses one stylesheet.
@@ -154,6 +163,8 @@ func Apply(ctx context.Context, doc *html.Document, opts Options) (*Document, er
 		cache:    cache,
 		version:  root.SheetVersion(),
 		states:   new(statePseudoMemo),
+
+		restrictNetwork: opts.RestrictNetwork,
 	}, nil
 }
 
@@ -168,6 +179,34 @@ func mediaType(media string) (settings.MediaType, string, error) {
 	}
 }
 
+// maxFetchBodyBytes caps each stylesheet or font body this package fetches.
+// It matches the 32 MiB stylesheet limit instead of the loader's 100 MiB
+// default. Apply loads no images, so this does not touch the image limit.
+const maxFetchBodyBytes = 32 << 20
+
+func newLoader(restrict bool) (*load.Loader, error) {
+	var (
+		loader *load.Loader
+		err    error
+	)
+
+	if restrict {
+		loader, err = load.NewLoaderWithNetworkPolicy(settings.LoadGlobal{}, load.RestrictedNetworkPolicy())
+	} else {
+		loader, err = load.NewLoaderWithError(settings.LoadGlobal{})
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	if err := loader.SetMaxBodySize(maxFetchBodyBytes); err != nil {
+		return nil, err
+	}
+
+	return loader, nil
+}
+
 func collect(
 	ctx context.Context,
 	root *ihtml.Node,
@@ -180,10 +219,13 @@ func collect(
 	// Style sheets, fonts, and images load with the loader's default limits:
 	// no cookies, POST data, proxy, or custom headers. Only the media type
 	// below reaches the load page.
-	loader, err := load.NewLoaderWithError(settings.LoadGlobal{})
+	loader, err := newLoader(opts.RestrictNetwork)
 	if err != nil {
 		return nil, nil, fmt.Errorf("css: loader: %w", err)
 	}
+
+	// The loader lives for this call only. Drop pooled connections on return.
+	defer loader.CloseIdleConnections()
 
 	page := settings.LoadPage{MediaType: media}
 	resources := prepare.NewResourceContext(loader, "inline", page)

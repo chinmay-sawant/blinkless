@@ -40,6 +40,12 @@ type RuleIndex struct {
 	usedIDs           map[string]struct{}
 	usedAttrs         map[string]struct{}
 	hasIDAttrSelector bool
+	// sheetBase[i] is added to a rule's Order in sheet i, so orders count on
+	// across sheets instead of restarting at zero in each one.
+	sheetBase []int
+	// layerRanks[i][r] is the document-wide rank of layer rank r in sheet i
+	// (0 stays unlayered). A layer name has one rank in every sheet.
+	layerRanks [][]int
 }
 
 // ruleBucket groups selectors by the rightmost compound's strongest key: an
@@ -77,6 +83,7 @@ func NewRuleIndex(sheets []*css.Stylesheet) *RuleIndex {
 	}
 
 	index := new(RuleIndex)
+	index.sheetBase, index.layerRanks = crossSheetRanks(sheets)
 	index.content = counts.content
 	index.contentPseudo = counts.contentPseudo
 
@@ -513,4 +520,74 @@ func (idx *RuleIndex) HasContent() bool {
 // (::before or ::after) declares content.
 func (idx *RuleIndex) HasContentPseudo(name string) bool {
 	return idx != nil && idx.contentPseudo[name]
+}
+
+// crossSheetRanks numbers rules and layers across the sheet list. Rule Order
+// and layer rank restart in every sheet, but the cascade compares them across
+// sheets: without this a later sheet could lose to an earlier one at equal
+// specificity, and one layer name could hold two ranks. Orders continue where
+// the previous sheet ended. Layers rank by first appearance across the list.
+func crossSheetRanks(sheets []*css.Stylesheet) ([]int, [][]int) {
+	base := make([]int, len(sheets))
+	ranks := make([][]int, len(sheets))
+	named := make(map[string]int)
+	next := 0
+	orderEnd := 0
+
+	for i, sheet := range sheets {
+		base[i] = orderEnd
+
+		if sheet == nil {
+			continue
+		}
+
+		highest := -1
+		for r := range sheet.Rules {
+			highest = max(highest, sheet.Rules[r].Order)
+		}
+
+		orderEnd += highest + 1
+
+		names := sheet.LayerRankNames()
+		ranks[i] = make([]int, len(names)+1)
+
+		for r, name := range names {
+			if rank, ok := named[name]; ok && name != "" {
+				ranks[i][r+1] = rank
+
+				continue
+			}
+
+			next++
+			ranks[i][r+1] = next
+
+			if name != "" {
+				named[name] = next
+			}
+		}
+	}
+
+	return base, ranks
+}
+
+// Order returns the rule's source order counted across every sheet.
+func (idx *RuleIndex) Order(cand RuleSel) int {
+	if idx != nil && cand.Sheet >= 0 && cand.Sheet < len(idx.sheetBase) {
+		return idx.sheetBase[cand.Sheet] + cand.Rule.Order
+	}
+
+	return cand.Rule.Order
+}
+
+// Layer returns the rule's layer rank counted across every sheet: 0 for an
+// unlayered rule.
+func (idx *RuleIndex) Layer(cand RuleSel) int {
+	layer := cand.Rule.Layer
+
+	if idx != nil && layer > 0 && cand.Sheet >= 0 && cand.Sheet < len(idx.layerRanks) &&
+		layer < len(idx.layerRanks[cand.Sheet]) {
+		return idx.layerRanks[cand.Sheet][layer]
+	}
+
+	return layer
 }

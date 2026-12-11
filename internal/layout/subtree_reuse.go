@@ -49,14 +49,6 @@ func ReuseStatsSnapshot() ReuseStats {
 	}
 }
 
-// ResetReuseStats zeroes the reuse counters. Tests use it to isolate one
-// patch from the ones before it.
-func ResetReuseStats() {
-	reuseHitCount.Store(0)
-	reuseMissCount.Store(0)
-	reuseTranslatedCount.Store(0)
-}
-
 // trySubtreeReuse attempts the paint-only fast path for node. It returns true
 // with the patched result on a hit. On any doubt it returns false without
 // touching prev, and the caller runs the existing build. An override list is

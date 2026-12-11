@@ -126,7 +126,7 @@ func ParseLength(val string) (float64, string, bool) {
 		return 0, "", false
 	}
 
-	num, err := strconv.ParseFloat(val[:idx], 64)
+	num, err := parseFiniteFloat(val[:idx])
 	if err != nil {
 		return 0, "", false
 	}
@@ -169,6 +169,29 @@ func isLengthUnit(unit string) bool {
 	return false
 }
 
+// parseFiniteFloat parses a plain decimal number such as "12", ".5", "-2" or
+// "1e3". It rejects NaN, infinities, out-of-range values and the spellings
+// strconv.ParseFloat also takes ("inf", "nan", hex floats, underscores).
+func parseFiniteFloat(s string) (float64, error) {
+	for i := range len(s) {
+		c := s[i]
+		if (c < '0' || c > '9') && c != '.' && c != '+' && c != '-' && c != 'e' && c != 'E' {
+			return 0, strconv.ErrSyntax
+		}
+	}
+
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, err
+	}
+
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, strconv.ErrRange
+	}
+
+	return f, nil
+}
+
 // ParseNumber parses a bare number, e.g. line-height or font-weight.
 func ParseNumber(val string) (float64, bool) {
 	val = strings.TrimSpace(val)
@@ -176,7 +199,7 @@ func ParseNumber(val string) (float64, bool) {
 		return 0, false
 	}
 
-	f, err := strconv.ParseFloat(val, 64)
+	f, err := parseFiniteFloat(val)
 	if err != nil {
 		return 0, false
 	}
@@ -437,7 +460,7 @@ func parseHueChannel(chVal string) (float64, bool) {
 		return 0, false
 	}
 
-	f, err := strconv.ParseFloat(chVal, 64)
+	f, err := parseFiniteFloat(chVal)
 	if err != nil {
 		return 0, false
 	}
@@ -451,7 +474,7 @@ func parsePercentUnit(chVal string) (float64, bool) {
 		return 0, false
 	}
 
-	f, err := strconv.ParseFloat(strings.TrimSuffix(chVal, "%"), 64)
+	f, err := parseFiniteFloat(strings.TrimSuffix(chVal, "%"))
 	if err != nil {
 		return 0, false
 	}
@@ -523,7 +546,7 @@ func clampUnit(fVal float64) float64 {
 func parseColorChannel(chVal string) (float64, bool) {
 	chVal = strings.TrimSpace(chVal)
 	if strings.HasSuffix(chVal, "%") {
-		f, err := strconv.ParseFloat(strings.TrimSuffix(chVal, "%"), 64)
+		f, err := parseFiniteFloat(strings.TrimSuffix(chVal, "%"))
 		if err != nil {
 			return 0, false
 		}
@@ -531,7 +554,7 @@ func parseColorChannel(chVal string) (float64, bool) {
 		return f * maxRGBChannel / percentScale, true
 	}
 
-	f, err := strconv.ParseFloat(chVal, 64)
+	f, err := parseFiniteFloat(chVal)
 	if err != nil {
 		return 0, false
 	}
@@ -644,8 +667,16 @@ func ResolveVar(val2 string, lookup func(name string) (string, bool)) string {
 // as "1px solid var(--line)" need the same substitution while preserving their
 // surrounding tokens.
 func ResolveVars(value string, lookup func(name string) (string, bool)) string {
+	out, _ := resolveVarsCapped(value, lookup)
+
+	return out
+}
+
+// resolveVarsCapped is ResolveVars that also reports when the result passed
+// maxResolvedValueLen. An over-long result is returned empty (invalid).
+func resolveVarsCapped(value string, lookup func(name string) (string, bool)) (string, bool) {
 	if !strings.Contains(strings.ToLower(value), "var(") {
-		return value
+		return value, false
 	}
 
 	var out strings.Builder
@@ -669,10 +700,19 @@ func ResolveVars(value string, lookup func(name string) (string, bool)) string {
 		}
 
 		out.WriteString(ResolveVar(value[idx:end+1], lookup))
+
+		if out.Len() > maxResolvedValueLen {
+			return "", true
+		}
+
 		start = end + 1
 	}
 
-	return out.String()
+	if out.Len() > maxResolvedValueLen {
+		return "", true
+	}
+
+	return out.String(), false
 }
 
 const varFunctionPrefixLen = len("var")
@@ -726,6 +766,9 @@ func matchingVarParen(value string, open int) int {
 const (
 	maxCustomPropDepth = 64
 	maxCustomPropEvals = 1 << 16
+	// maxResolvedValueLen bounds one var()-expanded value in bytes. Longer
+	// results are invalid, so doubling chains cannot build huge strings.
+	maxResolvedValueLen = 64 << 10
 )
 
 // ResolveCustomProps walks a custom-property graph: the inherited overlay
@@ -779,7 +822,7 @@ func ResolveCustomProps(declared, inherited map[string]string) map[string]string
 
 		stack[name] = true
 		tainted := false
-		val := ResolveVars(raw, func(n string) (string, bool) {
+		val, tooLong := resolveVarsCapped(raw, func(n string) (string, bool) {
 			s, cut := eval(n, stack)
 			tainted = tainted || cut
 			_, exists := work[n]
@@ -791,6 +834,14 @@ func ResolveCustomProps(declared, inherited map[string]string) map[string]string
 
 		if tainted {
 			return "", true
+		}
+
+		if tooLong {
+			// Over-long is a property of the value, not of the walk order,
+			// so the invalid result is safe to memoize.
+			memo[name] = ""
+
+			return "", false
 		}
 
 		memo[name] = val
@@ -845,7 +896,7 @@ func hexVal(buf byte) int {
 }
 
 func clampByte(fVal float64) int {
-	if fVal < 0 {
+	if !(fVal >= 0) { // also catches NaN
 		return 0
 	}
 

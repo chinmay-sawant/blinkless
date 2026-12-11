@@ -18,17 +18,28 @@ func (f *Font) GlyphContours(r rune) [][]GlyphPoint {
 		return nil
 	}
 
-	return f.glyphContoursID(g, 0, 0, 1, 1, 0)
+	budget := maxCompositeComponents
+
+	return f.glyphContoursID(g, 0, 0, 1, 1, 0, &budget)
 }
 
 // maxCompositeDepth stops a composite glyph that includes itself, or a
 // chain longer than a real face uses, from recursing until the stack dies.
 const maxCompositeDepth = 32
 
-func (f *Font) glyphContoursID(glyphID uint16, deltaX, deltaY, scaleX, scaleY float64, depth int) [][]GlyphPoint {
-	if depth > maxCompositeDepth {
+// maxCompositeComponents bounds the components one glyph may expand to. The
+// depth cap alone does not: a composite listing itself twice would still make
+// 2^32 calls. A real face uses a handful of components per glyph.
+const maxCompositeComponents = 4096
+
+func (f *Font) glyphContoursID(
+	glyphID uint16, deltaX, deltaY, scaleX, scaleY float64, depth int, budget *int,
+) [][]GlyphPoint {
+	if depth > maxCompositeDepth || *budget <= 0 {
 		return nil
 	}
+
+	*budget--
 
 	raw := f.glyphOutline(glyphID)
 	if len(raw) < glyfHeaderSize {
@@ -37,7 +48,7 @@ func (f *Font) glyphContoursID(glyphID uint16, deltaX, deltaY, scaleX, scaleY fl
 
 	numContours := int16(binary.BigEndian.Uint16(raw[0:2])) //nolint:gosec // numContours is int16 per glyf spec
 	if numContours < 0 {
-		return f.compositeContours(raw, deltaX, deltaY, scaleX, scaleY, depth)
+		return f.compositeContours(raw, deltaX, deltaY, scaleX, scaleY, depth, budget)
 	}
 
 	return f.simpleContours(raw, int(numContours), deltaX, deltaY, scaleX, scaleY)
@@ -268,7 +279,9 @@ func f2dot14(raw []byte, pos int) float64 {
 	return float64(int16(binary.BigEndian.Uint16(raw[pos:]))) / f2dot14Scale
 }
 
-func (f *Font) compositeContours(raw []byte, deltaX, deltaY, scaleX, scaleY float64, depth int) [][]GlyphPoint {
+func (f *Font) compositeContours(
+	raw []byte, deltaX, deltaY, scaleX, scaleY float64, depth int, budget *int,
+) [][]GlyphPoint {
 	var out [][]GlyphPoint
 
 	pos := glyfHeaderSize
@@ -283,7 +296,9 @@ func (f *Font) compositeContours(raw []byte, deltaX, deltaY, scaleX, scaleY floa
 
 		pos = next
 
-		sub := f.glyphContoursID(child, deltaX+axVal*scaleX, deltaY+ayVal*scaleY, scaleX*csxVal, scaleY*csyVal, depth+1)
+		sub := f.glyphContoursID(
+			child, deltaX+axVal*scaleX, deltaY+ayVal*scaleY, scaleX*csxVal, scaleY*csyVal, depth+1, budget,
+		)
 		out = append(out, sub...)
 
 		if flags&glyfMoreComponents == 0 { // MORE_COMPONENTS
@@ -292,126 +307,4 @@ func (f *Font) compositeContours(raw []byte, deltaX, deltaY, scaleX, scaleY floa
 	}
 
 	return out
-}
-
-// FlattenContour expands TrueType quadratic on/off-curve points into a
-// polyline of on-curve points (font units).
-func FlattenContour(contour []GlyphPoint, steps int) []GlyphPoint {
-	if len(contour) == 0 {
-		return nil
-	}
-
-	if steps < minCurveSteps {
-		steps = 4
-	}
-	// ensure contour is closed logically
-	pts := make([]GlyphPoint, len(contour))
-	copy(pts, contour)
-
-	var out []GlyphPoint
-
-	count := len(pts)
-	idx := 0
-
-	for idx < count {
-		cur := pts[idx]
-		if cur.On {
-			out = append(out, cur)
-
-			next := pts[(idx+1)%count]
-			if next.On {
-				idx++
-
-				continue
-			}
-			// cur on, next off: quadratic to following on (or midpoint)
-			ctrl := next
-			end := pts[(idx+midpointDiv)%count]
-
-			if !end.On {
-				end = midpointOf(ctrl, end)
-			}
-
-			out = appendFlattened(out, cur, ctrl, end, steps)
-			idx += 2
-
-			continue
-		}
-		// off-curve start: treat previous implied mid as start
-		prev := pts[(idx-1+count)%count]
-		start := prev
-
-		if !prev.On {
-			start = midpointOf(prev, cur)
-			out = append(out, start)
-		}
-
-		ctrl := cur
-		end := pts[(idx+1)%count]
-
-		if !end.On {
-			end = midpointOf(ctrl, end)
-		}
-
-		out = appendFlattened(out, start, ctrl, end, steps)
-		idx++
-	}
-
-	return out
-}
-
-// midpointOf returns the on-curve point midway between two points.
-func midpointOf(a, b GlyphPoint) GlyphPoint {
-	return GlyphPoint{X: (a.X + b.X) / midpointDiv, Y: (a.Y + b.Y) / midpointDiv, On: true}
-}
-
-// appendFlattened appends the flattened quadratic samples between start and
-// end with ctrl as the off-curve control point.
-func appendFlattened(out []GlyphPoint, start, ctrl, end GlyphPoint, steps int) []GlyphPoint {
-	for s := 1; s <= steps; s++ {
-		t := float64(s) / float64(steps)
-		out = append(out, GlyphPoint{
-			X:  quad(start.X, ctrl.X, end.X, t),
-			Y:  quad(start.Y, ctrl.Y, end.Y, t),
-			On: true,
-		})
-	}
-
-	return out
-}
-
-func quad(p0, p1, p2, t float64) float64 {
-	u := 1 - t
-
-	return u*u*p0 + 2*u*t*p1 + t*t*p2
-}
-
-// ContourBounds returns min/max of flattened points.
-func ContourBounds(pts []GlyphPoint) (float64, float64, float64, float64) {
-	if len(pts) == 0 {
-		return 0, 0, 0, 0
-	}
-
-	minX, minY := pts[0].X, pts[0].Y
-	maxX, maxY := minX, minY
-
-	for _, page := range pts[1:] {
-		if page.X < minX {
-			minX = page.X
-		}
-
-		if page.Y < minY {
-			minY = page.Y
-		}
-
-		if page.X > maxX {
-			maxX = page.X
-		}
-
-		if page.Y > maxY {
-			maxY = page.Y
-		}
-	}
-
-	return minX, minY, maxX, maxY
 }

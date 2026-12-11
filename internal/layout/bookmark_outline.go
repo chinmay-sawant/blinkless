@@ -67,16 +67,6 @@ type BookmarkProps struct {
 	Open        bool
 }
 
-// ResolveBookmarkProps returns the used bookmark values of every element in
-// the tree, keyed by element node. Text, comment and doctype nodes have no
-// entry. Values come from the cascade (author sheets in opts plus inline
-// style attributes, with var() substitution), never from stored strings.
-func ResolveBookmarkProps(root *html.Node, opts Options) map[*html.Node]*BookmarkProps {
-	props, _ := collectBookmarks(root, opts)
-
-	return props
-}
-
 // BuildBookmarkOutline builds the document outline tree in document order:
 // bookmark-level sets the nesting depth, the used bookmark-label sets the
 // title text and the used bookmark-state sets the open/closed flag. Elements

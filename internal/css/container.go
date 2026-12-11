@@ -1,7 +1,7 @@
 package css
 
 import (
-	"strconv"
+	"math"
 	"strings"
 )
 
@@ -117,6 +117,15 @@ const (
 // 25.4mm cancel cleanly to 72pt in IEEE float arithmetic. Precomputing
 // (72/25.4) and multiplying loses that cancellation (25.4mm → 71.999…).
 func LengthToPt(val float64, unit string, basePt float64) (float64, bool) {
+	pt, ok := lengthToPt(val, unit, basePt)
+	if !ok || math.IsNaN(pt) || math.IsInf(pt, 0) {
+		return 0, false
+	}
+
+	return pt, true
+}
+
+func lengthToPt(val float64, unit string, basePt float64) (float64, bool) {
 	low := strings.ToLower(unit)
 
 	if pt, ok := absoluteLengthToPt(val, low); ok {
@@ -500,6 +509,14 @@ func splitCondKeyword(str, keyword string) ([]string, bool) {
 // honoring backslash escapes, and returns the index just past the closing
 // quote (len(value) when unbalanced).
 func skipQuoted(value string, idx int, q byte) int {
+	end, _ := scanQuoted(value, idx, q)
+
+	return end
+}
+
+// scanQuoted is skipQuoted that also reports whether the closing quote was
+// found. An escaped quote (backslash before it) does not close the string.
+func scanQuoted(value string, idx int, q byte) (int, bool) {
 	idx++
 	for idx < len(value) && value[idx] != q {
 		if value[idx] == '\\' && idx+1 < len(value) {
@@ -510,10 +527,10 @@ func skipQuoted(value string, idx int, q byte) int {
 	}
 
 	if idx < len(value) {
-		idx++
+		return idx + 1, true
 	}
 
-	return idx
+	return len(value), false
 }
 
 func hasKeywordAt(low string, idx int, kwVal string) bool {
@@ -675,7 +692,7 @@ func scanRangeLength(str string) (rangeTok, string, bool) {
 	val, unit, ok := ParseLength(str[:jdx])
 	if !ok {
 		// bare number?
-		if n, err := strconv.ParseFloat(str[:idx], 64); err == nil && idx == jdx {
+		if n, err := parseFiniteFloat(str[:idx]); err == nil && idx == jdx {
 			return rangeTok{kind: "num", num: n, unit: "px", val: str[:idx]}, str[idx:], true
 		}
 

@@ -107,3 +107,74 @@ func outlineWidth(contours [][]GlyphPoint) float64 {
 
 	return maxX - minX
 }
+
+func TestInstanceCacheStaysBounded(t *testing.T) {
+	t.Parallel()
+
+	src := parseGowkVar(t)
+
+	var wght VariationAxis
+
+	for _, axis := range src.VariationAxes() {
+		if axis.Tag == "wght" {
+			wght = axis
+		}
+	}
+
+	if wght.Tag == "" {
+		t.Fatal("GowkVar-VF has no wght axis")
+	}
+
+	step := (wght.Maximum - wght.Minimum) / float32(3*maxInstanceCacheEntries)
+	for i := range 3 * maxInstanceCacheEntries {
+		src.Instance([]Variation{{Tag: "wght", Value: wght.Minimum + step*float32(i+1)}})
+	}
+
+	src.instMu.Lock()
+	got := len(src.instances)
+	src.instMu.Unlock()
+
+	if got != maxInstanceCacheEntries {
+		t.Fatalf("instance cache holds %d entries, want exactly the cap %d", got, maxInstanceCacheEntries)
+	}
+
+	// A setting that is not cached still returns a usable face.
+	if inst := src.Instance([]Variation{{Tag: "wght", Value: wght.Maximum - 0.37}}); inst == nil {
+		t.Fatal("Instance returned nil once the cache was full")
+	}
+}
+
+func TestInstanceClampsOutOfRangeValues(t *testing.T) {
+	t.Parallel()
+
+	src := parseGowkVar(t)
+
+	var wght VariationAxis
+
+	for _, axis := range src.VariationAxes() {
+		if axis.Tag == "wght" {
+			wght = axis
+		}
+	}
+
+	atMax := src.Instance([]Variation{{Tag: "wght", Value: wght.Maximum}})
+	beyond := src.Instance([]Variation{{Tag: "wght", Value: wght.Maximum + 5000}})
+	farther := src.Instance([]Variation{{Tag: "wght", Value: wght.Maximum + 9999}})
+
+	if atMax != beyond || beyond != farther {
+		t.Fatal("values past the axis maximum must share the maximum's instance")
+	}
+
+	src.instMu.Lock()
+	got := len(src.instances)
+	src.instMu.Unlock()
+
+	if got != 1 {
+		t.Fatalf("cache holds %d entries, want 1", got)
+	}
+
+	// A tag with no axis changes nothing and caches nothing.
+	if src.Instance([]Variation{{Tag: "zzzz", Value: 3}}) != src {
+		t.Fatal("unknown axis must return the receiver")
+	}
+}

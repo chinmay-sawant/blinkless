@@ -2,7 +2,6 @@ package css
 
 import (
 	"math"
-	"strconv"
 	"strings"
 )
 
@@ -316,7 +315,7 @@ func (p *mathParser) parseLengthToken() (float64, bool) {
 		return 0, false
 	}
 
-	number, err := strconv.ParseFloat(p.src[start:p.pos], 64)
+	number, err := parseFiniteFloat(p.src[start:p.pos])
 	if err != nil {
 		return 0, false
 	}

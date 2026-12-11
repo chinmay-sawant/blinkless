@@ -3,6 +3,8 @@ package layout
 import (
 	"math"
 	"testing"
+
+	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
 )
 
 // testMeasureStyleID returns the interned ID for sty at its used text size.
@@ -170,5 +172,39 @@ func TestMeasureStyleInternBoundReturnsZero(t *testing.T) {
 
 	if got := len(table.ids); got != 2 {
 		t.Fatalf("interned entries = %d, want 2", got)
+	}
+}
+
+// TestMeasureStyleIDSeparatesFontRegistries pins that the same style gets a
+// different ID under a different document font registry, because glyph
+// fallback for a missing rune reads the registry. Two engines with no
+// registry still share one ID.
+func TestMeasureStyleIDSeparatesFontRegistries(t *testing.T) {
+	engPlain, stylePlain := sharedTestEngine(t, 1)
+	stylePlain.FontSize = 17.375
+	plainID := testMeasureStyleID(t, engPlain, stylePlain)
+
+	engOther, styleOther := sharedTestEngine(t, 1)
+	styleOther.FontSize = 17.375
+
+	if otherID := testMeasureStyleID(t, engOther, styleOther); otherID != plainID {
+		t.Fatalf("two engines without a registry: IDs %d and %d, want equal", plainID, otherID)
+	}
+
+	engReg, styleReg := sharedTestEngine(t, 1)
+	styleReg.FontSize = 17.375
+	engReg.registry = pdf.NewRegistry()
+
+	regID := testMeasureStyleID(t, engReg, styleReg)
+	if regID == 0 || regID == plainID {
+		t.Fatalf("engine with registry: ID %d, want nonzero and different from %d", regID, plainID)
+	}
+
+	engReg2, styleReg2 := sharedTestEngine(t, 1)
+	styleReg2.FontSize = 17.375
+	engReg2.registry = pdf.NewRegistry()
+
+	if reg2ID := testMeasureStyleID(t, engReg2, styleReg2); reg2ID == regID {
+		t.Fatalf("two distinct registries share ID %d, want different IDs", regID)
 	}
 }

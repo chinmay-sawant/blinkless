@@ -14,7 +14,6 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -84,7 +83,6 @@ var (
 	errBodyTooLarge               = errors.New("exceeds max body size")
 	errInvalidBodyLimit           = errors.New("invalid max body size")
 	errInvalidRedirects           = errors.New("invalid max redirects")
-	errNilClient                  = errors.New("load: client is nil")
 	errUninitializedLoader        = errors.New("loader client is not initialized")
 	errContentLengthRangeMismatch = errors.New("content-length and content-range mismatch")
 	errMetadataTooLarge           = errors.New("metadata exceeds limit")
@@ -192,19 +190,6 @@ func cloneNetworkPolicy(src NetworkPolicy) NetworkPolicy {
 	dst.AllowedHosts = cloneStrings(src.AllowedHosts)
 
 	return dst
-}
-
-// ApplyNetworkPolicy stores policy into dst with all slice fields cloned.
-func ApplyNetworkPolicy(dst *settings.LoadGlobal, policy NetworkPolicy) {
-	if dst == nil {
-		return
-	}
-
-	dst.NetworkPolicySet = true
-	dst.NetworkAllowedSchemes = cloneStrings(policy.AllowedSchemes)
-	dst.NetworkAllowedHosts = cloneStrings(policy.AllowedHosts)
-	dst.NetworkBlockPrivate = policy.BlockPrivateNetworks
-	dst.NetworkBlockCrossHost = policy.BlockCrossHostRedirects
 }
 
 // ResolveEffectiveLoadGlobal returns the load settings for one conversion
@@ -467,29 +452,15 @@ type Loader struct {
 	testDial              func(ctx context.Context, network, address string) (net.Conn, error)
 }
 
-// SetLog sets the loader's log writer.
-func (l *Loader) SetLog(w io.Writer) {
-	if l == nil {
+// CloseIdleConnections closes idle keep-alive connections held by the
+// loader's HTTP client. A loader built for one operation calls it when done so
+// pooled connections do not outlive the work.
+func (l *Loader) CloseIdleConnections() {
+	if l == nil || l.Client == nil {
 		return
 	}
 
-	l.Log = w
-}
-
-// SetClient replaces the HTTP client after validating it is non-nil.
-// The caller retains ownership of the client's transport and jar.
-func (l *Loader) SetClient(client *http.Client) error {
-	if l == nil {
-		return ErrNilLoader
-	}
-
-	if client == nil {
-		return errNilClient
-	}
-
-	l.Client = client
-
-	return nil
+	l.Client.CloseIdleConnections()
 }
 
 // SetMaxBodySize updates the maximum response body size. Negative values
@@ -539,16 +510,6 @@ func (l *Loader) maxRedirects() int {
 	return l.MaxRedirects
 }
 
-// SetResolver replaces the IP resolver. Nil restores the default resolver
-// (net.DefaultResolver) on next lookup.
-func (l *Loader) SetResolver(r IPResolver) {
-	if l == nil {
-		return
-	}
-
-	l.Resolver = r
-}
-
 // NewLoaderWithError builds a Loader from global load settings and validates
 // proxy configuration before installing the HTTP transport. It is the
 // fail-fast constructor.
@@ -594,11 +555,6 @@ func NewLoaderWithNetworkPolicy(global settings.LoadGlobal, network NetworkPolic
 }
 
 func (l *Loader) initClient() error {
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return fmt.Errorf("create cookie jar: %w", err)
-	}
-
 	// Default TLS verification stays on (http.Transport system roots).
 	dialer := &net.Dialer{
 		Timeout:   DefaultConnectTimeout,
@@ -621,7 +577,6 @@ func (l *Loader) initClient() error {
 
 	l.Client = &http.Client{
 		Transport: transport,
-		Jar:       jar,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if err := l.checkNetworkURL(req.Context(), req.URL); err != nil {
 				return err
@@ -1647,6 +1602,13 @@ func (l *Loader) FetchSub(ctx context.Context, base, ref string, pageLoad settin
 		return nil, err
 	}
 
+	// A page fetched over the network must not reach the local disk. A
+	// scheme-less reference resolves against an http(s) base to http(s), so
+	// only an explicit file: reference can get here.
+	if (abs.Scheme == "file" || abs.Scheme == "") && baseIsNetwork(base) {
+		return nil, fmt.Errorf("%w: network document may not load local files", errBlockedFileAccess)
+	}
+
 	switch abs.Scheme {
 	case "file", "":
 		host := normalizeNetworkHost(abs.Host)
@@ -1672,6 +1634,18 @@ func (l *Loader) FetchSub(ctx context.Context, base, ref string, pageLoad settin
 	}
 
 	return nil, fmt.Errorf("%w %q", errUnsupportedScheme, abs.Scheme)
+}
+
+// baseIsNetwork reports whether base is an http or https URL.
+func baseIsNetwork(base string) bool {
+	baseURL, err := url.Parse(base)
+	if err != nil {
+		return false
+	}
+
+	scheme := strings.ToLower(baseURL.Scheme)
+
+	return scheme == "http" || scheme == "https"
 }
 
 // resolveReference resolves ref against base, mirroring the loader's URL

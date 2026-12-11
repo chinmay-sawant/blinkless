@@ -55,7 +55,9 @@ func convertJS(_ js.Value, args []js.Value) (response any) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), conversionTimeout)
 	defer cancel()
-	result, err := Convert(ctx, request, func(phase string, percent int) {
+	// Layout only polls Err, and the timer behind WithTimeout may never run
+	// while layout loops on js/wasm, so Err also reads the clock.
+	result, err := Convert(withClockDeadline(ctx, conversionTimeout), request, func(phase string, percent int) {
 		if hasProgress {
 			progress.Invoke(phase, percent)
 		}

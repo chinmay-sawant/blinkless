@@ -396,6 +396,15 @@ func (e *engine) layoutInlineFloatsGeneric(
 	prettyEligible := prettyCanApply(floats, clampLimit, blockStyle)
 	balanceW := 0.0
 	prettyW := 0.0
+	avoidW := 0.0
+	avoidSegStart := 0
+	avoidItemCount := -1
+
+	// negBound is how far negative margins could pull a tail sum down. It lets
+	// tailFits stop at the first line's worth of items instead of summing the
+	// rest of the paragraph for every line. A mid-token split keeps margins only
+	// at the outer edges, so a splice never raises it.
+	negBound := negativeAdvanceBound(items)
 
 	// shape-inside lite: the element's own content narrows to the inside
 	// contour at each line Y before float exclusion runs (shape_inside.go).
@@ -454,25 +463,29 @@ func (e *engine) layoutInlineFloatsGeneric(
 		// segment to pull a word down from a short orphan tail, using
 		// avoidShortLineWidth. Kept separate from the balance/pretty branches
 		// above so those widths stay untouched.
+		if idx == 0 || items[idx-1].forceBreak {
+			avoidSegStart = idx
+			avoidItemCount = -1
+		}
+
 		if avoidShortCanApply(floats, clampLimit, blockStyle) {
-			segStart := idx
-			for segStart > 0 && !items[segStart-1].forceBreak {
-				segStart--
+			// The result is the same for every line of a segment, so pack it
+			// once. A splice that changes the item count recomputes it.
+			if avoidItemCount != len(items) {
+				avoidItemCount = len(items)
+				avoidW = avoidShortLineWidth(
+					items[avoidSegStart:inlineSegmentEnd(items, avoidSegStart)], contentW, pxToPt(1)*e.scale,
+				)
 			}
 
-			segEnd := inlineSegmentEnd(items, segStart)
-			epsilon := pxToPt(1) * e.scale
-
-			seg := items[segStart:segEnd]
-			if w := avoidShortLineWidth(seg, contentW, epsilon); w > 0 && breakW > w {
-				breakW = w
+			if avoidW > 0 && breakW > avoidW {
+				breakW = avoidW
 			}
 		}
 
 		// Pack one line under current exclusion width.
 		start := idx
-		tailW, _ := tailRemaining(items, start)
-		lastLikely := tailW <= breakW+1e-6
+		lastLikely := tailFits(items, start, breakW+1e-6, negBound)
 
 		blockHyphen := true
 
@@ -1108,29 +1121,6 @@ func (e *engine) preferFloatClearForTail(
 	}
 
 	return lineY, false
-}
-
-// tailRemaining sums the advance of items[i:] up to the next hard break and
-// estimates the line height of the tail.
-func tailRemaining(items []inlineItem, i int) (float64, float64) {
-	rem := 0.0
-	estLH := 0.0
-
-	for j := i; j < len(items); j++ {
-		item := items[j]
-		if item.forceBreak {
-			// Hard break ends the tail we consider for a single-line clear.
-			break
-		}
-
-		rem += item.marginL + item.w + item.marginR
-
-		if estLH <= 0 && item.h > 0 {
-			estLH = item.h
-		}
-	}
-
-	return rem, estLH
 }
 
 // softBreakMode selects where splitTextToWidth may insert breaks inside a token.

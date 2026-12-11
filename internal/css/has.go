@@ -288,17 +288,22 @@ func matchRelativeDescendant(state MatchState, sel Selector, subject *html.Node,
 	// nesting is ever allowed.
 	singleWalk := !selectorContainsHas(sel)
 
+	// The chain walk backtracks until its leftmost element sits under the
+	// subject, so a nearer leftmost match outside it cannot hide a valid one.
+	underSubject := func(left *html.Node) bool {
+		if direct {
+			return left.Parent == subject
+		}
+
+		return isElementDescendant(left, subject)
+	}
+
 	for descendant := range elementDescendants(subject) {
 		if !chargeHasVisit(state) {
 			return false
 		}
 
-		left := relativeLeftmost(state, sel, descendant, singleWalk)
-		if left == nil {
-			continue
-		}
-
-		if (direct && left.Parent == subject) || (!direct && isElementDescendant(left, subject)) {
+		if relativeLeftmost(state, sel, descendant, singleWalk, underSubject) != nil {
 			return true
 		}
 	}
@@ -306,14 +311,17 @@ func matchRelativeDescendant(state MatchState, sel Selector, subject *html.Node,
 	return false
 }
 
-// relativeLeftmost returns the leftmost match of sel in node's subtree, or nil
-// when the two-walk path rejects node before the leftmost walk.
-func relativeLeftmost(state MatchState, sel Selector, node *html.Node, singleWalk bool) *html.Node {
+// relativeLeftmost returns a match of sel at node whose leftmost element
+// satisfies want, or nil when none exists or the two-walk path rejects node
+// before the leftmost walk.
+func relativeLeftmost(
+	state MatchState, sel Selector, node *html.Node, singleWalk bool, want func(*html.Node) bool,
+) *html.Node {
 	if !singleWalk && !state.Matches(sel, node) {
 		return nil
 	}
 
-	return leftmostMatch(state, sel, node)
+	return leftmostMatchWhere(state, sel, node, want)
 }
 
 // matchRelativeFrom checks whether sel matches with its leftmost compound equal
@@ -332,8 +340,10 @@ func matchRelativeFrom(state MatchState, sel Selector, anchor *html.Node) bool {
 	// the leftmost==anchor test without changing budget accounting.
 	singleWalk := !selectorContainsHas(sel)
 
+	isAnchor := func(left *html.Node) bool { return left == anchor }
+
 	// The anchor itself is a candidate before any of its descendants.
-	if relativeLeftmost(state, sel, anchor, singleWalk) == anchor {
+	if relativeLeftmost(state, sel, anchor, singleWalk, isAnchor) != nil {
 		return true
 	}
 
@@ -342,7 +352,7 @@ func matchRelativeFrom(state MatchState, sel Selector, anchor *html.Node) bool {
 			return false
 		}
 
-		if relativeLeftmost(state, sel, descendant, singleWalk) == anchor {
+		if relativeLeftmost(state, sel, descendant, singleWalk, isAnchor) != nil {
 			return true
 		}
 	}

@@ -1,7 +1,6 @@
 package css
 
 import (
-	"strconv"
 	"strings"
 )
 
@@ -110,7 +109,7 @@ func parseSpaceHSLAmount(raw string) (float64, bool) {
 		return parsePercentUnit(raw)
 	}
 
-	f, err := strconv.ParseFloat(raw, 64)
+	f, err := parseFiniteFloat(raw)
 
 	return f, err == nil
 }
@@ -133,12 +132,12 @@ func parseSpaceAlpha(raw string) (float64, bool) {
 	case strings.EqualFold(raw, "none"):
 		return 0, true
 	case strings.HasSuffix(raw, "%"):
-		pct, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		pct, err := parseFiniteFloat(strings.TrimSuffix(raw, "%"))
 
 		return clampAlpha(pct / percentScale), err == nil
 	}
 
-	num, err := strconv.ParseFloat(raw, 64)
+	num, err := parseFiniteFloat(raw)
 
 	return clampAlpha(num), err == nil
 }

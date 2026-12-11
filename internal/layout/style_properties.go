@@ -391,13 +391,13 @@ func applyFlexBasisProps(style *ResolvedStyle, prop, value string, fsize float64
 }
 
 func setFlexGrowValue(style *ResolvedStyle, value string) {
-	if v, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && v >= 0 {
+	if v, ok := parseFiniteFactor(value); ok {
 		style.editFlex().FlexGrow = v
 	}
 }
 
 func setFlexShrinkValue(style *ResolvedStyle, value string) {
-	if v, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil && v >= 0 {
+	if v, ok := parseFiniteFactor(value); ok {
 		style.editFlex().FlexShrink = v
 	}
 }

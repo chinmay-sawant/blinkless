@@ -450,26 +450,32 @@ func applyTranslateProperty(style *ResolvedStyle, value string, fsize float64) {
 	style.editEffects().HasTransform = true
 }
 
+// parseCSSAngle reads one <angle> and returns radians. A bare number counts as
+// degrees. Non-finite numbers are rejected. grad is tested before rad because
+// "grad" also ends in "rad".
 func parseCSSAngle(value string) (float64, bool) {
 	v := strings.ToLower(strings.TrimSpace(value))
-	if strings.HasSuffix(v, "deg") {
-		deg, err := strconv.ParseFloat(strings.TrimSuffix(v, "deg"), 64)
-		return deg * math.Pi / 180.0, err == nil
-	}
-	if strings.HasSuffix(v, "rad") {
-		rad, err := strconv.ParseFloat(strings.TrimSuffix(v, "rad"), 64)
-		return rad, err == nil
-	}
-	if strings.HasSuffix(v, "grad") {
-		grad, err := strconv.ParseFloat(strings.TrimSuffix(v, "grad"), 64)
-		return grad * math.Pi / 200.0, err == nil
-	}
-	if strings.HasSuffix(v, "turn") {
-		turn, err := strconv.ParseFloat(strings.TrimSuffix(v, "turn"), 64)
-		return turn * 2 * math.Pi, err == nil
-	}
-	if n, err := strconv.ParseFloat(v, 64); err == nil {
-		return n * math.Pi / 180.0, true
+
+	for _, unit := range [...]struct {
+		suffix string
+		toRad  float64
+	}{
+		{"deg", math.Pi / 180.0},
+		{"grad", math.Pi / 200.0},
+		{"rad", 1},
+		{"turn", 2 * math.Pi},
+		{"", math.Pi / 180.0},
+	} {
+		if !strings.HasSuffix(v, unit.suffix) {
+			continue
+		}
+
+		n, ok := parseFiniteFloat(strings.TrimSuffix(v, unit.suffix))
+		if !ok {
+			return 0, false
+		}
+
+		return n * unit.toRad, true
 	}
 
 	return 0, false

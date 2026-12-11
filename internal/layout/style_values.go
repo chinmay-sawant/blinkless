@@ -168,7 +168,7 @@ func flexSetBasis(style *ResolvedStyle, tok string, fontSize, pctBase float64) {
 }
 
 func parseFlexOne(style *ResolvedStyle, part string, fontSize, pctBase float64) {
-	if g, err := strconv.ParseFloat(part, 64); err == nil {
+	if g, ok := parseFiniteFactor(part); ok {
 		// flex: <number> → grow <number>, shrink 1, basis 0%
 		style.editFlex().FlexGrow = g
 		style.editFlex().FlexShrink = 1
@@ -187,13 +187,13 @@ func parseFlexOne(style *ResolvedStyle, part string, fontSize, pctBase float64) 
 }
 
 func parseFlexTwo(style *ResolvedStyle, parts []string, fontSize, pctBase float64) {
-	g, errG := strconv.ParseFloat(parts[0], 64)
-	if errG != nil {
+	g, okG := parseFiniteFactor(parts[0])
+	if !okG {
 		return
 	}
 
 	style.editFlex().FlexGrow = g
-	if sh, err := strconv.ParseFloat(parts[1], 64); err == nil {
+	if sh, ok := parseFiniteFactor(parts[1]); ok {
 		style.editFlex().FlexShrink = sh
 		style.editFlex().FlexBasis = -1
 		style.editFlex().FlexBasisPercent = 0
@@ -209,10 +209,10 @@ func parseFlexTwo(style *ResolvedStyle, parts []string, fontSize, pctBase float6
 }
 
 func parseFlexThree(style *ResolvedStyle, parts []string, fontSize, pctBase float64) {
-	gap, errG := strconv.ParseFloat(parts[0], 64)
-	shval, errS := strconv.ParseFloat(parts[1], 64)
+	gap, okG := parseFiniteFactor(parts[0])
+	shval, okS := parseFiniteFactor(parts[1])
 
-	if errG != nil || errS != nil {
+	if !okG || !okS {
 		return
 	}
 
@@ -724,8 +724,8 @@ func vminVmaxPt(value string, viewportW, viewportH float64) (float64, bool) {
 		return 0, false
 	}
 
-	parsed, err := strconv.ParseFloat(value, 64)
-	if err != nil {
+	parsed, ok := parseFiniteFloat(value)
+	if !ok {
 		return 0, false
 	}
 
@@ -808,8 +808,8 @@ func viewportHeightUnitPt(value string, containing float64) (float64, bool) {
 			continue
 		}
 
-		number, err := strconv.ParseFloat(strings.TrimSpace(lower[:len(lower)-len(unit)]), 64)
-		if err != nil {
+		number, ok := parseFiniteFloat(lower[:len(lower)-len(unit)])
+		if !ok {
 			return 0, false
 		}
 

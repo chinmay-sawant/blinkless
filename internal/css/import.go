@@ -22,10 +22,36 @@ func parseImportRule(src string, str *Stylesheet) (string, error) {
 		return skipAtRule(src)
 	}
 
-	media, rest := splitImportPrelude(rest)
-	str.Imports = append(str.Imports, ImportRule{URL: url, Media: media})
+	prelude, rest := splitImportPrelude(rest)
+	rule := ImportRule{URL: url, Media: prelude}
+	rule.HasLayer, rule.Layer, rule.Media = splitImportLayer(prelude)
+	str.Imports = append(str.Imports, rule)
 
 	return rest, nil
+}
+
+// splitImportLayer takes a leading layer or layer(name) off an @import
+// prelude and returns it with the media text that follows.
+func splitImportLayer(prelude string) (bool, string, string) {
+	if !hasFoldPrefix(prelude, "layer") {
+		return false, "", prelude
+	}
+
+	rest := prelude[len("layer"):]
+
+	switch {
+	case rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n' || rest[0] == '\r':
+		return true, "", strings.TrimSpace(rest)
+	case rest[0] != '(':
+		return false, "", prelude
+	}
+
+	end := strings.IndexByte(rest, ')')
+	if end < 0 {
+		return false, "", prelude
+	}
+
+	return true, strings.TrimSpace(rest[1:end]), strings.TrimSpace(rest[end+1:])
 }
 
 func importHasBlock(rest string) bool {

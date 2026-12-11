@@ -81,6 +81,41 @@ func TestCompositeGlyphCycleStops(t *testing.T) {
 	}
 }
 
+// TestCompositeGlyphFanOutIsBounded builds a glyph that includes itself twice.
+// The depth cap alone allows 2^32 calls for it, so this test hangs without the
+// component budget.
+func TestCompositeGlyphFanOutIsBounded(t *testing.T) {
+	t.Parallel()
+
+	glyf := make([]byte, 22)
+	binary.BigEndian.PutUint16(glyf[0:2], 0xFFFF)
+	binary.BigEndian.PutUint16(glyf[10:12], glyfArgsXYValues|glyfMoreComponents)
+	binary.BigEndian.PutUint16(glyf[12:14], 0)
+	binary.BigEndian.PutUint16(glyf[16:18], glyfArgsXYValues)
+	binary.BigEndian.PutUint16(glyf[18:20], 0)
+
+	loca := make([]byte, 4)
+	binary.BigEndian.PutUint16(loca[2:4], uint16(len(glyf)/2)) //nolint:gosec // the fixture glyf is 22 bytes
+
+	fnt := &Font{
+		tables:        map[string][]byte{"glyf": glyf, "loca": loca},
+		indexToLocFmt: 0,
+	}
+
+	done := make(chan int, 1)
+
+	go func() { done <- len(fnt.GlyphContours(0)) }()
+
+	select {
+	case got := <-done:
+		if got != 0 {
+			t.Fatalf("self-including composite returned %d contours", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("composite fan-out was not bounded")
+	}
+}
+
 func TestLazyFontAdvanceInPoints(t *testing.T) {
 	t.Parallel()
 

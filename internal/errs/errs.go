@@ -17,12 +17,7 @@ import "errors"
 // Parked (still in hub, need coordinated migration):
 //   - ErrNilContext (10+ consumers across load/convert/prepare/render and
 //     other packages; distinct instances would break errors.Is)
-//   - ErrNilCommand (parked; no consumer in this tree)
 var (
 	// ErrNilContext is returned when a cancellation-aware operation receives a nil context.
 	ErrNilContext = errors.New("blinkless: nil context")
-	// ErrNilCommand is a parked sentinel with no consumer in this tree.
-	//
-	// Deprecated: do not use in new code.
-	ErrNilCommand = errors.New("blinkless: nil command")
 )

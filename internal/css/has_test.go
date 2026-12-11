@@ -213,3 +213,68 @@ func TestNotMatch(t *testing.T) {
 		t.Error("p:not(.note) should match plain p")
 	}
 }
+
+func TestHasRelativeChainBacktracksToAnchor(t *testing.T) {
+	t.Parallel()
+
+	root := treeFor(t, `<html><body>
+		<div id="s"><div class="row"><div class="row"><i class="icon"></i></div></div></div>
+		<div id="n"><div class="row"><p><i class="icon"></i></p></div></div>
+		<div id="s2"><p class="x"></p><p class="x"><b class="y"></b></p></div>
+		<div id="s3"><p class="x"></p><p class="x"></p><p class="x"><b class="y"></b></p></div>
+		<div id="s4"><div class="row"><div class="row"></div><span class="row"></span></div></div>
+	</body></html>`)
+
+	cases := []struct {
+		id   string
+		sel  string
+		want bool
+	}{
+		{"s", "> .row .icon", true},
+		{"s", "> .row > .row > .icon", true},
+		{"s", "> .row > .icon", false},
+		{"n", "> .row .icon", true},
+		{"n", "> .row > .icon", false},
+		{"s", ".row .icon", true},
+		{"s2", "> .x + .x > .y", true},
+		{"s3", "> .x ~ .x > .y", true},
+		{"s3", "> .x + .x > .y", true},
+		{"s3", "> .x + .x + .x + .x > .y", false},
+		{"s4", "> .row > .row", true},
+	}
+
+	for _, tc := range cases {
+		subject := byID(root, tc.id)
+		if subject == nil {
+			t.Fatalf("missing #%s", tc.id)
+		}
+
+		sel, ok := parseSelector("#" + tc.id + ":has(" + tc.sel + ")")
+		if !ok {
+			t.Fatalf("parse failed for %q", tc.sel)
+		}
+
+		if got := Match(sel, subject); got != tc.want {
+			t.Errorf("#%s:has(%s) = %v, want %v", tc.id, tc.sel, got, tc.want)
+		}
+	}
+}
+
+func TestHasSiblingAnchorMultiPart(t *testing.T) {
+	t.Parallel()
+
+	// With "+ .a .b" the leftmost element must be the next sibling; a nearer
+	// ancestor of .b that also matches .a must not hide it.
+	root := treeFor(t, `<html><body>
+		<div id="host"></div><div class="a"><div class="a"><i class="b"></i></div></div>
+	</body></html>`)
+
+	sel, ok := parseSelector("#host:has(+ .a .b)")
+	if !ok {
+		t.Fatal("parse failed")
+	}
+
+	if !Match(sel, byID(root, "host")) {
+		t.Error("#host:has(+ .a .b) = false, want true")
+	}
+}

@@ -48,7 +48,7 @@ func scanSelectorState(sel Selector, out *StatePseudos) {
 				out.Hover = true
 			case pseudoClassActive:
 				out.Active = true
-			case pseudoClassFocus, pseudoClassFocusVisible, "focus-within":
+			case pseudoClassFocus, pseudoClassFocusVisible, pseudoClassFocusWithin:
 				out.Focus = true
 			}
 

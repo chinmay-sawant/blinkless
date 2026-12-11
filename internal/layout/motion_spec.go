@@ -381,10 +381,19 @@ func parseMotionRotate(toks []string) (motionRotate, bool) {
 	return rot, haveKind || haveAngle
 }
 
+// maxMotionShapeBytes bounds the arguments of one offset-path function. The
+// shape is built from this text, so an unbounded path() string would let one
+// declaration allocate for as long as the stylesheet is large.
+const maxMotionShapeBytes = 64 << 10
+
 // parseMotionShape reads one <offset-path> function.
 func parseMotionShape(tok string) (motionShape, bool) {
 	for _, kind := range []string{shapeKindPath, "ray", "circle", "ellipse", "inset", "polygon"} {
 		if raw, ok := funcArgs(tok, kind); ok {
+			if len(raw) > maxMotionShapeBytes {
+				return noMotionShape(), false
+			}
+
 			shape := motionShape{kind, raw}
 			_, built := shape.build(motionNormBox, motionNormBox, motionNormFontSize)
 

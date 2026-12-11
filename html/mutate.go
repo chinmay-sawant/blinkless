@@ -264,23 +264,27 @@ func (d *Document) SetInnerHTML(parentID, fragment string) (bool, error) {
 		return false, err
 	}
 
-	if len(parent.Children) == 0 && len(children) == 0 {
-		return true, nil
-	}
-
-	if len(parent.Children) > 0 {
-		dropChildrenLocked(idx, parent)
+	if isTemplate(parent) {
+		replaceTemplateContents(parent, children)
 	} else {
-		parent.ChildVersion++
-	}
-
-	if len(children) > 0 {
-		for _, child := range children {
-			child.Parent = parent
+		if len(parent.Children) == 0 && len(children) == 0 {
+			return true, nil
 		}
 
-		parent.Children = children
-		invalidateInsertedIDsLocked(idx, children...)
+		if len(parent.Children) > 0 {
+			dropChildrenLocked(idx, parent)
+		} else {
+			parent.ChildVersion++
+		}
+
+		if len(children) > 0 {
+			for _, child := range children {
+				child.Parent = parent
+			}
+
+			parent.Children = children
+			invalidateInsertedIDsLocked(idx, children...)
+		}
 	}
 
 	d.root.MutationVersion++
@@ -321,7 +325,12 @@ func (d *Document) AppendHTML(parentID, fragment string) (bool, error) {
 		child.Parent = parent
 	}
 
-	parent.Children = append(parent.Children, children...)
+	if isTemplate(parent) {
+		parent.Contents = append(parent.Contents, children...)
+	} else {
+		parent.Children = append(parent.Children, children...)
+	}
+
 	parent.ChildVersion++
 	d.root.MutationVersion++
 
@@ -413,8 +422,11 @@ func invalidateInsertedIDsLocked(idx *elementIndex, roots ...*html.Node) {
 	}
 }
 
-// parseFragmentChildren parses fragment in the context of parent and returns
-// the detached child nodes without synthetic html/head/body wrappers.
+// parseFragmentChildren parses fragment in the context of parent with the
+// engine's fragment algorithm and returns the detached child nodes. Raw text
+// and RCDATA parents (style, script, textarea, title) keep their text raw, and
+// a template parent receives the result as its contents. It fails when the
+// fragment, grafted under parent, would nest deeper than the parser accepts.
 func parseFragmentChildren(parent *html.Node, fragment string) ([]*html.Node, error) {
 	if fragment == "" {
 		return nil, nil
@@ -424,28 +436,31 @@ func parseFragmentChildren(parent *html.Node, fragment string) ([]*html.Node, er
 		return nil, fmt.Errorf("html: fragment exceeds %d byte limit", MaxParseBytes)
 	}
 
-	wrapped, path := wrapFragmentForContext(parent, fragment)
+	name, ns := "body", html.NamespaceHTML
 
-	parsed, err := html.ParseWithLimit(wrapped, len(wrapped))
-	if err != nil {
-		return nil, fmt.Errorf("html: parse fragment: %w", err)
+	var attrs []string
+
+	if parent != nil {
+		name, ns = parent.Name, parent.Namespace
+
+		parent.ForEachAttr(func(key, value string) {
+			attrs = append(attrs, key, value)
+		})
 	}
 
-	container := parsed
-	for _, tag := range path {
-		container = container.FirstChild(tag)
-		if container == nil {
-			return nil, nil
-		}
-	}
-
-	if len(container.Children) == 0 {
+	parsed := html.ParseFragment(name, ns, attrs, fragment)
+	if len(parsed.Children) == 0 {
 		return nil, nil
 	}
 
-	children := make([]*html.Node, len(container.Children))
-	copy(children, container.Children)
-	container.Children = nil
+	if depth := nodeDepth(parent) + fragmentDepth(parsed, 0); depth > html.MaxElementDepth+1 {
+		return nil, fmt.Errorf("html: fragment nests %d levels deep, over the %d level limit",
+			depth, html.MaxElementDepth)
+	}
+
+	children := make([]*html.Node, len(parsed.Children))
+	copy(children, parsed.Children)
+	parsed.Children = nil
 
 	for _, child := range children {
 		child.Parent = nil
@@ -454,31 +469,47 @@ func parseFragmentChildren(parent *html.Node, fragment string) ([]*html.Node, er
 	return children, nil
 }
 
-// wrapFragmentForContext wraps fragment in the minimal container needed for the
-// HTML parser to parse it in parent's insertion mode, and returns the tag path
-// from #document to that container.
-func wrapFragmentForContext(parent *html.Node, fragment string) (wrapped string, path []string) {
-	if parent != nil {
-		switch parent.Namespace {
-		case html.NamespaceSVG:
-			return "<body><svg>" + fragment + "</svg></body>", []string{"html", "body", "svg"}
-		case html.NamespaceMathML:
-			return "<body><math>" + fragment + "</math></body>", []string{"html", "body", "math"}
-		case html.NamespaceHTML:
-			switch parent.Name {
-			case "table":
-				return "<body><table>" + fragment + "</table></body>", []string{"html", "body", "table"}
-			case "tbody", "thead", "tfoot":
-				return "<body><table><" + parent.Name + ">" + fragment + "</" + parent.Name + "></table></body>",
-					[]string{"html", "body", "table", parent.Name}
-			case "tr":
-				return "<body><table><tbody><tr>" + fragment + "</tr></tbody></table></body>",
-					[]string{"html", "body", "table", "tbody", "tr"}
-			case "select":
-				return "<body><select>" + fragment + "</select></body>", []string{"html", "body", "select"}
-			}
-		}
+// nodeDepth counts the ancestors of node. The document root has depth 0.
+func nodeDepth(node *html.Node) int {
+	depth := 0
+
+	for ; node != nil && node.Parent != nil; node = node.Parent {
+		depth++
 	}
 
-	return "<body>" + fragment + "</body>", []string{"html", "body"}
+	return depth
+}
+
+// fragmentDepth returns how many levels the tree under node spans, where a
+// direct child of node counts as 1.
+func fragmentDepth(node *html.Node, level int) int {
+	deepest := level
+
+	for _, child := range node.Children {
+		deepest = max(deepest, fragmentDepth(child, level+1))
+	}
+
+	return deepest
+}
+
+// replaceTemplateContents detaches the old template contents and installs
+// children. Template contents are not walked by Find, so no id cache entry can
+// point into them.
+func replaceTemplateContents(parent *html.Node, children []*html.Node) {
+	for _, old := range parent.Contents {
+		old.Parent = nil
+	}
+
+	for _, child := range children {
+		child.Parent = parent
+	}
+
+	parent.Contents = children
+	parent.ChildVersion++
+}
+
+// isTemplate reports whether node is an HTML template element, whose content
+// lives in Contents rather than Children.
+func isTemplate(node *html.Node) bool {
+	return node.Namespace == html.NamespaceHTML && node.Name == "template"
 }

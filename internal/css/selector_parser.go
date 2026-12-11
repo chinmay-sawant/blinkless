@@ -413,7 +413,7 @@ func appendIsWherePseudo(part SelectorPart, name, argRaw string, insideHas bool)
 // CSS2 single-colon pseudo-elements.
 func appendSimplePseudo(part SelectorPart, name, arg string) (SelectorPart, bool) {
 	switch name {
-	case firstChildPseudo, lastChildPseudo, nthChildPseudo,
+	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo, emptyPseudo,
 		firstOfTypePseudo, lastOfTypePseudo, nthOfTypePseudo, nthLastOfTypePseudo:
 		part.Pseudos = append(part.Pseudos, pseudoClass(name, arg, nil, nil))
 	case pseudoClassLink, pseudoClassVisited:

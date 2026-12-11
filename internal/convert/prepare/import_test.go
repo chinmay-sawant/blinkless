@@ -380,3 +380,26 @@ func sheetClasses(sheets []*css.Stylesheet) []string {
 
 	return out
 }
+
+// TestCollectSheetsImportLayerKeepsRules pins that an @import with a layer()
+// prelude still loads: the layer function is not a media query.
+func TestCollectSheetsImportLayerKeepsRules(t *testing.T) {
+	t.Parallel()
+
+	for name, prelude := range map[string]string{
+		"layer name":      `layer(base)`,
+		"anonymous layer": `layer`,
+		"layer and media": `layer(base) print`,
+	} {
+		sheets, _, _ := collectImportSheets(t, importFixture{
+			html: `<html><head><style>@import url("b.css") ` + prelude + `; .from-style { color: #f00 }</style></head>` +
+				`<body></body></html>`,
+			files: map[string]string{"/b.css": `.from-b { color: #00f }`},
+			media: "print",
+		})
+
+		if got := sheetClasses(sheets); !slices.Contains(got, "from-b") {
+			t.Errorf("%s: classes = %v, want from-b kept", name, got)
+		}
+	}
+}

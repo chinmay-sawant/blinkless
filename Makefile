@@ -1,4 +1,4 @@
-.PHONY: test test-unit test-quick test-serial test-race lint lint-frontend size-check build wasm wasm-test fmt golden golden-update samples clean claim-scan catalog-check catalog-ownframe-check matrix-check final-evidence bench bench-engine fuzz-smoke vuln mod-verify
+.PHONY: bench-baseline bench-compare test test-unit test-quick test-serial test-race lint lint-frontend size-check build wasm wasm-test fmt golden golden-update samples clean claim-scan catalog-check catalog-ownframe-check matrix-check final-evidence bench bench-engine fuzz-smoke vuln mod-verify
 # Pure-Go runtime: the standard library plus the allowlisted direct modules
 # below. No cgo, browser, or native converter process is required.
 # Direct third-party requires must stay ⊆ {
@@ -180,6 +180,24 @@ bench-engine:
 	go test ./layout ./internal/layout ./internal/style -run '^$$' \
 		-bench 'Benchmark(RelayoutMedium|FlexInvoiceHeight|InvoiceScale|RelayoutStages|HoverCycle|NewDisplayForPatch|RelayoutPatchRepeat|RelayoutPatchVarying|StyleResolutionContext|NewRuleIndex|GridMemoNested)$$' \
 		-benchmem -benchtime=$(BENCH_TIME) -count=$(BENCH_COUNT)
+
+# Every benchmark, 6 runs each. bench-compare measures the working tree and
+# prints a benchstat comparison against testdata/benchmarks/baseline.txt.
+# bench-baseline rewrites that file: run it only on purpose (a new host or a Go
+# toolchain bump) and commit the result. See testdata/benchmarks/README.md.
+BENCH_PKGS = ./css ./internal/css ./internal/fonts ./internal/html ./internal/layout ./internal/style ./layout
+BENCH_FULL = go test -p 1 $(BENCH_PKGS) -run '^$$' -bench . -benchmem -benchtime=1s -count=6 -timeout 30m
+
+bench-baseline:
+	{ echo "commit: $$(git rev-parse --short HEAD)"; echo "go: $$(go version)"; \
+	  echo "host: $$(uname -sr), $$(nproc) logical CPUs"; $(BENCH_FULL); } > testdata/benchmarks/baseline.txt
+
+# benchstat drops a file's rows when its header lines (commit, host, ...) differ
+# from the other file's, so the baseline is compared without them.
+bench-compare:
+	$(BENCH_FULL) > /tmp/blinkless-bench-new.txt
+	grep -vE '^(commit|date|go|host|command|note):' testdata/benchmarks/baseline.txt > /tmp/blinkless-bench-base.txt
+	benchstat /tmp/blinkless-bench-base.txt /tmp/blinkless-bench-new.txt
 
 # Short fuzz smoke over every target in scripts/fuzz-targets.txt (also the CI
 # fuzz job). One target per go test call because -fuzz takes a single match.

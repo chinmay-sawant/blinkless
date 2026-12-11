@@ -528,6 +528,29 @@ func collectPlacedBoxes(res *ilayout.Result, zoom float64) ([]Box, []int) {
 	return boxes, parents
 }
 
+// maxCanvasPixels caps Display.Width and Height. A host multiplies the two
+// to check a memory budget, so each must stay a positive int that cannot
+// overflow in the product on a 64-bit host.
+const maxCanvasPixels = 1 << 30
+
+// canvasPixels converts a canvas extent in points to whole pixels, rounding
+// up so content is not cut, and clamps it to [0, maxCanvasPixels]. A
+// conversion of a huge or non-finite float to int is implementation defined,
+// so the clamp runs on the float. The epsilon keeps a float error such as
+// 800.0000000001 from adding a pixel.
+func canvasPixels(pt float64) int {
+	px := math.Ceil(pt*ptToPx - 1e-6)
+	if math.IsNaN(px) || px < 0 {
+		return 0
+	}
+
+	if px > maxCanvasPixels {
+		return maxCanvasPixels
+	}
+
+	return int(px)
+}
+
 // newDisplay builds the public display list from a placement.
 //
 // The retained layout state is opt-in. Without it the placement is dropped
@@ -555,8 +578,8 @@ func newDisplay(
 		Order:          order,
 		Boxes:          boxes,
 		Keyframes:      keyframesFrom(sheets),
-		Width:          int(res.Width * ptToPx),
-		Height:         int(canvasPt * ptToPx),
+		Width:          canvasPixels(res.Width),
+		Height:         canvasPixels(canvasPt),
 		PointsPerPixel: 1 / ptToPx,
 		PixelPerPoint:  ptToPx,
 		ForcedBreaks:   forced,
