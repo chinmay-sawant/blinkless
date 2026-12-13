@@ -77,8 +77,12 @@ func (e *engine) appendBackgroundImage(
 		// A fixed layer is positioned against the viewport, not the box.
 		originX, originY, originW, originH := originX, originY, originW, originH
 		if backgroundAttachmentForLayer(sty.background().BackgroundAttachment, i) == backgroundAttachFixed &&
-			e.opts.Width > 0 && e.opts.Height > 0 && boxTouchesViewport(posX, posY, width, height, e.opts.Width, e.opts.Height) {
-			originX, originY, originW, originH = 0, 0, e.opts.Width, e.opts.Height
+			e.opts.Width > 0 && e.opts.Height > 0 {
+			// A full-page capture resizes the viewport to the page, so a box
+			// below the first screen still sits inside the viewport. Grow the
+			// anchor rectangle to reach the box bottom instead of letting the
+			// layer fall outside it and paint nothing.
+			originX, originY, originW, originH = 0, 0, e.opts.Width, math.Max(e.opts.Height, posY+height)
 		}
 
 		if isGradientFunc(layer) {
@@ -586,12 +590,4 @@ func urlFunctionTarget(layer string) string {
 	}
 
 	return ""
-}
-
-// boxTouchesViewport reports whether a box overlaps the viewport rectangle at
-// the page origin. A fixed background anchored to the viewport would paint
-// nothing in a box that lies wholly outside it (the lower part of a tall page
-// captured in one image), so such a box keeps its own origin instead.
-func boxTouchesViewport(x, y, w, h, viewW, viewH float64) bool {
-	return x < viewW && x+w > 0 && y < viewH && y+h > 0
 }
