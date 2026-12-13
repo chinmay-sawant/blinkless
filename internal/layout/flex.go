@@ -1764,6 +1764,11 @@ func rowItemAlignDelta(align string, crossReverse bool, pageBox *box, hasBaselin
 
 // baselineOffset returns the item baseline's distance from its top edge.
 func baselineOffset(pageBox *box) float64 {
+	if pageBox.style != nil && pageBox.style.inlineText().BaselineSource == baselineSourceLast &&
+		pageBox.lastBaseline > pageBox.y {
+		return pageBox.lastBaseline - pageBox.y
+	}
+
 	if pageBox.firstBaseline > pageBox.y {
 		return pageBox.firstBaseline - pageBox.y
 	}

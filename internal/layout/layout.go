@@ -1998,6 +1998,9 @@ type box struct {
 	// it so the margin and padding it reports match the geometry.
 	spacing       *ResolvedStyle
 	firstBaseline float64
+	// lastBaseline is the baseline of the last line the box emitted; a flex
+	// row aligns on it when the item sets baseline-source: last.
+	lastBaseline float64
 	// table cells
 	col, span int
 	row       int // owning table row index, set once at placement

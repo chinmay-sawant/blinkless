@@ -1129,6 +1129,10 @@ func (e *engine) emitLine(
 		boxNode.firstBaseline = baseline
 	}
 
+	if boxNode != nil {
+		boxNode.lastBaseline = baseline
+	}
+
 	return lineH
 }
 

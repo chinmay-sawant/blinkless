@@ -53,6 +53,43 @@ func (e *engine) effectiveVerticalAlignShift(style *ResolvedStyle) float64 {
 		return 0
 	}
 
+	return e.verticalAlignShiftBase(style) + e.baselineShiftValue(style)
+}
+
+// baselineShiftValue maps the baseline-shift property of an inline box to a pt
+// shift where positive raises: sub and super use the vertical-align ratios, a
+// percentage is of the line height, and a length is taken as written.
+func (e *engine) baselineShiftValue(style *ResolvedStyle) float64 {
+	text := strings.ToLower(strings.TrimSpace(style.declared().BaselineShift))
+
+	switch text {
+	case "", baselineName:
+		return 0
+	case verticalAlignSub:
+		return style.FontSize * -verticalAlignSubRatio
+	case verticalAlignSuper:
+		return style.FontSize * verticalAlignSuperRatio
+	}
+
+	if strings.HasSuffix(text, "%") {
+		if percent, ok := parsePercent(text); ok {
+			return e.lineHeightOf(style) * percent / oneHundred
+		}
+
+		return 0
+	}
+
+	if length, ok := plainLength(text, style.FontSize, 0); ok {
+		return length
+	}
+
+	return 0
+}
+
+// verticalAlignShiftBase is the shift from vertical-align and
+// alignment-baseline alone.
+func (e *engine) verticalAlignShiftBase(style *ResolvedStyle) float64 {
+
 	it := style.inlineText()
 	va := it.VerticalAlign
 	if va == "" || va == baselineName {
