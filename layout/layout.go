@@ -213,6 +213,12 @@ type Options struct {
 	// NoBackground suppresses background color and background image paint
 	// operations when true. The zero value (false) paints backgrounds.
 	NoBackground bool
+
+	// IncludePagination populates Display.Pagination with the box-tree
+	// op ranges, break rules, named pages, and table/thead flags needed by
+	// paginating PDF backends. Off by default so image-only callers pay zero
+	// extra allocation.
+	IncludePagination bool
 }
 
 // CullWindow bounds the vertical band in CSS pixels that DisplayListOptions

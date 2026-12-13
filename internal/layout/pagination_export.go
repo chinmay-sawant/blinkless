@@ -1,0 +1,117 @@
+package layout
+
+import (
+	"strings"
+
+	"github.com/chinmay-sawant/blinkless/internal/html"
+)
+
+// PrintBox is one element box's print-pagination metadata in document preorder.
+// Coordinates are in canvas points (y down), matching Op coordinates.
+type PrintBox struct {
+	ParentIndex int
+	OpStart     int
+	OpEnd       int
+	X, Y, W, H  float64
+	Tag         string
+	ID          string
+	PageName    string
+	BreakBefore string
+	BreakAfter  string
+	BreakInside string
+	Orphans     int
+	Widows      int
+	IsTable     bool
+	IsThead     bool
+	IsTableRow  bool
+	IsTableCell bool
+	Fixed       bool
+	Sticky      bool
+}
+
+// PaginationMeta carries the lightweight box tree and root print properties
+// that a paginating PDF backend needs on top of Display.Ops.
+type PaginationMeta struct {
+	Boxes           []PrintBox
+	RootColorScheme string
+	RootColorAdjust string
+}
+
+// ExtractPaginationMeta snapshots the box tree and pagination flags from res
+// before res is released. Returns nil when res or res.root is nil.
+func ExtractPaginationMeta(res *Result) *PaginationMeta {
+	if res == nil || res.root == nil {
+		return nil
+	}
+
+	meta := &PaginationMeta{
+		Boxes: make([]PrintBox, 0, len(res.boxes)),
+	}
+
+	if res.root.style != nil {
+		meta.RootColorScheme = res.root.style.containment().ColorScheme
+		meta.RootColorAdjust = res.root.style.containment().ColorAdjust
+	}
+
+	var walk func(node *box, parentIdx int)
+	walk = func(node *box, parentIdx int) {
+		if node == nil {
+			return
+		}
+
+		idx := len(meta.Boxes)
+		pb := PrintBox{
+			ParentIndex: parentIdx,
+			OpStart:     node.opStart,
+			OpEnd:       node.opEnd,
+			X:           node.x,
+			Y:           node.y,
+			W:           node.w,
+			H:           node.height,
+			IsTable:     node.kind == boxKindTable,
+			IsTableCell: node.kind == boxKindCell,
+			Sticky:      node.sticky,
+		}
+
+		if node.node != nil {
+			pb.Tag = strings.ToLower(node.node.Name)
+			pb.ID = node.node.Attribute("id")
+			pb.IsThead = pb.Tag == "thead" || (pb.IsTableCell && cellInThead(node.node))
+			pb.IsTableRow = pb.Tag == "tr"
+		}
+
+		if node.style != nil {
+			frag := node.style.fragmentation()
+			pb.PageName = frag.PageName
+			pb.BreakBefore = frag.PageBreakBefore
+			pb.BreakAfter = frag.PageBreakAfter
+			pb.BreakInside = frag.PageBreakInside
+			pb.Orphans = frag.Orphans
+			pb.Widows = frag.Widows
+			pb.Fixed = node.style.Position == positionFixed
+		}
+
+		meta.Boxes = append(meta.Boxes, pb)
+
+		for _, child := range node.children {
+			walk(child, idx)
+		}
+	}
+
+	walk(res.root, -1)
+
+	return meta
+}
+
+func cellInThead(cell *html.Node) bool {
+	for cur := cell.Parent; cur != nil; cur = cur.Parent {
+		switch strings.ToLower(cur.Name) {
+		case "thead":
+			return true
+		case "table", "tbody", "tfoot":
+			return false
+		}
+	}
+
+	return false
+}

@@ -113,6 +113,13 @@ type DisplayPoint = ilayout.DisplayPoint
 // DisplayPath is straight-edged drawing geometry attached to an operation.
 type DisplayPath = ilayout.DisplayPath
 
+// PrintBox is one element box's print-pagination metadata in document preorder.
+type PrintBox = ilayout.PrintBox
+
+// PaginationMeta carries the box tree and root print properties needed by a
+// paginating PDF backend on top of Display.Ops.
+type PaginationMeta = ilayout.PaginationMeta
+
 // GlyphBasis describes the local direction and scale of a projected text run.
 type GlyphBasis = ilayout.GlyphBasis
 
@@ -248,6 +255,10 @@ type Display struct {
 	// padding, border, and background. A paginator keeps a range on one page
 	// when the range fits that page and lets taller ranges split.
 	KeepTogether [][2]float64
+
+	// Pagination holds the opt-in print-pagination box tree and root print
+	// properties populated when Options.IncludePagination is true.
+	Pagination *PaginationMeta
 
 	// result keeps the placement this display list was built from. A host
 	// that edits the tree and asks for one element's patch hands it back to
@@ -398,6 +409,9 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 	forced, keep := ilayout.PageBreaks(res, heightPt)
 
 	displayList := newDisplay(res, styled.Sheets, canvasPt, forced, keep, zoom, options.RetainState)
+	if options.IncludePagination {
+		displayList.Pagination = ilayout.ExtractPaginationMeta(res)
+	}
 
 	if !options.RetainState {
 		res.Release()
