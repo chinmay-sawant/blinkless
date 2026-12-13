@@ -1431,6 +1431,15 @@ func (e *engine) popZ(scope blendScope, boxNode *box) {
 
 		if boxNode != nil {
 			e.patchGroupMark(endMark, boxNode.x, boxNode.y, boxNode.w, boxNode.height)
+			// Keep the group's begin/end markers inside boxNode's op range so
+			// later parent-level shifts (flex/grid alignment, floats, multicol)
+			// translate the backdrop-filter and mask bounds with the box.
+			if boxNode.opEnd < boxNode.opStart || scope.beginMark < boxNode.opStart {
+				boxNode.opStart = scope.beginMark
+			}
+			if endMark > boxNode.opEnd {
+				boxNode.opEnd = endMark
+			}
 		}
 	}
 

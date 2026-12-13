@@ -272,6 +272,7 @@ func (e *engine) clipBorderOps(ops []Op, start int, sty *ResolvedStyle, posX, po
 	}
 
 	spans, cut := borderEdgeSpans(sty, wid, height)
+	anyCut := cut[0] || cut[1] || cut[2] || cut[3]
 
 	out := make([]Op, 0, len(ops)+4)
 	out = append(out, ops[:start]...)
@@ -280,7 +281,20 @@ func (e *engine) clipBorderOps(ops []Op, start int, sty *ResolvedStyle, posX, po
 		line := ops[index]
 
 		side, ok := borderOpSide(line, posX, posY, wid, height)
-		if !ok || !cut[side] {
+		if !ok {
+			out = append(out, line)
+
+			continue
+		}
+
+		// Inset every border side of a clipped box so square line caps stay
+		// inside each segment's [From, To] span instead of projecting half
+		// the stroke width into the gap, while keeping all four corners flush.
+		if anyCut && line.LineInset == 0 {
+			line.LineInset = borderClipSideLineInset(side)
+		}
+
+		if !cut[side] {
 			out = append(out, line)
 
 			continue
@@ -290,6 +304,21 @@ func (e *engine) clipBorderOps(ops []Op, start int, sty *ResolvedStyle, posX, po
 	}
 
 	return out
+}
+
+func borderClipSideLineInset(side int) uint8 {
+	switch side {
+	case borderSideTop:
+		return LineInsetTop
+	case borderSideRight:
+		return LineInsetRight
+	case borderSideBottom:
+		return LineInsetBottom
+	case borderSideLeft:
+		return LineInsetLeft
+	default:
+		return 0
+	}
 }
 
 // borderEps is how far a line may sit from an edge and still belong to it.
