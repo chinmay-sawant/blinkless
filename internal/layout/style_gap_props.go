@@ -28,8 +28,51 @@ func parseGapComponent(tok string, fsize, viewportW float64) (float64, bool, boo
 	return 0, false, false
 }
 
+func splitTopLevelWhitespace(value string) []string {
+	var parts []string
+
+	depth := 0
+	start := -1
+
+	for idx := range len(value) {
+		currByte := value[idx]
+
+		switch {
+		case currByte == '(':
+			depth++
+
+			if start < 0 {
+				start = idx
+			}
+		case currByte == ')':
+			if depth > 0 {
+				depth--
+			}
+
+			if start < 0 {
+				start = idx
+			}
+		case currByte == ' ' || currByte == '\t' || currByte == '\n' || currByte == '\r' || currByte == '\f':
+			if depth == 0 && start >= 0 {
+				parts = append(parts, value[start:idx])
+				start = -1
+			}
+		default:
+			if start < 0 {
+				start = idx
+			}
+		}
+	}
+
+	if start >= 0 {
+		parts = append(parts, value[start:])
+	}
+
+	return parts
+}
+
 func applyGapShorthand(style *ResolvedStyle, value string, fsize, viewportW float64) bool {
-	parts := strings.Fields(strings.TrimSpace(value))
+	parts := splitTopLevelWhitespace(strings.TrimSpace(value))
 	switch len(parts) {
 	case 1:
 		v, isNormal, ok := parseGapComponent(parts[0], fsize, viewportW)

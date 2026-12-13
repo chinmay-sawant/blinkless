@@ -9,24 +9,34 @@ import (
 // PrintBox is one element box's print-pagination metadata in document preorder.
 // Coordinates are in canvas points (y down), matching Op coordinates.
 type PrintBox struct {
-	ParentIndex int
-	OpStart     int
-	OpEnd       int
-	X, Y, W, H  float64
-	Tag         string
-	ID          string
-	PageName    string
-	BreakBefore string
-	BreakAfter  string
-	BreakInside string
-	Orphans     int
-	Widows      int
-	IsTable     bool
-	IsThead     bool
-	IsTableRow  bool
-	IsTableCell bool
-	Fixed       bool
-	Sticky      bool
+	ParentIndex      int
+	OpStart          int
+	OpEnd            int
+	X, Y, W, H       float64
+	Tag              string
+	ID               string
+	Display          string
+	FlexWrap         string
+	Position         string
+	Float            string
+	PageName         string
+	BreakBefore      string
+	BreakAfter       string
+	BreakInside      string
+	MarginBreak      string
+	MarginTop        float64
+	PaddingBottom    float64
+	StyleHeight      float64
+	StyleHeightPct   float64
+	Orphans          int
+	Widows           int
+	IsTable          bool
+	IsThead          bool
+	IsTableRow       bool
+	IsTableCell      bool
+	Fixed            bool
+	Sticky           bool
+	HasCalloutChrome bool
 }
 
 // PaginationMeta carries the lightweight box tree and root print properties
@@ -82,13 +92,26 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 
 		if node.style != nil {
 			frag := node.style.fragmentation()
+			flx := node.style.flex()
+			bdr := node.style.borders()
+			pb.Display = node.style.Display
+			pb.FlexWrap = flx.FlexWrap
+			pb.Position = node.style.Position
+			pb.Float = node.style.Float
 			pb.PageName = frag.PageName
 			pb.BreakBefore = frag.PageBreakBefore
 			pb.BreakAfter = frag.PageBreakAfter
 			pb.BreakInside = frag.PageBreakInside
+			pb.MarginBreak = frag.MarginBreak
+			pb.MarginTop = node.style.MarginTop
+			pb.PaddingBottom = node.style.PaddingBottom
+			pb.StyleHeight = node.style.Height
+			pb.StyleHeightPct = node.style.HeightPercent
 			pb.Orphans = frag.Orphans
 			pb.Widows = frag.Widows
 			pb.Fixed = node.style.Position == positionFixed
+			pb.HasCalloutChrome = (bdr.BorderRadius > 0 || bdr.BorderRadiusPercent > 0 || node.style.BGColor[3] > 0) &&
+				bdr.BorderLeft.Style == solidKeyword && bdr.BorderLeft.Width > 2
 		}
 
 		meta.Boxes = append(meta.Boxes, pb)
