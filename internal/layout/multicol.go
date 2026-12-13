@@ -130,14 +130,16 @@ func (e *engine) buildMulticol(node *html.Node, style ResolvedStyle, availW, x, 
 		return e.flowMulticolSingleColumn(boxNode, node, style, contentX, contentW, yPos, curY, contentStart)
 	}
 
-	for _, seg := range e.collectMulticolSegs(node) {
+	segs := e.collectMulticolSegs(node)
+
+	for segIdx, seg := range segs {
 		if seg.spanner {
 			curY = e.flowMulticolSpanner(boxNode, seg.nodes, contentW, contentX, yPos, curY)
 
 			continue
 		}
 
-		curY = e.flowMulticolSegment(boxNode, seg.nodes, style, nCols, colW, gap, contentX, yPos, curY)
+		curY = e.flowMulticolSegment(boxNode, seg.nodes, style, nCols, colW, gap, contentX, yPos, curY, segIdx+1 < len(segs))
 	}
 
 	e.deferFloatsToColumns(boxNode, contentX, colW, gap, nCols)
@@ -521,7 +523,7 @@ func columnWidth(n int, avail, gap float64) float64 {
 // new multicol line on the next page when the current line would cross a page
 // boundary. Returns the advanced content-relative cy.
 func (e *engine) flowMulticolSegment(
-	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY float64,
+	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY float64, hasMore bool,
 ) float64 {
 	if nCols < 1 {
 		nCols = 1
@@ -553,11 +555,11 @@ func (e *engine) flowMulticolSegment(
 			maxColH, _, _ = e.multicolColumnHeight(items, 0, style, balance, definiteH, padTop, yPos, curY, pageH)
 		}
 		lineTop := yPos + curY
-		lineH := e.placeMulticolAnonColumns(
+		lineH, occupied := e.placeMulticolAnonColumns(
 			parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance,
 		)
 		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
-		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH)
+		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore)
 
 		return curY + lineH
 	}
@@ -598,11 +600,12 @@ func (e *engine) flowMulticolSegment(
 		}
 
 		lineTop := yPos + curY
-		lineH, placed := e.placeMulticolLine(
+		lineH, placed, occupied := e.placeMulticolLine(
 			parent, batch, style, nCols, colW, gap, contentX, yPos, curY, maxColH, definiteH, balance, totalH,
 		)
 		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
-		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH)
+		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied,
+			hasMore || idx < len(items) || placed < len(batch))
 		curY += lineH
 
 		if placed < len(batch) {
@@ -630,13 +633,13 @@ func isAnonymousMulticolItem(n *html.Node) bool {
 func (e *engine) placeMulticolAnonColumns(
 	parent *box, item multicolItem, style ResolvedStyle,
 	nCols int, colW, gap, contentX, yPos, curY, maxColH float64, balance bool,
-) float64 {
+) (float64, []bool) {
 	if nCols < 1 {
 		nCols = 1
 	}
 	cblock := e.build(item.n, colW, contentX, yPos+curY)
 	if cblock == nil {
-		return 0
+		return 0, nil
 	}
 	if parent != nil {
 		parent.children = append(parent.children, cblock)
@@ -645,7 +648,7 @@ func (e *engine) placeMulticolAnonColumns(
 	top := yPos + curY
 	totalH := cblock.height
 	if totalH <= 0 {
-		return 0
+		return 0, nil
 	}
 
 	// Balanced auto-height: even split of the strip. When maxColH is finite
@@ -782,7 +785,12 @@ func (e *engine) placeMulticolAnonColumns(
 	// walk children and would otherwise reserve blank pages.
 	cblock.height = used
 
-	return used
+	occupied := make([]bool, nCols)
+	for i := range colMinY {
+		occupied[i] = !math.IsInf(colMinY[i], 1)
+	}
+
+	return used, occupied
 }
 
 // measureMulticolItems measures each in-flow element child at the column width.
@@ -922,7 +930,7 @@ func collectMulticolBatch(items []multicolItem, idx int, maxColH, capacity float
 func (e *engine) placeMulticolLine(
 	parent *box, items []multicolItem, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY, maxColH, definiteH float64,
 	balance bool, totalH float64,
-) (float64, int) {
+) (float64, int, []bool) {
 	colX := func(c int) float64 {
 		return contentX + float64(c)*(colW+gap)
 	}
@@ -959,7 +967,7 @@ func (e *engine) placeMulticolLine(
 		}
 
 		if col >= nCols {
-			return multicolStackHeight(colHeights), i
+			return multicolStackHeight(colHeights), i, multicolOccupied(colHeights, nCols)
 		}
 		// The last column cannot overflow the page remainder or an explicit
 		// column-height row: an item that does not fit starts the next
@@ -971,7 +979,7 @@ func (e *engine) placeMulticolLine(
 		canWrapRow := style.columns().ColumnHeight >= 0 || maxColH < definiteH-1e-6 || definiteH < 0
 		if canWrapRow && col == nCols-1 && colHeights[col] > 0 && item.h <= maxColH+1e-6 &&
 			colHeights[col]+item.h > maxColH+1e-6 {
-			return multicolStackHeight(colHeights), i
+			return multicolStackHeight(colHeights), i, multicolOccupied(colHeights, nCols)
 		}
 
 		kept := e.keptBreakMargin(st, col, colHeights[col])
@@ -991,7 +999,17 @@ func (e *engine) placeMulticolLine(
 		}
 	}
 
-	return multicolStackHeight(colHeights), len(items)
+	return multicolStackHeight(colHeights), len(items), multicolOccupied(colHeights, nCols)
+}
+
+// multicolOccupied reports which columns received stacked content.
+func multicolOccupied(colHeights []float64, nCols int) []bool {
+	occupied := make([]bool, nCols)
+	for i := range occupied {
+		occupied[i] = i < len(colHeights) && colHeights[i] > 0
+	}
+
+	return occupied
 }
 
 // multicolStackHeight returns the tallest column stack.
@@ -1133,7 +1151,7 @@ func (e *engine) measureMulticolChildHeight(n *html.Node, availW float64) float6
 // ends of column-rule-inset-cap: cap-start moves the top end down, cap-end
 // moves the bottom end up. A collapsed segment (start >= end) paints
 // nothing.
-func (e *engine) emitColumnRules(style ResolvedStyle, contentX, colW, gap float64, nCols int, yTop, lineH float64) {
+func (e *engine) emitColumnRules(style ResolvedStyle, contentX, colW, gap float64, nCols int, yTop, lineH float64, occupied []bool, hasMore bool) {
 	if e == nil || e.noEmit || nCols <= 1 || lineH <= 0 {
 		return
 	}
@@ -1161,10 +1179,38 @@ func (e *engine) emitColumnRules(style ResolvedStyle, contentX, colW, gap float6
 	}
 
 	for i := 0; i < nCols-1; i++ {
+		if !columnRuleGapPaints(&style, occupied, hasMore, i) {
+			continue
+		}
+
 		ruleX := contentX + float64(i+1)*(colW+gap) - gap/2
 		e.emitBorderLine(ruleX, ruleTop, 0, ruleEnd-ruleTop, ruleW, style.columns().ColumnRuleStyle, col[0], col[1], col[2])
 	}
-	e.emitColumnRuleEdges(&style, contentX, contentX+float64(nCols)*colW+float64(nCols-1)*gap, ruleTop, ruleEnd, ruleW)
+}
+
+// columnRuleGapPaints reports whether the gap between columns i and
+// i+1 paints under column-rule-visibility-items: all always paints,
+// around when either neighboring column is occupied, and between or
+// normal (the multicol initial) only when both are occupied. More
+// content in later lines counts as occupied. A nil occupancy slice
+// (unknown) paints every gap. Outer content edges are not gaps and
+// never paint (css-gaps-1 section 3.4).
+func columnRuleGapPaints(style *ResolvedStyle, occupied []bool, hasMore bool, i int) bool {
+	if occupied == nil {
+		return true
+	}
+
+	left := hasMore || i < len(occupied) && occupied[i]
+	right := hasMore || i+1 < len(occupied) && occupied[i+1]
+
+	switch style.declared().ColumnRuleVisibilityItems {
+	case rowRuleVisibilityAll:
+		return true
+	case rowRuleVisibilityAround:
+		return left || right
+	default:
+		return left && right
+	}
 }
 
 // columnRuleCapInset resolves one column-rule cap inset for a multicol

@@ -34,6 +34,8 @@ type opExtra struct {
 	// TextStrokeAlpha is the alpha of the outline color. 0 means unset (opaque);
 	// a fully transparent outline stores minTextAlpha.
 	TextStrokeAlpha float64
+	// TextWordSpacing is extra advance after each space in points.
+	TextWordSpacing float64
 	// TextFill and TextStrokeFill are the gradient images that paint the
 	// glyphs and the outline of a text op (text_fill.go). Nil for a flat run.
 	TextFill       *TextFill
@@ -109,6 +111,27 @@ func (op Op) detachedExtraCopy() *opExtra {
 	cp.CornerPath = cloneCornerPath(cp.CornerPath)
 
 	return &cp
+}
+
+func (op Op) withWordSpacing(points float64) Op {
+	if points == 0 {
+		return op
+	}
+
+	extra := op.detachedExtraCopy()
+	extra.TextWordSpacing = points
+	op.opExtra = extra
+
+	return op
+}
+
+// TextWordSpacing returns the op's word spacing in points, 0 when unset.
+func (op Op) TextWordSpacing() float64 {
+	if op.opExtra == nil {
+		return 0
+	}
+
+	return op.opExtra.TextWordSpacing
 }
 
 func (op *Op) bindEmptyExtra() {

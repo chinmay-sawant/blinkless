@@ -84,22 +84,6 @@ func (e *engine) emitFlexRowGapRules(
 		e.emitRowGapRule(*style, contentX, contentW, bottom, top-bottom)
 	}
 
-	if !rowRulePaintsAround(*style) {
-		return
-	}
-
-	_, _, okFirst := flexLineChildSpan(parent, placed[0])
-	_, _, okLast := flexLineChildSpan(parent, placed[len(placed)-1])
-
-	if !okFirst || !okLast {
-		return
-	}
-
-	firstTop, _, _ := flexLineChildSpan(parent, placed[0])
-	_, lastBottom, _ := flexLineChildSpan(parent, placed[len(placed)-1])
-
-	e.emitRowRuleLine(*style, contentX, contentW, firstTop)
-	e.emitRowRuleLine(*style, contentX, contentW, lastBottom)
 }
 
 // flexLineChildSpan reports one flex line's top and bottom from the
@@ -183,14 +167,41 @@ const rowRuleVisibilityAll = "all"
 
 const gapCenter = 0.5
 
-// rowRulePaintsAround reports whether a rule is also drawn on the content edges.
-func rowRulePaintsAround(style ResolvedStyle) bool {
-	switch style.columns().RowRuleVisibility {
-	case rowRuleVisibilityAround, rowRuleVisibilityAll:
+// gridGapPaints reports whether a grid gap paints under a
+// rule-visibility-items value: all and normal (the grid initial)
+// always paint, around when either adjacent track is occupied,
+// between only when both are. Outer content edges are not gaps
+// and never reach this filter (css-gaps-1 section 3.4).
+func gridGapPaints(vis string, before, after bool) bool {
+	switch vis {
+	case rowRuleVisibilityAll, "normal", "":
 		return true
+	case rowRuleVisibilityAround:
+		return before || after
 	default:
-		return false
+		return before && after
 	}
+}
+
+// gridOccupiedTracks reports which row (or column) tracks hold any
+// placed cell, span-aware and bounds-guarded.
+func gridOccupiedTracks(placed []gridCell, tracks int, rowAxis bool) []bool {
+	occupied := make([]bool, tracks)
+
+	for _, cell := range placed {
+		start, span := cell.col, cell.colSpan
+		if rowAxis {
+			start, span = cell.row, cell.rowSpan
+		}
+
+		for track := start; track < start+span && track < tracks; track++ {
+			if track >= 0 {
+				occupied[track] = true
+			}
+		}
+	}
+
+	return occupied
 }
 
 // rowRuleInsets is the inset set for row rules.
@@ -432,15 +443,13 @@ func (e *engine) paintGridRowRules(
 	style ResolvedStyle, placed []gridCell, contentX, contentW float64,
 	cols []float64, columnGap float64, rowYs, rows []float64, posY float64,
 ) {
-	if rowRulePaintsAround(style) {
-		top := posY + rowYs[0]
-		bottom := posY + rowYs[len(rows)-1] + rows[len(rows)-1]
-
-		e.emitRowRuleLine(style, contentX, contentW, top)
-		e.emitRowRuleLine(style, contentX, contentW, bottom)
-	}
+	occupiedRows := gridOccupiedTracks(placed, len(rows), true)
 
 	for index := range len(rows) - 1 {
+		if !gridGapPaints(style.columns().RowRuleVisibility, occupiedRows[index], occupiedRows[index+1]) {
+			continue
+		}
+
 		gapTop := posY + rowYs[index] + rows[index]
 		gap := posY + rowYs[index+1] - gapTop
 
@@ -510,12 +519,17 @@ func (e *engine) paintGridColumnRules(
 	insets := columnRuleInsets(style)
 	crossRuleW := e.scalePt(style.columns().RowRuleWidth)
 
+	occupiedCols := gridOccupiedTracks(placed, len(cols), false)
 	cursor := contentX
 
 	for index := range len(cols) - 1 {
 		cursor += cols[index]
 		center := cursor + columnGap*gapCenter
 		cursor += columnGap
+
+		if !gridGapPaints(style.declared().ColumnRuleVisibilityItems, occupiedCols[index], occupiedCols[index+1]) {
+			continue
+		}
 
 		segments := e.gapRuleSegments(&gapRuleGeometry{
 			bounds:     [2]float64{top, bottom},
@@ -529,7 +543,6 @@ func (e *engine) paintGridColumnRules(
 		e.emitColumnRuleSegments(style, center, segments, ruleW)
 	}
 
-	e.emitColumnRuleEdges(&style, contentX, cursor+cols[len(cols)-1], top, bottom, ruleW)
 }
 
 // emitColumnRuleSegments paints the vertical segments of one column rule.

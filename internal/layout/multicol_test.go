@@ -663,7 +663,7 @@ func TestMulticolFlexStretchBalanceNoPageSnap(t *testing.T) {
 // the same content height. Painting the same result at 842 would split
 // column rules and text at a boundary the layout never snapped to.
 
-func TestMulticolOuterRuleVisibilityPaddingGutter(t *testing.T) {
+func TestMulticolVisibilityAllPaintsGapOnly(t *testing.T) {
 	t.Parallel()
 
 	res := layoutHTML(t, `<html><body style="margin:0"><div id="mc" style="width:240px;padding:2px 10px;`+
@@ -683,34 +683,17 @@ func TestMulticolOuterRuleVisibilityPaddingGutter(t *testing.T) {
 		}
 	}
 
-	if len(ruleXs) != 3 {
-		t.Fatalf("expected 3 column rules (left, center, right), got %d (%v)", len(ruleXs), ruleXs)
+	// css-gaps-1 3.4: outer content edges are not gaps and never
+	// paint, whatever the visibility value. With both columns
+	// occupied, all paints the single centre gap rule only.
+	if len(ruleXs) != 1 {
+		t.Fatalf("expected 1 column rule (centre gap only), got %d (%v)", len(ruleXs), ruleXs)
 	}
 
-	minX, maxX := ruleXs[0], ruleXs[0]
-	for _, x := range ruleXs[1:] {
-		if x < minX {
-			minX = x
-		}
-		if x > maxX {
-			maxX = x
-		}
-	}
+	center := (contentLeft + contentRight) / 2
 
-	if minX >= contentLeft-0.5 {
-		t.Errorf("outer left rule X = %.2f overlaps contentLeft %.2f (want offset into left padding gutter)", minX, contentLeft)
-	}
-
-	if minX <= mc.x {
-		t.Errorf("outer left rule X = %.2f fell outside box left %.2f", minX, mc.x)
-	}
-
-	if maxX <= contentRight+0.5 {
-		t.Errorf("outer right rule X = %.2f overlaps contentRight %.2f (want offset into right padding gutter)", maxX, contentRight)
-	}
-
-	if maxX >= mc.x+mc.w {
-		t.Errorf("outer right rule X = %.2f fell outside box right %.2f", maxX, mc.x+mc.w)
+	if math.Abs(ruleXs[0]-center) > 1 {
+		t.Errorf("centre rule X = %.2f, want near %.2f", ruleXs[0], center)
 	}
 }
 

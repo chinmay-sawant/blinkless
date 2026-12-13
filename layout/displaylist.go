@@ -948,6 +948,14 @@ func DisplayFakeBold(op *DisplayOp) bool {
 	return ilayout.FakeBoldFor(op)
 }
 
+// DisplayWordSpacing returns the extra advance after each space in a
+// text op, in points, or 0 when the run declares no word-spacing. A
+// host painter adds it after every space glyph on top of the normal
+// advance and any letter-spacing.
+func DisplayWordSpacing(op *DisplayOp) float64 {
+	return op.TextWordSpacing()
+}
+
 // DisplayTransformText applies the CSS text-transform named by an op and
 // returns the text to draw. It returns the input unchanged for "none" and for
 // an unrecognized value.

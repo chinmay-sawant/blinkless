@@ -1,12 +1,15 @@
 package layout
 
 import (
+	"math"
+
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
 // box-decoration-break for a wrapping inline on one canvas. Column and page
 // fragments are not sliced here. slice (the initial value, including an
-// empty field) keeps one background for the whole inline element. clone
+// empty field) keeps one background per line for the whole inline
+// element. clone
 // paints the background, padding, and border on each wrapped fragment.
 // applyAdvancedProps rejects any other token and leaves the previous value.
 
@@ -106,8 +109,10 @@ func (e *engine) markInlineChrome(node *html.Node, out *[]inlineItem, start int)
 }
 
 // paintInlineDecorationBreak paints one inline fragment's box. clone repeats
-// the full chrome. slice emits the background on the first fragment and
-// grows that one fill across later fragments of the same element.
+// the full chrome. slice emits the background on the first fragment of each
+// line and grows that one fill across later fragments on the same line;
+// a fragment on a new line starts a fresh fill instead of growing the
+// first into a union box that would rewind over preceding text.
 func (e *engine) paintInlineDecorationBreak(
 	item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64,
 ) {
@@ -135,8 +140,9 @@ func (e *engine) paintInlineDecorationBreak(
 	e.paintFirstInlineFragment(item, leftX, baseline, ascent, descent, contentWidth)
 }
 
-// paintFirstInlineFragment paints the first slice fragment of an element and
-// records its background fill as the one later fragments grow.
+// paintFirstInlineFragment paints the first slice fragment of an element
+// on its line and records its background fill as the one later fragments
+// on that line grow.
 func (e *engine) paintFirstInlineFragment(
 	item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64,
 ) {
@@ -172,6 +178,10 @@ func (e *engine) expandInlineDecorationFill(id int, boxX, boxY, boxW, boxH float
 	}
 
 	if state.fill < 0 || state.fill >= len(e.ops) || e.ops[state.fill].Kind != OpFillRect {
+		return false
+	}
+
+	if math.Abs(boxY-e.ops[state.fill].Y) > layoutCoordEpsilon {
 		return false
 	}
 
@@ -216,7 +226,7 @@ func growDecorFill(paintOp *Op, boxX, boxY, boxW, boxH float64) {
 }
 
 // paintInlineDecorationBorder paints the border of one slice fragment.
-// The background stays the single fill opened on the first fragment.
+// The background stays the fill opened on the first fragment of its line.
 func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, boxW, boxH float64) {
 	if style == nil || !inlineHasBorder(style) {
 		return

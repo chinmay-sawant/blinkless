@@ -946,7 +946,7 @@ func (e *engine) layoutBlockChild(
 		return curY, 0, nil
 	}
 
-	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW)
+	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW, node, posY)
 }
 
 // finishBlockChild returns the flow position after a built block child. A
@@ -956,6 +956,7 @@ func (e *engine) layoutBlockChild(
 func (e *engine) finishBlockChild(
 	cblock *box, cstate *ResolvedStyle, floats *floatState,
 	entryCurY, prevBottom, curY, contentX, contentW float64,
+	node *html.Node, posY float64,
 ) (float64, float64, *box) {
 	if exclusionApplies(cstate) && floats != nil {
 		floats.placeExclusion(
@@ -967,6 +968,20 @@ func (e *engine) finishBlockChild(
 	}
 
 	stepAdvance := e.applyBlockStep(cblock, cstate)
+
+	// box-snap (box_snap_apply.go): shift the whole box so its
+	// snapped anchor lands on the direct parent grid. Zero when
+	// box-snap is unset or none, so flow is untouched then.
+	if shift := e.boxSnapShift(node, cstate, cblock, posY); shift > 0 {
+		cblock.y += shift
+		e.shiftBoxOps(cblock, 0, shift)
+
+		if cblock.firstBaseline > 0 {
+			cblock.firstBaseline += shift
+		}
+
+		stepAdvance += shift
+	}
 
 	return curY + cblock.height + stepAdvance, e.scalePt(cstate.MarginBottom), cblock
 }

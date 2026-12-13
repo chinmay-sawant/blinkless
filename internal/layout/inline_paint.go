@@ -454,6 +454,7 @@ func (e *engine) emitInlineTextRun(
 	}
 
 	textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, paintBaseline)
+	textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
 	e.add(textOp)
 
 	if item.href != "" {

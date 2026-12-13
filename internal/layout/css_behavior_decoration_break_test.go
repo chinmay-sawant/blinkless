@@ -11,9 +11,9 @@ import (
 // testdata/css/v012/box-decoration-break/page.html and lays it out with
 // layoutHTML.
 //
-// slice paints one red fill that covers every wrapped line of that phrase.
-// clone paints one red fill per line. Each clone fill is about one line
-// tall, and wider than its glyphs by the padding and the border.
+// slice paints one red fill per wrapped line of that phrase, as clone
+// does. Each fill is about one line tall, and wider than its glyphs by
+// the padding and the border.
 func TestBehaviorBoxDecorationBreakClonePaintsEachFragment(t *testing.T) {
 	t.Parallel()
 
@@ -31,15 +31,13 @@ func TestBehaviorBoxDecorationBreakClonePaintsEachFragment(t *testing.T) {
 		t.Fatalf("slice lines = %d, want a wrap", len(sliceText))
 	}
 
-	if len(sliceFills) != 1 {
-		t.Fatalf("slice red fills = %d, want 1", len(sliceFills))
+	if len(sliceFills) != len(sliceText) {
+		t.Fatalf("slice red fills = %d, lines = %d, want one fill per line", len(sliceFills), len(sliceText))
 	}
 
-	sliceFill := sliceFills[0]
-
-	for _, text := range sliceText {
-		if !decorationBreakFillHitsText(sliceFill, []Op{text}) {
-			t.Fatalf("slice fill misses %q at y=%.2f", text.Text, text.Y)
+	for idx, text := range sliceText {
+		if !decorationBreakFillHitsText(sliceFills[idx], []Op{text}) {
+			t.Fatalf("slice fill %d misses %q at y=%.2f", idx, text.Text, text.Y)
 		}
 	}
 
@@ -58,9 +56,9 @@ func TestBehaviorBoxDecorationBreakClonePaintsEachFragment(t *testing.T) {
 		text := cloneText[idx]
 		fill := cloneFills[idx]
 
-		if fill.H >= sliceFill.H {
-			t.Fatalf("clone %q fill height %.2f is not one line; slice bar is %.2f",
-				text.Text, fill.H, sliceFill.H)
+		if !near(fill.H, sliceFills[idx].H+pxToPt(2)+pxToPt(2)) {
+			t.Fatalf("clone %q fill height %.2f, want slice line fill height %.2f plus borders",
+				text.Text, fill.H, sliceFills[idx].H)
 		}
 
 		if !near(fill.W, text.W+chromeW) {
@@ -154,4 +152,53 @@ func decorationBreakFillHitsText(fill Op, texts []Op) bool {
 	}
 
 	return false
+}
+
+// TestBehaviorBoxDecorationBreakSliceNoBleedBeforeSpan: a slice span
+// that starts mid-line and wraps paints one fill per line at the
+// fragment x; no fill covers the preceding word on the first line.
+func TestBehaviorBoxDecorationBreakSliceNoBleedBeforeSpan(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0">`+
+		`<p style="margin:0;width:160px">pre `+
+		`<span style="background:red;padding:2px;border:1px solid blue">wordone wordtwo</span>`+
+		`</p></body></html>`)
+
+	var preOp *Op
+
+	var fills []Op
+
+	var spanTexts []Op
+
+	for idx := range res.Ops {
+		op := &res.Ops[idx]
+		if op.Kind == OpText && strings.TrimSpace(op.Text) == "pre" {
+			preOp = op
+		}
+		if decorationBreakRedFill(*op) {
+			fills = append(fills, *op)
+		}
+		if op.Kind == OpText && strings.Contains(op.Text, "word") {
+			spanTexts = append(spanTexts, *op)
+		}
+	}
+
+	if preOp == nil {
+		t.Fatal("no pre text op")
+	}
+
+	if len(spanTexts) < 2 {
+		t.Fatalf("span text ops = %d, want a wrap onto two lines", len(spanTexts))
+	}
+
+	if len(fills) != len(spanTexts) {
+		t.Fatalf("slice fills = %d, span lines = %d, want one fill per line", len(fills), len(spanTexts))
+	}
+
+	for _, fill := range fills {
+		if decorationBreakFillHitsText(fill, []Op{*preOp}) {
+			t.Errorf("slice fill at x=%.2f covers preceding word %q", fill.X, preOp.Text)
+		}
+	}
 }
