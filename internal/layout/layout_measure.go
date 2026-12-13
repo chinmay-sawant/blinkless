@@ -72,11 +72,50 @@ func (e *engine) measureCellMinMax(node *html.Node, style *ResolvedStyle) (float
 	minW := cellMeas.longestWord + chrome
 	maxW := cellMeas.maxW + chrome
 
+	if minIntrinsicZeroesContent(style) {
+		minW = chrome
+	}
+
 	if maxW < minW {
 		maxW = minW
 	}
 
 	return minW, maxW
+}
+
+// minIntrinsicZeroesContent reports whether CSS Sizing 4 min-intrinsic-sizing
+// compresses the box's min-content content size to zero.
+func minIntrinsicZeroesContent(style *ResolvedStyle) bool {
+	if style == nil {
+		return false
+	}
+
+	val := style.declared().MinIntrinsicSizing
+	if val == "" || val == "legacy" {
+		return false
+	}
+
+	if strings.Contains(val, "zero-if-scroll") && isScrollContainerStyle(style) {
+		return true
+	}
+
+	if strings.Contains(val, "zero-if-extrinsic") && hasExtrinsicInlineSize(style) {
+		return true
+	}
+
+	return false
+}
+
+func isScrollContainerStyle(style *ResolvedStyle) bool {
+	isScroll := func(v string) bool {
+		return v == overflowHidden || v == overflowScroll || v == overflowAuto
+	}
+
+	return isScroll(style.Overflow) || isScroll(style.geometry().OverflowX) || isScroll(style.geometry().OverflowY)
+}
+
+func hasExtrinsicInlineSize(style *ResolvedStyle) bool {
+	return style.Width >= 0 || style.WidthPercent >= 0 || style.containment().ContainIntrinsicWidth >= 0
 }
 
 // cellMeasure accumulates min/max-content width contributions while walking a
@@ -327,6 +366,19 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 
 		return
 	}
+	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline || childCS.Display == "inline-block") {
+		// Horizontal margins, padding and borders of an inline element add to
+		// the line it sits on, so a shrink-to-fit parent is wide enough.
+		eng := m.engine
+		m.lineW += eng.scalePt(childCS.MarginLeft) + eng.scalePt(childCS.PaddingLeft) +
+			eng.scalePt(childCS.borders().BorderLeft.Width)
+		m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+		m.lineW += eng.scalePt(childCS.MarginRight) + eng.scalePt(childCS.PaddingRight) +
+			eng.scalePt(childCS.borders().BorderRight.Width)
+
+		return
+	}
+
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
 }
 

@@ -3,6 +3,7 @@ package layout
 import (
 	"bytes"
 	"fmt"
+	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
@@ -41,7 +42,8 @@ func (e *engine) writeSVGLeftoverAttrs(
 		return
 	}
 
-	declared := e.stylePtr(node).declared()
+	st := e.stylePtr(node)
+	declared := st.declared()
 	name := node.Name
 
 	write := func(attr, value string) {
@@ -57,6 +59,21 @@ func (e *engine) writeSVGLeftoverAttrs(
 
 		write("glyph-orientation-vertical", declared.GlyphOrientationVertical)
 		write("baseline-shift", declared.BaselineShift)
+
+		if db := st.inlineText().DominantBaseline; db != "" && (db != "auto" || decls.prop("dominant-baseline") != "") {
+			write("dominant-baseline", db)
+		}
+	}
+
+	if name == "mask" {
+		mt := st.effects().MaskType
+		if mt == "" {
+			mt = strings.ToLower(strings.TrimSpace(decls.prop("mask-type")))
+		}
+
+		if mt == maskModeAlpha || mt == maskModeLuminance {
+			write("mask-type", mt)
+		}
 	}
 
 	if name == "feDiffuseLighting" || name == "feSpecularLighting" {

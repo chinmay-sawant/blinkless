@@ -1,6 +1,9 @@
 package layout
 
-import "slices"
+import (
+	"math"
+	"slices"
+)
 
 // orphanLineEpsilonPt clusters text baselines into line rows. Ops on one
 // formatted line share a baseline exactly; distinct rows differ by a full
@@ -110,4 +113,48 @@ func countRowsBelow(baselines []float64, bound float64) int {
 	}
 
 	return kept
+}
+
+// snapAnonBandToLines moves a column band onto a line boundary so no line
+// is split by the band edge or dropped for overflowing the used height. A
+// balanced auto-height strip gives the first column ceil(lines/columns) lines;
+// otherwise lines whose bottom would cross the band edge move to the next
+// column. The new band is the mid-gap between the last kept line and the next.
+// It returns false when the band already sits on a boundary or there are
+// fewer than two lines, or when the snap would keep fewer lines than orphans.
+func snapAnonBandToLines(top, bandH float64, lines []float64, nCols, orphans int, balance bool) (float64, bool) {
+	if len(lines) < 2 || nCols < 2 || bandH <= 0 {
+		return bandH, false
+	}
+
+	keep := 0
+
+	if balance {
+		keep = (len(lines) + nCols - 1) / nCols
+	} else {
+		// A line box ends one pitch after the box that holds the first
+		// baseline starts, so its bottom is base + (pitch - first offset).
+		pitch := lines[1] - lines[0]
+		below := math.Max(pitch-(lines[0]-top), 0)
+		limit := top + bandH + 1e-6
+
+		for _, base := range lines {
+			if base+below > limit {
+				break
+			}
+
+			keep++
+		}
+	}
+
+	if keep < 1 || keep >= len(lines) || keep < orphans {
+		return bandH, false
+	}
+
+	want := (lines[keep-1]+lines[keep])/orphanMidDivisor - top
+	if want <= 0 || math.Abs(want-bandH) < 1e-6 {
+		return bandH, false
+	}
+
+	return want, true
 }

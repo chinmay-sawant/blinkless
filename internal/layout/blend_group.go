@@ -95,7 +95,7 @@ type MaskLayer struct {
 
 func initiatesBlendGroup(style *ResolvedStyle) bool {
 	return style != nil && (nonNormalBlendMode(style.effects().MixBlendMode) != "" ||
-		style.effects().Isolation == "isolate" || maskGroupRequested(style) ||
+		style.effects().Isolation == "isolate" || maskGroupRequested(style) || clipPathGroupRequested(style) ||
 		hasBackdropFilter(style.effects().BackdropFilter) || hasFilter(style.effects().Filter))
 }
 

@@ -338,6 +338,15 @@ func (e *engine) layoutInlineFloatsGeneric(
 		blockStyle = boxNode.style
 	}
 
+	// Sample a shape-outside contour across the line height, not just at the
+	// line top (float.go band).
+	if floats != nil && blockStyle != nil && (floats.leftShape != nil || floats.rightShape != nil) {
+		prevBand := floats.band
+		floats.band = e.lineHeightOf(blockStyle) * e.scale
+
+		defer func() { floats.band = prevBand }()
+	}
+
 	items := e.collectAndPrepareInlineItems(nodes, contentW, blockStyle)
 	defer e.releaseInlineItems(items)
 
@@ -370,13 +379,16 @@ func (e *engine) layoutInlineFloatsGeneric(
 	// Drop-cap: size leading initial-letter run, paint it, exclude beside it.
 	var localFloats floatState
 	if letter, rest, hasIL := e.prepareInitialLetter(items, blockStyle); hasIL {
+		parentLH := e.surroundingLineHeight(blockStyle, letter[0].style) * e.scale
 		if floats == nil {
 			localFloats = newFloatState(contentX, contentW)
+			localFloats.band = parentLH
 			floats = &localFloats
+		} else if floats.band <= 0 {
+			floats.band = parentLH
 		}
 
-		parentLH := e.surroundingLineHeight(blockStyle, letter[0].style) * e.scale
-		e.placeInitialLetter(boxNode, letter, contentX, leftY, parentLH, floats)
+		e.placeInitialLetter(boxNode, blockStyle, letter, rest, contentX, leftY, parentLH, floats)
 		items = rest
 		if len(items) == 0 {
 			sink := initialLetterSinkLines(letter[0].style)
@@ -429,13 +441,19 @@ func (e *engine) layoutInlineFloatsGeneric(
 	for stream.more() {
 		lineX, lineW := e.lineBounds(floats, inside, contentX, contentW, leftY)
 
-		if isFirstItem && boxNode != nil && boxNode.style != nil && boxNode.style.inlineText().TextIndent != 0 {
-			indent := e.scalePt(boxNode.style.inlineText().TextIndent)
-			lineX += indent
-			lineW -= indent
+		if isFirstItem && boxNode != nil && boxNode.style != nil {
+			indent := e.insideMarkerIndent(boxNode)
+			if boxNode.style.inlineText().TextIndent != 0 {
+				indent += e.scalePt(boxNode.style.inlineText().TextIndent)
+			}
 
-			if lineW < 0 {
-				lineW = 0
+			if indent != 0 {
+				lineX += indent
+				lineW -= indent
+
+				if lineW < 0 {
+					lineW = 0
+				}
 			}
 		}
 
@@ -499,10 +517,15 @@ func (e *engine) layoutInlineFloatsGeneric(
 		lastLikely := stream.tailFits(breakW+1e-6, negBound)
 
 		blockHyphen := true
+		limitLast := false
 
 		if blockStyle != nil {
 			if hyphenateLimitLastBlocks(blockStyle, lastLikely) {
 				blockHyphen = false
+			}
+
+			if hyphenateLimitLastBlocks(blockStyle, true) {
+				limitLast = true
 			}
 
 			if blockStyle.inlineText().HyphenateLimitLines >= 0 &&
@@ -513,7 +536,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		line = line[:0]
 		packedLine, packedX, packedW, packedY := e.packInlineLineStream(
-			&stream, line, prevAvoidInside, lineX, breakW, leftY, contentX, contentW, floats, inside, blockHyphen,
+			&stream, line, prevAvoidInside, lineX, breakW, leftY, contentX, contentW, floats, inside, blockHyphen, limitLast,
 		)
 		line = packedLine
 		leftY = packedY
@@ -778,6 +801,13 @@ func (e *engine) breakOverflowItem(
 		return nil
 	}
 
+	// overflow-wrap:normal never breaks inside a word. A token with URL-style
+	// punctuation still splits at those points, which are real break
+	// opportunities (after "/", "?", "&" and the like).
+	if pol == breakNormal && !hasURLSoftBreak(item.text) {
+		return nil
+	}
+
 	firstRoom, restRoom, ok := breakRooms(remainW, fullLineW, restLineW, item.marginL, item.marginR, aloneOnLine)
 	if !ok {
 		return nil
@@ -998,6 +1028,18 @@ func lastSoftBreak(runes []rune, mode softBreakMode) int {
 	return 0
 }
 
+// hasURLSoftBreak reports whether s holds a rune that is a break opportunity
+// in the emergency URL mode.
+func hasURLSoftBreak(s string) bool {
+	for _, r := range s {
+		if isSoftWrapRune(r, softBreakURL) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func isSoftWrapRune(r rune, mode softBreakMode) bool {
 	switch r {
 	case '/', '\\', '?', '&', '=', '%', '#', ':', ';', ',', '+', '~', '@',
@@ -1066,8 +1108,6 @@ func (e *engine) emitLine(
 		blockStyle.inlineText().TextAlignLast != "" && blockStyle.inlineText().TextAlignLast != "auto" {
 		textAlign = blockStyle.inlineText().TextAlignLast
 	}
-
-	textAlign = resolveTextGroupAlign(blockStyle, textAlign)
 
 	// text-justify:none disables justification even when text-align asks for
 	// it (Chrome 143 justifies nothing and start-aligns the line).
@@ -1191,7 +1231,7 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 				paintBaseline = e.rubyAnnotBaseline(item, lineY, lineH)
 			}
 
-			leftX = e.emitInlineText(item, leftX, paintBaseline, justifyGap, idx < len(line)-1, &und)
+			leftX = e.emitInlineText(boxNode, item, leftX, paintBaseline, justifyGap, idx < len(line)-1, &und)
 		}
 
 		if pushedBlend {

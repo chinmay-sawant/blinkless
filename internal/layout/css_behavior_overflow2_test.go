@@ -483,10 +483,12 @@ func behaviorOver2ShadowDoc(extra string) string {
 }
 
 // TestBehaviorBoxShadowBlurExpandsLayers is box-shadow-blur: with longhand
-// authoring the blur radius selects the stacked expanding fills in
-// appendOuterBoxShadow (box_shadow.go), so blur:8px emits exactly
-// boxShadowBlurSteps more red fills than the sharp shadow. Reference: Chrome
-// 143.0.7499.40, 100px by 50px box, 8px by 8px red shadow.
+// authoring the blur radius selects the stacked fills in
+// appendBlurredShadowLayers (box_shadow.go). The blurred shadow emits
+// boxShadowSmoothSteps fills that fade from nothing outside the edge to the
+// full alpha inside it, so the alpha composited exactly at the shadow edge is
+// about half. Reference: Chrome 143.0.7499.40, 100px by 50px box, 8px by 8px
+// red shadow.
 func TestBehaviorBoxShadowBlurExpandsLayers(t *testing.T) {
 	t.Parallel()
 
@@ -500,9 +502,22 @@ func TestBehaviorBoxShadowBlurExpandsLayers(t *testing.T) {
 		t.Fatalf("sharp shadow fills = %d, want 1 core fill", len(sharpFills))
 	}
 
-	if len(blurFills) != len(sharpFills)+boxShadowBlurSteps {
-		t.Errorf("blurred shadow fills = %d, want %d (1 core + %d blur rings)",
-			len(blurFills), len(sharpFills)+boxShadowBlurSteps, boxShadowBlurSteps)
+	if len(blurFills) != boxShadowSmoothSteps {
+		t.Fatalf("blurred shadow fills = %d, want %d smooth layers", len(blurFills), boxShadowSmoothSteps)
+	}
+
+	item := boxByID(t, blurred, "item")
+	edgeX, edgeY := item.x+pxToPt(8)+pxToPt(1), item.y+pxToPt(8)+item.height/2
+	clear := 1.0
+
+	for _, fill := range blurFills {
+		if edgeX >= fill.X && edgeX <= fill.X+fill.W && edgeY >= fill.Y && edgeY <= fill.Y+fill.H {
+			clear *= 1 - fill.Alpha
+		}
+	}
+
+	if got := 1 - clear; got < 0.35 || got > 0.65 {
+		t.Errorf("alpha at the shadow edge = %.2f, want about 0.5", got)
 	}
 }
 

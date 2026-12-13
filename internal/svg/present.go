@@ -51,7 +51,8 @@ func emulateMayRewrite(data []byte) bool {
 	return bytesContainsFold(data, []byte("paint-order")) || bytesContainsFold(data, []byte("pathlength")) ||
 		bytesContainsFold(data, []byte("vector-effect")) || bytesContainsFold(data, []byte("feflood")) ||
 		bytesContainsFold(data, []byte("fediffuselighting")) || bytesContainsFold(data, []byte("clippath")) ||
-		bytesContainsFold(data, []byte("polygon")) || paintExtMayRewrite(data)
+		bytesContainsFold(data, []byte("polygon")) || bytesContainsFold(data, []byte("lineargradient")) ||
+		patternMayExist(data) || paintExtMayRewrite(data)
 }
 
 // emulatePresentation applies both emulations. It returns the input slice
@@ -72,6 +73,14 @@ func emulatePresentation(data []byte) []byte {
 	var ext *paintExtCtx
 	if paintExtMayRewrite(data) {
 		ext = &paintExtCtx{grads: paintExtCollectGradients(data)}
+	}
+
+	if patternMayExist(data) {
+		if ext == nil {
+			ext = &paintExtCtx{}
+		}
+
+		ext.pats = patternCollect(data)
 	}
 
 	for pos < len(data) {
@@ -98,7 +107,13 @@ func emulatePresentation(data []byte) []byte {
 			rootScale = emulateRootScale(emulateAttrMap(attrs))
 		}
 
-		replaced, modified := emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips, ext)
+		var replaced string
+		var modified bool
+		if name == "lineargradient" {
+			replaced, modified = emulateObjectBBoxLinearGradient(attrs, selfClose)
+		} else {
+			replaced, modified = emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips, ext)
+		}
 		if !modified {
 			// Resume after this tag. Restarting at start+1 rescans the same span
 			// from every '<' inside it, which is quadratic on '<<<<...>' input. A '<'
@@ -159,6 +174,10 @@ func emulateShapeTag(
 
 	if clipped, ok := emulateClippedShape(name, attrs, index, clips); ok {
 		return clipped, true
+	}
+
+	if patterned, ok := emulatePatternFill(name, attrs, index, ext); ok {
+		return patterned, true
 	}
 
 	if drawn, ok := emulatePaintExt(name, attrs, index, ext); ok {
@@ -817,4 +836,53 @@ func emulateFloodRect(flood emulateFlood, index map[string]string, boxX, boxY, b
 
 func num(value float64) string {
 	return strconv.FormatFloat(value, 'g', -1, 64)
+}
+
+// emulateObjectBBoxLinearGradient converts unitless x1/y1/x2/y2 coordinates on
+// an objectBoundingBox <linearGradient> (SVG's default) to percentages, because
+// tdewolff/canvas only scales percentage endpoints by the target bounding box.
+func emulateObjectBBoxLinearGradient(attrs []emulateAttr, selfClose bool) (string, bool) {
+	for _, a := range attrs {
+		if strings.EqualFold(a.name, "gradientUnits") && strings.EqualFold(strings.TrimSpace(a.value), "userSpaceOnUse") {
+			return "", false
+		}
+	}
+
+	changed := false
+	updated := make([]emulateAttr, len(attrs))
+	for i, a := range attrs {
+		updated[i] = a
+		switch strings.ToLower(a.name) {
+		case "x1", "y1", "x2", "y2":
+			raw := strings.TrimSpace(a.value)
+			if raw == "" || strings.HasSuffix(raw, "%") {
+				continue
+			}
+			if v, err := strconv.ParseFloat(raw, 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+				updated[i].value = num(v*emulatePercent) + "%"
+				changed = true
+			}
+		}
+	}
+
+	if !changed {
+		return "", false
+	}
+
+	var b strings.Builder
+	b.WriteString("<linearGradient")
+	for _, a := range updated {
+		b.WriteByte(' ')
+		b.WriteString(a.name)
+		b.WriteString(`="`)
+		b.WriteString(strings.ReplaceAll(a.value, `"`, "&quot;"))
+		b.WriteByte('"')
+	}
+	if selfClose {
+		b.WriteString("/>")
+	} else {
+		b.WriteByte('>')
+	}
+
+	return b.String(), true
 }

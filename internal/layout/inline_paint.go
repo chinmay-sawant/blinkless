@@ -129,8 +129,7 @@ func (e *engine) emitInlineBlock(
 func (e *engine) placeInlineBlock(
 	boxNode *box, item *inlineItem, leftX, lineY, lineH, baseline float64,
 ) float64 {
-	dx := leftX - item.blockBox.x
-	dy := e.alignedInlineTop(item, lineY, lineH, baseline) - item.blockBox.y
+	dx, dy := e.inlineBlockPlacementDelta(item, leftX, lineY, lineH, baseline)
 	e.shiftBoxOps(item.blockBox, dx, dy)
 	item.blockBox.x += dx
 	item.blockBox.y += dy
@@ -145,7 +144,7 @@ func (e *engine) placeInlineBlock(
 // emitInlineText paints the face runs of one text item and returns the
 // updated x cursor.
 func (e *engine) emitInlineText(
-	item *inlineItem, leftX, baseline, justifyGap float64,
+	boxNode *box, item *inlineItem, leftX, baseline, justifyGap float64,
 	gapAfter bool, und *undRun,
 ) float64 {
 	child := item.style.Color
@@ -193,7 +192,7 @@ func (e *engine) emitInlineText(
 	// Apply vertical-align <length> for text spans: positive raises.
 	shiftedBaseline := baseline
 	if item.style != nil {
-		shiftedBaseline -= e.scalePt(e.effectiveVerticalAlignShift(item.style))
+		shiftedBaseline -= e.scalePt(e.effectiveVerticalAlignShiftInBox(item.style, boxNode))
 	}
 
 	textBaseline := shiftedBaseline
@@ -642,6 +641,15 @@ func (s *decoSegSet) count() int { return s.n }
 
 func (s *decoSegSet) get(i int) decoSeg { return s.segs[i] }
 
+func (s *decoSegSet) expandChrome(left, right float64) {
+	if s.n == 0 {
+		return
+	}
+
+	s.segs[0].start -= left
+	s.segs[s.n-1].end += right
+}
+
 // decorationSegments maps an item's text onto the spans its decoration lines
 // cover after text-decoration-skip-spaces and text-decoration-inset. Spaces
 // are skipped per the policy; inset trims the outer endpoints of the whole
@@ -829,7 +837,7 @@ func (e *engine) paintDecoration(
 	// A visible border-bottom is already a link affordance (wiki
 	// `.mw-body a:not(.image){border-bottom:1px solid #aaa}`). Skip the
 	// CSS underline when a bottom border is already painted.
-	hasBottomBorder := inlineBorderVisible(item.style.borders().BorderBottom)
+	hasBottomBorder := item.href != "" && inlineBorderVisible(item.style.borders().BorderBottom)
 	wantUnderline := !hasBottomBorder && hasUnderline(item.style)
 	wsOnly := strings.TrimSpace(item.text) == ""
 	wantLineThrough := hasLineThrough(item.style)
@@ -874,9 +882,10 @@ func (e *engine) paintDecoration(
 		return
 	}
 
-	// skip-box:all subset: an item with inline padding/border breaks the
-	// continuous stroke instead of drawing across its box chrome.
-	if policy.skipBoxAll && item.chrome {
+	// skip-box:all breaks a continuous stroke at an item with inline chrome
+	// (padding/border) and keeps the stroke inside the text content; skip-box:none
+	// extends the stroke across the inline box's padding and border.
+	if item.chrome && policy.skipBoxAll {
 		und.flush(e)
 	}
 
@@ -890,6 +899,10 @@ func (e *engine) paintDecoration(
 		}
 
 		return
+	}
+
+	if item.chrome && !policy.skipBoxAll {
+		segs.expandChrome(e.inlineChromeLeft(item.style), e.inlineChromeRight(item.style))
 	}
 
 	if wantUnderline {

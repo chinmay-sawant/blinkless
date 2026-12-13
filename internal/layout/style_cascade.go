@@ -499,7 +499,7 @@ func cascadeRawWithInline(
 	}
 
 	// UA sheet (lowest priority; specificity 0, order -1)
-	for _, d := range uaRules(node.Name) {
+	for _, d := range uaRulesForNode(node) {
 		applyCascadeWin(wins, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
 	}
 
@@ -1370,6 +1370,8 @@ func applyRestProps(
 	for _, prop := range rest {
 		applyStyleProp(style, prop, raw[prop], fsize, ctx, parent, hasParent)
 	}
+
+	applyElementZoomFontSize(style)
 }
 
 // sortRestLonghandProps insertion-sorts property names into the byte order

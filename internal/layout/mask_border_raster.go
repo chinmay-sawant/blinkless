@@ -157,15 +157,18 @@ func maskBorderSourceGrid(frame *MaskBorder, bounds image.Rectangle) ([3]int, [3
 		return value
 	}
 
+	// Each slice is limited to the image size on its own, so opposite slices
+	// may overlap (CSS Backgrounds 3, border-image-slice). The middle band is
+	// then empty, and the two edge bands still draw from their own sides.
 	sliceLeft = clamp(sliceLeft, srcW)
-	sliceRight = clamp(sliceRight, srcW-sliceLeft)
+	sliceRight = clamp(sliceRight, srcW)
 	sliceTop = clamp(sliceTop, srcH)
-	sliceBottom = clamp(sliceBottom, srcH-sliceTop)
+	sliceBottom = clamp(sliceBottom, srcH)
 
 	srcX := [3]int{bounds.Min.X, bounds.Min.X + sliceLeft, bounds.Max.X - sliceRight}
 	srcY := [3]int{bounds.Min.Y, bounds.Min.Y + sliceTop, bounds.Max.Y - sliceBottom}
-	srcW3 := [3]int{sliceLeft, srcW - sliceLeft - sliceRight, sliceRight}
-	srcH3 := [3]int{sliceTop, srcH - sliceTop - sliceBottom, sliceBottom}
+	srcW3 := [3]int{sliceLeft, max(0, srcW-sliceLeft-sliceRight), sliceRight}
+	srcH3 := [3]int{sliceTop, max(0, srcH-sliceTop-sliceBottom), sliceBottom}
 
 	return srcX, srcY, srcW3, srcH3
 }

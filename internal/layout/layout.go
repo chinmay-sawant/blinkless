@@ -1361,6 +1361,10 @@ func (e *engine) enterBlendIsolation(style *ResolvedStyle, owner *ResolvedStyle)
 		e.attachMaskDescriptors(e.blendGroup, style)
 	}
 
+	if clipPathGroupRequested(style) {
+		e.blendGroup.Mask = clipPathMaskDescriptor()
+	}
+
 	e.blendGroupOwner = owner
 
 	e.applyBlendMode(style, mode)
@@ -1412,6 +1416,10 @@ func (e *engine) popZ(scope blendScope, boxNode *box) {
 	if boxNode != nil {
 		e.refreshMaskGradients(e.blendGroup, boxNode)
 		e.composeMaskBorderOnGroup(e.blendGroup, boxNode)
+
+		if scope.beginMark >= 0 {
+			e.refreshClipPathMask(e.blendGroup, boxNode)
+		}
 	}
 
 	if scope.beginMark >= 0 {
@@ -2230,6 +2238,10 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 		curY = applyCheckboxAutoSize(e, *style, boxNode, curY)
 	}
 
+	if fieldW, ok := e.fieldSizingContentWidth(node, style); ok {
+		boxNode.w = fieldW
+	}
+
 	previousCB, _ := e.setFlowCB(style)
 	// The synthetic document box has an auto height, so setFlowCB drops the
 	// viewport. The html element's containing block is that viewport.
@@ -2300,8 +2312,8 @@ func (e *engine) finishBlockWritingAndMarker(
 	}
 
 	// list marker (outside the principal box content — in the marker area)
-	if node.Name == "li" && boxNode.firstBaseline > 0 {
-		e.emitListMarker(node, style, contentX, boxNode.firstBaseline)
+	if (node.Name == "li" || style.Display == displayListItem) && boxNode.firstBaseline > 0 {
+		e.emitListMarker(node, style, boxNode, contentX)
 	}
 
 	return curY

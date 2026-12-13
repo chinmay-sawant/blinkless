@@ -348,8 +348,9 @@ func declarationSpacingValueAccepted(prop, value string) (bool, bool) {
 	switch prop {
 	case marginProperty:
 		return boxShorthandValueAccepted(value, marginLengthValueAccepted), true
-	case propMarginTop, propMarginRight, propMarginBottom, propMarginLeft,
-		cssVerticalAlignTop, floatRight, cssVerticalAlignBottom, floatLeft:
+	case cssVerticalAlignTop, floatRight, cssVerticalAlignBottom, floatLeft:
+		return isAnchorFunc(value) || marginLengthValueAccepted(value), true
+	case propMarginTop, propMarginRight, propMarginBottom, propMarginLeft:
 		return marginLengthValueAccepted(value), true
 	case paddingProperty:
 		return boxShorthandValueAccepted(value, paddingLengthValueAccepted), true
@@ -502,7 +503,7 @@ func widthValueAccepted(value string) bool {
 		return true
 	}
 
-	return boxLengthValueAccepted(value, overflowAuto)
+	return isAnchorSizeExpr(value) || boxLengthValueAccepted(value, overflowAuto)
 }
 
 // heightValueAccepted mirrors setHeightValue, which takes neither the
@@ -512,7 +513,7 @@ func heightValueAccepted(value string) bool {
 		return true
 	}
 
-	return boxLengthValueAccepted(value, overflowAuto)
+	return isAnchorSizeExpr(value) || boxLengthValueAccepted(value, overflowAuto)
 }
 
 // minExtentValueAccepted mirrors setMinWidthValue and setMinHeightValue,

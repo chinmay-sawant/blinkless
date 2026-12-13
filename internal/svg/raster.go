@@ -103,6 +103,12 @@ func RasterizeContext(ctx context.Context, data []byte, maxSide int) ([]byte, in
 		return nil, 0, 0, errNotSVG
 	}
 
+	if maskMayExist(data) {
+		if out, w, h, ok := rasterizeMasked(ctx, data, maxSide); ok {
+			return out, w, h, nil
+		}
+	}
+
 	return rasterizeCanvas(ctx, data, maxSide)
 }
 

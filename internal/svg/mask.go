@@ -283,8 +283,10 @@ func maskRasterSource(root, mask *svgMaskElement, width, height int) ([]byte, er
 		},
 		children: []svgMaskPart{},
 	}
-	setSVGMaskAttribute(&rootCopy.start, "width", strconv.Itoa(width))
-	setSVGMaskAttribute(&rootCopy.start, "height", strconv.Itoa(height))
+	if width > 0 && height > 0 {
+		setSVGMaskAttribute(&rootCopy.start, "width", strconv.Itoa(width))
+		setSVGMaskAttribute(&rootCopy.start, "height", strconv.Itoa(height))
+	}
 
 	maskContentUnits := svgMaskAttribute(mask, "maskContentUnits")
 

@@ -179,16 +179,20 @@ func lineEndsWithHyphen(line []inlineItem) bool {
 	return false
 }
 
-// maybeSplitHyphen splits item at a fitting soft hyphen. Returns nil when no
-// SHY break applies.
+// maybeSplitHyphen splits item at a fitting soft hyphen. Returns nil when the
+// item already fits remainW or no break applies.
 func (e *engine) maybeSplitHyphen(item inlineItem, remainW, lineW float64) []inlineItem {
 	if item.img || item.blockBox != nil || item.forceBreak || item.text == "" || item.noSplit {
 		return nil
 	}
 
+	if item.marginL+item.w+item.marginR <= remainW+inlineFitEpsilon {
+		return nil
+	}
+
 	idx := e.shyBreakIndex(item.text, item.style, remainW, lineW)
 	if idx < 0 {
-		return nil
+		return e.maybeSplitAutoHyphen(item, remainW, lineW)
 	}
 
 	runes := []rune(item.text)
@@ -276,4 +280,119 @@ func hyphenateLimitLastBlocks(style *ResolvedStyle, lastLine bool) bool {
 	default:
 		return false
 	}
+}
+
+// maybeSplitAutoHyphen is the hyphens:auto split for a word with no authored
+// soft hyphen. It only acts on a word that does not fit the room left on the
+// line, and it breaks at the last syllable boundary (see autoBreakPoints)
+// whose left part plus the hyphenation character fits. Returns nil when the
+// word fits, is not a plain Latin word, or has no boundary that fits.
+func (e *engine) maybeSplitAutoHyphen(item inlineItem, remainW, lineW float64) []inlineItem {
+	style := item.style
+	if style == nil || style.inlineText().Hyphens != "auto" {
+		return nil
+	}
+
+	if item.marginL+item.w+item.marginR <= remainW+inlineFitEpsilon {
+		return nil
+	}
+
+	word := strings.TrimRight(item.text, " ")
+	trailing := item.text[len(word):]
+	runes := []rune(word)
+
+	if len(runes) < hyphenateLimitWord(style) {
+		return nil
+	}
+
+	hyphen := hyphenateCharacterOf(style)
+	hyphenW := 0.0
+
+	for _, r := range hyphen {
+		hyphenW += e.measureRuneFace(r, style)
+	}
+
+	minBefore, minAfter := hyphenateLimitBefore(style), hyphenateLimitAfter(style)
+	zone := e.hyphenateZoneWidth(style, lineW)
+	best := -1
+	width := 0.0
+	cursor := 0
+
+	for _, at := range autoBreakPoints(runes) {
+		for ; cursor < at; cursor++ {
+			width += e.measureRuneFace(runes[cursor], style)
+		}
+
+		if at < minBefore || len(runes)-at < minAfter {
+			continue
+		}
+
+		leftW := width + hyphenW
+		if leftW > remainW+inlineFitEpsilon {
+			break
+		}
+
+		if zone <= 0 || remainW-leftW <= zone+inlineFitEpsilon {
+			best = at
+		}
+	}
+
+	if best < 0 {
+		return nil
+	}
+
+	return e.chunkParts(item, []string{string(runes[:best]) + hyphen, string(runes[best:]) + trailing})
+}
+
+// autoBreakPoints returns the rune indexes where a plain Latin word may be
+// broken for hyphens:auto. There is no dictionary: a break goes before a
+// consonant that sits between two vowels (di-nary), or between two consonants
+// that have a vowel on each outer side (ex-traor), and never splits a letter
+// pair that sounds as one (th, ch, sh, ph, gh, wh, ck). A word with any
+// character outside a-z, such as a digit or an accent, gets no breaks.
+func autoBreakPoints(runes []rune) []int {
+	for _, r := range runes {
+		if lower := unicode.ToLower(r); lower < 'a' || lower > 'z' {
+			return nil
+		}
+	}
+
+	vowel := func(i int) bool {
+		if i < 0 || i >= len(runes) {
+			return false
+		}
+
+		switch unicode.ToLower(runes[i]) {
+		case 'a', 'e', 'i', 'o', 'u', 'y':
+			return true
+		}
+
+		return false
+	}
+
+	var points []int
+
+	for at := 2; at < len(runes)-1; at++ {
+		prev, next := at-1, at
+
+		switch {
+		case vowel(prev) && !vowel(next) && vowel(next+1):
+			points = append(points, at)
+		case !vowel(prev) && !vowel(next) && vowel(prev-1) && vowel(next+1) &&
+			!inseparablePair(runes[prev], runes[next]):
+			points = append(points, at)
+		}
+	}
+
+	return points
+}
+
+// inseparablePair reports a consonant pair that must stay on one side.
+func inseparablePair(a, b rune) bool {
+	switch string([]rune{unicode.ToLower(a), unicode.ToLower(b)}) {
+	case "th", "ch", "sh", "ph", "gh", "wh", "ck":
+		return true
+	}
+
+	return false
 }

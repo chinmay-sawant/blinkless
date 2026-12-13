@@ -841,6 +841,14 @@ func findTargetAnchor(
 			return box
 		}
 
+		// Several elements can share a name: the last one that comes before
+		// the target in tree order wins; with none before it, the last overall.
+		for idx := len(candidates) - 1; idx >= 0; idx-- {
+			if nodePrecedes(candidates[idx].node, target.node) {
+				return candidates[idx]
+			}
+		}
+
 		return candidates[len(candidates)-1]
 	}
 
@@ -1126,9 +1134,41 @@ func collectAnchorCandidates(
 		})
 	}
 
-	add(sty.positioning().PositionArea, true, false, false)
+	addInsets := func(in anchorInsets, isBase bool) {
+		if anchor == nil || target == nil {
+			return
+		}
+
+		x, y, rx0, ry0, rx1, ry1, ok := anchorInsetGeometryWithCB(
+			in, anchor, target, cbX, cbY, cbW, cbH, target.x, target.y, sty.FontSize, 1,
+		)
+		if !ok {
+			return
+		}
+
+		cands = append(cands, anchorCandidate{
+			area:   "insets",
+			isBase: isBase,
+			x:      x, y: y,
+			cbW: max(0, rx1-rx0), cbH: max(0, ry1-ry0),
+			rx0: rx0, ry0: ry0, rx1: rx1, ry1: ry1,
+		})
+	}
+
+	baseInsets := styleAnchorInsets(sty)
+	if baseInsets.any() {
+		addInsets(baseInsets, true)
+	} else {
+		add(sty.positioning().PositionArea, true, false, false)
+	}
 
 	for _, entry := range sty.positioning().PositionTryFallbacks {
+		if in, ok := resolveAnchorInsetFallback(entry, baseInsets, sheets); ok {
+			addInsets(in, false)
+
+			continue
+		}
+
 		area, ok, flipV, flipH := resolveAnchorFallbackItem(entry, sty.positioning().PositionArea, sheets)
 		if !ok {
 			continue
@@ -1374,6 +1414,7 @@ func (e *engine) placeAnchorTarget(target *box, anchorMap map[string][]*box, cb 
 	}
 
 	cbX, cbY, cbW, cbH := anchorCBRect(target, cb, viewportW, viewportH)
+	e.applyAnchorSizes(target, anchor, cbW, cbH)
 
 	cands := collectAnchorCandidates(sty, anchor, target, cbX, cbY, cbW, cbH, e.opts.Sheets)
 	if len(cands) == 0 {
@@ -1997,4 +2038,53 @@ func (s *ResolvedStyle) PositionTryFallbacks() []string {
 // PositionArea returns the used position-area value.
 func (s *ResolvedStyle) PositionArea() string {
 	return s.positioning().PositionArea
+}
+
+// nodePrecedes reports whether a comes before b in tree order. A node that is
+// an ancestor of the other counts as coming first.
+func nodePrecedes(a, b *html.Node) bool {
+	if a == nil || b == nil || a == b {
+		return false
+	}
+
+	chain := func(n *html.Node) []*html.Node {
+		var out []*html.Node
+		for cur := n; cur != nil; cur = cur.Parent {
+			out = append(out, cur)
+		}
+
+		return out
+	}
+
+	pa, pb := chain(a), chain(b)
+	i, j := len(pa)-1, len(pb)-1
+
+	for i >= 0 && j >= 0 && pa[i] == pb[j] {
+		i--
+		j--
+	}
+
+	if i < 0 {
+		return true
+	}
+
+	if j < 0 {
+		return false
+	}
+
+	parent := pa[i].Parent
+	if parent == nil {
+		return false
+	}
+
+	for _, child := range parent.Children {
+		switch child {
+		case pa[i]:
+			return true
+		case pb[j]:
+			return false
+		}
+	}
+
+	return false
 }

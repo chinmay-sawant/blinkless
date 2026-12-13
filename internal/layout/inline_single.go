@@ -190,6 +190,11 @@ func singleTextRunBlockGeometryOK(blockStyle, textStyle *ResolvedStyle) bool {
 		return false
 	}
 
+	// An inside list marker indents the first line (see insideMarkerIndent).
+	if blockStyle.content().ListStylePosition == listPosInside {
+		return false
+	}
+
 	return singleTextRunShapeOK(blockStyle)
 }
 

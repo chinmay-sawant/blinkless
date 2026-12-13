@@ -134,7 +134,7 @@ func (e *engine) appendBackgroundImage(
 			H:            destH,
 			IsJPEG:       ref.isJPEG,
 			IsBackground: true,
-		}).withImage(ref.data, ref.w, ref.h, "").withBlendMode(
+		}).withImage(ref.data, ref.w, ref.h, "").withImageRendering(sty.images().ImageRendering).withBlendMode(
 			backgroundBlendModeForLayer(sty.background().BackgroundBlendMode, i),
 		)
 		if sty.effects().Filter != "" {
@@ -176,7 +176,10 @@ func (e *engine) appendGradientLayer(
 		sty.background().BackgroundPosX, sty.background().BackgroundPosY, originX, originY, originW, originH, destW, destH,
 	)
 	reqW, reqH := destW, destH
-	if is1D, isVert := isPureLinear1D(layer); is1D {
+	// A 1px strip stretched to the box would give a clip-path mask a single
+	// row, so a clipped element renders its gradient at full size.
+	_, clipped := parseClipPathShape(sty.effects().ClipPath, sty.FontSize)
+	if is1D, isVert := isPureLinear1D(layer); is1D && !clipped {
 		if isVert {
 			reqW = 1
 		} else {
@@ -196,7 +199,7 @@ func (e *engine) appendGradientLayer(
 		H:            destH,
 		IsJPEG:       false,
 		IsBackground: true,
-	}).withImage(pngData, imgW, imgH, "")
+	}).withImage(pngData, imgW, imgH, "").withImageRendering(sty.images().ImageRendering)
 	blendMode := backgroundBlendModeForLayer(sty.background().BackgroundBlendMode, layerIndex)
 	if blendMode != "" && blendMode != blendNormal {
 		baseOp = baseOp.withBlendMode(blendMode)

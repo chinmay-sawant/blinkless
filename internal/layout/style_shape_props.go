@@ -78,6 +78,10 @@ func parseShapeOutside(raw string) (string, bool) {
 		canonical, ok = canonicalShapeInset(args)
 	case "url":
 		canonical, ok = "url("+args+")", args != ""
+	case "linear-gradient", "radial-gradient":
+		// A gradient is an image: its alpha is the shape (CSS Shapes 1,
+		// shape-image-threshold), read from the rendered gradient at layout.
+		canonical, ok = shape, gradientParses(shape)
 	default:
 		return "", false
 	}

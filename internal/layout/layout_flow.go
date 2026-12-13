@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
 	"github.com/chinmay-sawant/blinkless/internal/html"
 	"github.com/chinmay-sawant/blinkless/internal/svg"
 )
@@ -321,6 +322,7 @@ func (e *engine) flowChildrenPtr(
 		}
 	}
 
+	flowOpsStart := len(e.ops)
 	idx := 0
 	for idx < len(children) {
 		if e.checkContext() {
@@ -335,6 +337,10 @@ func (e *engine) flowChildrenPtr(
 	// injected. One empty run lets generated content paint on its own.
 	if len(children) == 0 && e.hasPseudoContent() {
 		curY += e.layoutInlineFloats(parent, nil, contentW, contentX, posY+curY, floats)
+	}
+
+	if !e.noEmit && flowOpsStart < len(e.ops) {
+		applyBlockTextGroupAlign(e.ops[flowOpsStart:], sty, contentX, contentW)
 	}
 
 	if sizeContained {
@@ -952,12 +958,17 @@ func (e *engine) finishBlockChild(
 	entryCurY, prevBottom, curY, contentX, contentW float64,
 ) (float64, float64, *box) {
 	if exclusionApplies(cstate) && floats != nil {
-		floats.placeExclusion(cblock, cstate.positioning().WrapFlow, contentX, contentW)
+		floats.placeExclusion(
+			cblock, cstate.positioning().WrapFlow, contentX, contentW,
+			e.scalePt(cstate.MarginLeft), e.scalePt(cstate.MarginRight), e.scalePt(cstate.MarginBottom),
+		)
 
 		return entryCurY, prevBottom, cblock
 	}
 
-	return curY + cblock.height, e.scalePt(cstate.MarginBottom), cblock
+	stepAdvance := e.applyBlockStep(cblock, cstate)
+
+	return curY + cblock.height + stepAdvance, e.scalePt(cstate.MarginBottom), cblock
 }
 
 // cullOffscreenBlock reports whether a block child can be skipped under opt-in
@@ -1227,14 +1238,18 @@ func (e *engine) endMeasureFloats() {
 	e.savedBFCFloats = nil
 }
 
-// emitListMarker paints the list marker for an <li>.
+// emitListMarker paints the list marker for an <li> or display:list-item.
 // list-style-image, when it resolves, replaces the type glyph. Missing images
 // fall back to list-style-type. list-style-position:inside places the marker
-// at contentX (start of the first line box). outside and empty hang in the
-// gutter at contentX - gap - marker width.
-func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, contentX, baseline float64) {
+// at the inline-start edge; outside hangs in the gutter on the marker-side
+// edge (left for LTR, right for RTL; match-parent uses the parent's direction).
+func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, boxNode *box, contentX float64) {
+	baseline := boxNode.firstBaseline
+	_, contentW := e.contentBox(boxNode.x, boxNode.w, style)
+	rtl := e.listMarkerRTL(node, style)
+
 	size := e.scalePt(style.FontSize)
-	if e.emitListStyleImageMarker(style, contentX, baseline, size) {
+	if e.emitListStyleImageMarker(style, contentX, contentW, baseline, size, rtl) {
 		return
 	}
 
@@ -1251,19 +1266,9 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, contentX,
 
 	text := markerText(node, typ)
 
-	minW := 0.0
+	minW := e.listMarkerTextWidth(face, text, size)
 
-	if face != nil {
-		for _, r := range text {
-			minW += face.AdvanceInPoints(r, size)
-		}
-	}
-
-	if minW <= 0 {
-		minW = size * float64(len([]rune(text))) * markerHalfWidth
-	}
-
-	posX := listMarkerX(style.content().ListStylePosition, contentX, size, minW)
+	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, minW, rtl)
 
 	e.add(Op{
 		Kind: OpBullet, X: posX, Y: baseline, Text: text, Font: face, Size: size,
@@ -1272,13 +1277,109 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, contentX,
 	})
 }
 
+// listMarkerRTL reports whether a list item's marker sits on the right side
+// (RTL inline-start). Per CSS Lists 3, marker-side: match-parent follows the
+// parent element's direction; match-self (initial) follows the list item's own
+// direction.
+func (e *engine) listMarkerRTL(node *html.Node, style *ResolvedStyle) bool {
+	if style == nil {
+		return false
+	}
+
+	if style.declared().MarkerSide == "match-parent" && node != nil && node.Parent != nil {
+		if parentStyle := e.styles[node.Parent]; parentStyle != nil {
+			return parentStyle.positioning().Direction == cssDirectionRTL
+		}
+	}
+
+	return style.positioning().Direction == cssDirectionRTL
+}
+
+// listMarkerTextWidth is the advance of a type marker's text in points.
+func (e *engine) listMarkerTextWidth(face *pdf.Font, text string, size float64) float64 {
+	width := 0.0
+
+	if face != nil {
+		for _, r := range text {
+			width += face.AdvanceInPoints(r, size)
+		}
+	}
+
+	if width <= 0 {
+		width = size * float64(len([]rune(text))) * markerHalfWidth
+	}
+
+	return width
+}
+
+// insideMarkerIndent is how far the first line of a list item moves right so
+// its text starts after a list-style-position:inside marker: the marker
+// width plus the same gap an outside marker keeps from the text. It is zero
+// for outside markers, for no marker, and for anything but an <li>.
+func (e *engine) insideMarkerIndent(boxNode *box) float64 {
+	// firstBaseline is set once the first line is emitted, so a later segment
+	// of the same item (after a <br>) is not indented again.
+	if boxNode == nil || boxNode.node == nil || boxNode.node.Name != "li" || boxNode.style == nil ||
+		boxNode.firstBaseline > 0 {
+		return 0
+	}
+
+	style := boxNode.style
+	if style.content().ListStylePosition != listPosInside {
+		return 0
+	}
+
+	size := e.scalePt(style.FontSize)
+
+	width := 0.0
+
+	if raw := strings.TrimSpace(style.content().ListStyleImage); isGradientFunc(raw) {
+		width = size * listGradientMarkerEm
+	} else if style.content().ListStyleImage != "" {
+		if src := backgroundImageSrc(style.content().ListStyleImage); src != "" {
+			if ref := e.resolveImage(src); ref != nil && ref.data != nil {
+				width = e.scalePt(pxToPt(float64(ref.w)))
+				if width <= 0 {
+					width = size
+				}
+			}
+		}
+	}
+
+	if width == 0 {
+		typ := style.content().ListStyleType
+		if typ == "" {
+			typ = listStyleDisc
+		}
+
+		if typ == cssDisplayNone {
+			return 0
+		}
+
+		width = e.listMarkerTextWidth(e.faceFor(style), markerText(boxNode.node, typ), size)
+	}
+
+	return width + size*markerGapEm
+}
+
+// listGradientMarkerEm is the edge of a gradient list marker, in ems: a little
+// under the cap height.
+const listGradientMarkerEm = 0.7
+
+// markerGapEm is the gap between a list marker and its text, in ems.
+const markerGapEm = 0.35
+
 // emitListStyleImageMarker paints a list-style-image via resolveImage. false
 // means the type marker should be used instead (no image, or fetch failed).
 func (e *engine) emitListStyleImageMarker(
-	style *ResolvedStyle, contentX, baseline, size float64,
+	style *ResolvedStyle, contentX, contentW, baseline, size float64, rtl bool,
 ) bool {
 	if style.content().ListStyleImage == "" {
 		return false
+	}
+
+	if raw := strings.TrimSpace(style.content().ListStyleImage); isGradientFunc(raw) {
+		return e.emitListStyleGradientMarker(style, raw, contentX, contentW, baseline, size, rtl)
 	}
 
 	src := backgroundImageSrc(style.content().ListStyleImage)
@@ -1302,7 +1403,7 @@ func (e *engine) emitListStyleImageMarker(
 		imgH = size
 	}
 
-	posX := listMarkerX(style.content().ListStylePosition, contentX, size, imgW)
+	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, imgW, rtl)
 
 	e.add((Op{
 		Kind:   OpImage,
@@ -1316,14 +1417,50 @@ func (e *engine) emitListStyleImageMarker(
 	return true
 }
 
-// listMarkerX is the left edge of a list marker of width markerW. inside sits
-// at the content edge; outside hangs in the gutter, clamped at 0.
-func listMarkerX(position string, contentX, emSize, markerW float64) float64 {
+// emitListStyleGradientMarker paints a gradient list-style-image as a square
+// marker one em wide, the size a gradient has no intrinsic dimensions to give.
+func (e *engine) emitListStyleGradientMarker(
+	style *ResolvedStyle, raw string, contentX, contentW, baseline, size float64, rtl bool,
+) bool {
+	edge := size * listGradientMarkerEm
+	pxEdge := edge / pxToPt(1)
+
+	data, imgW, imgH, ok := renderGradientPNG(raw, pxEdge, pxEdge, style.Color)
+	if !ok || data == nil {
+		return false
+	}
+
+	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, edge, rtl)
+
+	e.add((Op{
+		Kind: OpImage,
+		X:    posX,
+		Y:    baseline - edge,
+		W:    edge,
+		H:    edge,
+	}).withImage(data, imgW, imgH, ""))
+
+	return true
+}
+
+// listMarkerX is the left edge of a list marker of width markerW.
+// For LTR (rtl == false), inside sits at contentX and outside hangs in the
+// left gutter, clamped at 0. For RTL (rtl == true), inside sits at the right
+// content edge and outside hangs in the right gutter.
+func listMarkerX(position string, contentX, contentW, emSize, markerW float64, rtl bool) float64 {
+	if rtl {
+		if position == listPosInside {
+			return contentX + contentW - markerW
+		}
+
+		return contentX + contentW + emSize*markerGapEm
+	}
+
 	if position == listPosInside {
 		return contentX
 	}
 
-	posX := contentX - emSize*0.35 - markerW
+	posX := contentX - emSize*markerGapEm - markerW
 	if posX < 0 {
 		return 0
 	}

@@ -97,6 +97,8 @@ type paintExtCtx struct {
 	next  int
 	// idPrefix starts the ids of the gradient copies; "" means the tile prefix.
 	idPrefix string
+	// pats are the simple <pattern> tiles of the document, by id.
+	pats map[string]*svgPattern
 }
 
 // paintExtCollectGradients indexes the plain gradients of data by id. A

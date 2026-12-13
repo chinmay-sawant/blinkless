@@ -3,6 +3,7 @@ package layout
 import (
 	"encoding/binary"
 	"math"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -18,11 +19,32 @@ func (e *engine) lineHeightOf(style *ResolvedStyle) float64 {
 	}
 
 	if style.LineHeight > 0 {
-		return style.LineHeight
+		return roundLineHeightToStep(style.LineHeight, style)
 	}
 
-	return e.normalLineHeight(style)
+	return roundLineHeightToStep(e.normalLineHeight(style), style)
 }
+
+// roundLineHeightToStep applies line-height-step: a declared positive length
+// rounds the line height up to the next multiple of it. Without the property
+// the line height comes back unchanged.
+func roundLineHeightToStep(lineHeight float64, style *ResolvedStyle) float64 {
+	raw := style.declared().LineHeightStep
+	if raw == "" {
+		return lineHeight
+	}
+
+	step, ok := lengthBox(strings.ToLower(strings.TrimSpace(raw)), style.FontSize, 0, "")
+	if !ok || step <= 0 {
+		return lineHeight
+	}
+
+	return math.Ceil(lineHeight/step-lineHeightStepEpsilon) * step
+}
+
+// lineHeightStepEpsilon keeps a line height that is already a multiple of the
+// step (up to float noise) from jumping a whole step.
+const lineHeightStepEpsilon = 1e-6
 
 // normalLineHeight returns line-height:normal in style points. Browsers derive
 // the normal line height from the face's hhea ascent, descent, and line gap,

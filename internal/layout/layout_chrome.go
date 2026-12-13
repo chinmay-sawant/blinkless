@@ -611,7 +611,9 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 		sty.borders().BorderBottom.Width > 0 || sty.borders().BorderLeft.Width > 0:
 		switch {
 		case hasRoundedRadii(radii) && roundedSolidBorder(sty):
-			chrome = e.appendRoundedBorderOps(chrome, sty, posX, posY, width, height, radii)
+			chrome = e.appendRoundedBorderOps(chrome, sty, posX, posY, width, height, radii, radiiY)
+		case hasRoundedRadii(radii) && roundedDashedBorder(sty):
+			chrome = e.appendRoundedDashedBorderOps(chrome, sty, posX, posY, width, height, radii, radiiY)
 		case hasRoundedRadii(radii) && roundedAccentBorder(sty):
 			chrome = e.appendRoundedAccentBorderOps(chrome, sty, posX, posY, width, height, radii)
 		default:
@@ -908,12 +910,13 @@ type mixedChromeSide struct {
 // differing sides are overlaid as masked OpStrokeRect sides so accent rails
 // keep corner arcs without a second OpLine rewrite.
 func (e *engine) appendRoundedBorderOps(
-	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64, radii [4]float64,
+	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64, radii, radiiY [4]float64,
 ) []Op {
-	// Use the bottom side as the base geometry. CSS frequently uses an
-	// accented top rail (for example the architecture pipeline cards); using
-	// BorderTop here would spread that accent across the rounded stroke on all
-	// four sides before the per-side overlays are painted.
+	if !uniformRoundedBorder(sty) {
+		return e.appendMixedRoundedBorderPaths(dst, sty, posX, posY, width, height, radii, radiiY)
+	}
+
+	// Uniform solid rounded border: single OpStrokeRect covers all four sides.
 	base := sty.borders().BorderBottom
 	// At most one base stroke plus one overlay per side; growing once keeps
 	// the sequential appends below from leaving growth garbage.

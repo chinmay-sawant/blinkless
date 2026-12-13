@@ -511,6 +511,7 @@ var cachedDeclaredInheritedNames = append([]string{
 	declPropImageAnimation,
 	declPropTextRendering,
 	declPropGlyphOrientationVertical,
+	declPropMarkerSide,
 	declPropBlockEllipsis,
 }, append(append(append(declaredDraftInheritedNames(), declaredSvgPaintNames()...), declaredSpeechInheritedNames()...), declaredScrollInheritedNames()...)...)
 
@@ -523,7 +524,8 @@ func declaredInheritedNames() []string {
 func declaredInheritsByDefault(prop string) bool {
 	switch prop {
 	case declPropCaretAnimation, declPropCaretShape, declPropWebkitTextSizeAdjust, declPropTextSizeAdjust,
-		declPropImageAnimation, declPropTextRendering, declPropGlyphOrientationVertical, declPropBlockEllipsis:
+		declPropImageAnimation, declPropTextRendering, declPropGlyphOrientationVertical,
+		declPropMarkerSide, declPropBlockEllipsis:
 		return true
 	}
 

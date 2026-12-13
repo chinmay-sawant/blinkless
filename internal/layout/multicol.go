@@ -203,17 +203,67 @@ func (e *engine) collectMulticolSegs(n *html.Node) []multicolSeg {
 // multicolKids returns the non-hidden in-flow children of a multicol container.
 // Direct non-whitespace text is wrapped in anonymous block boxes (same idea as
 // flexChildren) because build() ignores TextNode and measureMulticolItems only
-// measures elements.
+// measures elements. A non-deferred floated element followed directly by inline
+// text is bundled with that text into a flow-root anonymous item so text wraps
+// beside the float in column 0 and continues into later columns.
 func multicolKids(n *html.Node, e *engine) []*html.Node {
 	parentStyle := ResolvedStyle{}
 	if n != nil {
 		parentStyle = e.styleVal(n)
 	}
 
+	isBundleFloat := func(c *html.Node) bool {
+		if c.Type != html.ElementNode {
+			return false
+		}
+
+		st := e.stylePtr(c)
+
+		return st.Display != displayNone &&
+			st.Float != "" && st.Float != cssDisplayNone &&
+			st.declared().FloatDefer == "" &&
+			st.columns().ColumnSpan != columnSpanAll
+	}
+
 	kids := make([]*html.Node, 0, len(n.Children))
 
 	for idx := 0; idx < len(n.Children); idx++ {
 		child := n.Children[idx]
+		if isBundleFloat(child) && multicolFloatHasFollowingText(n.Children, idx+1, isBundleFloat) {
+			bundle := []*html.Node{child}
+			for idx+1 < len(n.Children) {
+				next := n.Children[idx+1]
+				if next.Type == html.TextNode {
+					idx++
+					if strings.TrimSpace(next.Text) != "" {
+						bundle = append(bundle, next)
+					}
+
+					continue
+				}
+
+				if isBundleFloat(next) {
+					idx++
+					bundle = append(bundle, next)
+
+					continue
+				}
+
+				break
+			}
+
+			anonymous := &html.Node{
+				Type: html.ElementNode, Name: "div", Parent: n, Children: bundle,
+				Attrs: map[string]string{"data-gowk-anon": "multicol"},
+			}
+			anonStyle := anonymousMulticolItemStyle(parentStyle)
+			anonStyle.Display = displayFlowRoot
+			e.setSyntheticStyle(anonymous, &anonStyle)
+			kids = append(kids, anonymous)
+
+			continue
+		}
+
 		if child.Type == html.ElementNode {
 			if e.stylePtr(child).Display == displayNone {
 				continue
@@ -246,6 +296,27 @@ func multicolKids(n *html.Node, e *engine) []*html.Node {
 	}
 
 	return kids
+}
+
+func multicolFloatHasFollowingText(children []*html.Node, start int, isBundleFloat func(*html.Node) bool) bool {
+	for j := start; j < len(children); j++ {
+		next := children[j]
+		if next.Type == html.TextNode {
+			if strings.TrimSpace(next.Text) != "" {
+				return true
+			}
+
+			continue
+		}
+
+		if isBundleFloat(next) {
+			continue
+		}
+
+		return false
+	}
+
+	return false
 }
 
 // anonymousMulticolItemStyle inherits text props from the multicol container
@@ -528,7 +599,7 @@ func (e *engine) flowMulticolSegment(
 
 		lineTop := yPos + curY
 		lineH, placed := e.placeMulticolLine(
-			parent, batch, style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, totalH,
+			parent, batch, style, nCols, colW, gap, contentX, yPos, curY, maxColH, definiteH, balance, totalH,
 		)
 		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
 		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH)
@@ -602,6 +673,27 @@ func (e *engine) placeMulticolAnonColumns(
 	if snapped, ok := snapAnonBandForOrphans(top, totalH, bandH, maxColH,
 		e.baselineScratch, style.fragmentation().Orphans); ok {
 		bandH = snapped
+	}
+
+	if snapped, ok := snapAnonBandToLines(top, bandH, e.baselineScratch, nCols, style.fragmentation().Orphans, balance); ok {
+		bandH = snapped
+	}
+
+	// Keep any bundled float box intact in column 0 so band cuts cannot slice it.
+	minFloatBandH := 0.0
+	for _, child := range cblock.children {
+		if child != nil && child.style != nil && child.style.Float != cssDisplayNone {
+			if relBot := child.y + child.height - top; relBot > minFloatBandH {
+				minFloatBandH = relBot
+			}
+		}
+	}
+
+	if minFloatBandH > 0 && bandH < minFloatBandH {
+		bandH = minFloatBandH
+		if maxColH > 0 && bandH > maxColH {
+			bandH = maxColH
+		}
 	}
 
 	// Use the box op range: prependChrome may insert before len-at-build-start.
@@ -828,7 +920,7 @@ func collectMulticolBatch(items []multicolItem, idx int, maxColH, capacity float
 // number of items placed; items that do not fit the last column continue on
 // the next multicol line.
 func (e *engine) placeMulticolLine(
-	parent *box, items []multicolItem, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY, maxColH float64,
+	parent *box, items []multicolItem, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY, maxColH, definiteH float64,
 	balance bool, totalH float64,
 ) (float64, int) {
 	colX := func(c int) float64 {
@@ -869,10 +961,15 @@ func (e *engine) placeMulticolLine(
 		if col >= nCols {
 			return multicolStackHeight(colHeights), i
 		}
-		// The last column cannot overflow the page remainder: an item that
-		// does not fit starts the next multicol line (next page), except an
-		// oversized item that must be placed alone.
-		if col == nCols-1 && colHeights[col] > 0 && item.h <= maxColH+1e-6 &&
+		// The last column cannot overflow the page remainder or an explicit
+		// column-height row: an item that does not fit starts the next
+		// multicol line (next page / next column row), except an oversized
+		// item that must be placed alone. When bounded only by a fixed
+		// container height (no column-height and no page break), keep
+		// remaining items in the last column instead of stacking a second
+		// row underneath column 0 inside the same box.
+		canWrapRow := style.columns().ColumnHeight >= 0 || maxColH < definiteH-1e-6 || definiteH < 0
+		if canWrapRow && col == nCols-1 && colHeights[col] > 0 && item.h <= maxColH+1e-6 &&
 			colHeights[col]+item.h > maxColH+1e-6 {
 			return multicolStackHeight(colHeights), i
 		}

@@ -290,12 +290,7 @@ func (e *engine) clipExclusiveBoxOps(boxNode *box, active, combined *clipRect) {
 		return
 	}
 
-	clip, clipAll, ok := exclusiveClip(active, combined)
-	if !ok {
-		return
-	}
-
-	if clip.empty() {
+	if active == nil && combined == nil {
 		return
 	}
 
@@ -312,39 +307,37 @@ func (e *engine) clipExclusiveBoxOps(boxNode *box, active, combined *clipRect) {
 	pos := boxNode.opStart
 
 	for _, iv := range cover {
-		e.clipExclusiveRange(boxNode, pos, iv.start-1, clip, clipAll)
+		e.clipExclusiveRange(boxNode, pos, iv.start-1, active, combined)
 		pos = iv.end + 1
 	}
 
-	e.clipExclusiveRange(boxNode, pos, end, clip, clipAll)
+	e.clipExclusiveRange(boxNode, pos, end, active, combined)
 }
 
-// exclusiveClip picks the clip that applies to the box: an ancestor clip wins
-// over the box's own combined clip. The bool reports whether either clip is
-// present; clipAll says the clip also covers the box's chrome.
-func exclusiveClip(active, combined *clipRect) (clipRect, bool, bool) {
-	switch {
-	case active != nil:
-		return *active, true, true
-	case combined != nil:
-		return *combined, false, true
-	default:
-		return clipRect{}, false, false
-	}
-}
-
-// clipExclusiveRange clips one gap of exclusively owned ops.
-func (e *engine) clipExclusiveRange(boxNode *box, from, to int, clip clipRect, clipAll bool) {
+// clipExclusiveRange clips one gap of exclusively owned ops: own chrome uses
+// the ancestor clip (active), while own content uses the box's combined clip
+// (combined, which already intersects active with boxNode's own clip).
+func (e *engine) clipExclusiveRange(boxNode *box, from, to int, active, combined *clipRect) {
 	for i := from; i <= to && i < len(e.ops); i++ {
 		if i < 0 {
 			continue
 		}
 
-		if !clipAll && opOwnedBy(&e.ops[i], boxNode, opOwnerClip) {
+		if opOwnedBy(&e.ops[i], boxNode, opOwnerClip) {
+			if active != nil && !active.empty() {
+				clipPaintOp(&e.ops[i], *active)
+			}
+
 			continue
 		}
 
-		clipPaintOp(&e.ops[i], clip)
+		target := combined
+		if target == nil {
+			target = active
+		}
+		if target != nil && !target.empty() {
+			clipPaintOp(&e.ops[i], *target)
+		}
 	}
 }
 

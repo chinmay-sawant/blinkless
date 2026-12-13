@@ -96,6 +96,18 @@ func elementZoom(style *ResolvedStyle) float64 {
 	return style.geometry().Zoom
 }
 
+// applyElementZoomFontSize scales an element's used font size by its CSS zoom
+// factor so zoomed text (both percentage like 150% and factor like 1.5) paints
+// at the zoomed size and descendants inherit the zoomed size naturally.
+func applyElementZoomFontSize(style *ResolvedStyle) {
+	factor := elementZoom(style)
+	if style == nil || factor == 1 {
+		return
+	}
+
+	style.FontSize *= factor
+}
+
 // applyElementZoomBorderBox multiplies a block's used border box by the
 // element's zoom factor. Call it once width and height are both final.
 // An axis that came from auto or a percentage is left alone. The document

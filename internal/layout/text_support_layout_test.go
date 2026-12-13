@@ -220,6 +220,21 @@ func TestUnicodeBidiOverrideKeepsSpaces(t *testing.T) {
 	}
 }
 
+func TestUnicodeBidiOverrideNowrapAndInlineSpaces(t *testing.T) {
+	t.Parallel()
+
+	for _, ws := range []string{"normal", "nowrap"} {
+		res := layoutHTML(t, `<html><body><div style="margin:0;font-size:9pt;white-space:`+ws+`">`+
+			`a <span style="direction:rtl;unicode-bidi:bidi-override;">A B C</span> b`+
+			`</div></body></html>`)
+
+		painted := paintedText(res)
+		if painted != "a C B A b" {
+			t.Errorf("white-space:%s painted text = %q, want %q", ws, painted, "a C B A b")
+		}
+	}
+}
+
 // TestTextOrientationUprightVsMixedPaint proves text-orientation:upright
 // stacks each glyph unrotated down the column while the mixed default keeps
 // the existing -90 degree run rotation.

@@ -931,7 +931,7 @@ func (e *engine) flexMinMainSizeUncached(item flexMeas, mainSize float64) float6
 	// the full cell walk only runs for shapes the helper cannot prove.
 	contentSug, simple := e.simpleFlexMinContentWidth(item.n, cstate)
 	if !simple {
-		contentSug, _ = e.measureCellMinMax(item.n, cstate)
+		contentSug, _ = e.measureFlexItemIntrinsic(item.n, cstate)
 	}
 
 	pad := e.scalePt(cstate.PaddingLeft) + e.scalePt(cstate.PaddingRight) +

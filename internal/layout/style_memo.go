@@ -126,7 +126,7 @@ func ruleHitsEqual(left, right []ruleHit) bool {
 func resolveElementStyleMemo(
 	node *html.Node, ctx *styleContext, parent *ResolvedStyle, store *styleStore,
 ) *ResolvedStyle {
-	if ctx == nil || ctx.containers != nil || node.Name == "html" || !ctx.memo.usable(parent) {
+	if ctx == nil || ctx.containers != nil || node.Name == "html" || node.Name == htmlInput || !ctx.memo.usable(parent) {
 		resolveElementStyle(node, ctx, parent, &store.candidate)
 
 		return store.append(store.candidate)

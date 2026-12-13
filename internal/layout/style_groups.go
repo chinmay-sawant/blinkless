@@ -732,6 +732,15 @@ type stylePositioning struct {
 	// anchor-valid, anchor-visible, no-overflow. Empty behaves like
 	// anchor-valid (anchor-visible is identical until a scroll offset exists).
 	PositionVisibility string
+	// AnchorTop, AnchorRight, AnchorBottom and AnchorLeft hold the raw
+	// anchor(...) value of an inset property. The matching Auto flag stays
+	// true until the anchor pass places the box. Empty means a plain value.
+	AnchorTop    string
+	AnchorRight  string
+	AnchorBottom string
+	AnchorLeft   string
+	AnchorWidth  string
+	AnchorHeight string
 	// CSS Shapes (outside wrap) + page-float extras (87.6).
 	ShapeOutside       string  // "none" | circle()/ellipse()/inset() canonical
 	ShapeMargin        float64 // pt when ShapeMarginPercent < 0

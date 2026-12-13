@@ -869,9 +869,13 @@ func applyRawToUsed(
 	}
 
 	applyRestProps(sty, raw, ctx, parent)
+	applyMathMLStyle(node, parent, sty, raw)
 
 	if _, declared := raw[stringSetPropName]; !declared {
 		forgetInheritedStringSet(sty)
+	}
+	if _, declared := raw["float-offset"]; !declared {
+		forgetInheritedFloatOffsetInline(sty)
 	}
 
 	inheritUnitlessLineHeight(sty, parent, raw)

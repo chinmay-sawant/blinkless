@@ -166,10 +166,53 @@ func (e *engine) applyBidiScope(sty *ResolvedStyle, items []inlineItem, start in
 
 	if bidiScopeReverses(sty, items, start) {
 		reverseInlineRange(items, start)
+
+		mode := sty.inlineText().UnicodeBidi
+		if mode == unicodeBidiOverride || mode == unicodeBidiIsolateOverride {
+			for idx := start; idx < len(items); idx++ {
+				e.reverseOverrideItemWords(&items[idx])
+			}
+		}
 	}
 
 	for idx := start; idx < len(items); idx++ {
 		items[idx].bidiScoped = true
+	}
+}
+
+// reverseOverrideItemWords reverses space-separated words inside a single
+// unscoped text item (such as a white-space:nowrap run under bidi-override).
+func (e *engine) reverseOverrideItemWords(item *inlineItem) {
+	if item.img || item.forceBreak || item.blockBox != nil || item.bidiScoped {
+		return
+	}
+
+	leadLen := len(item.text) - len(strings.TrimLeft(item.text, " \t"))
+	trailLen := len(item.text) - len(strings.TrimRight(item.text, " \t"))
+	if leadLen+trailLen >= len(item.text) {
+		return
+	}
+
+	lead := item.text[:leadLen]
+	trail := item.text[len(item.text)-trailLen:]
+	core := item.text[leadLen : len(item.text)-trailLen]
+
+	if !strings.ContainsAny(core, " \t") {
+		return
+	}
+
+	words := strings.Fields(core)
+	if len(words) <= 1 {
+		return
+	}
+
+	for lo, hi := 0, len(words)-1; lo < hi; lo, hi = lo+1, hi-1 {
+		words[lo], words[hi] = words[hi], words[lo]
+	}
+
+	item.text = lead + strings.Join(words, " ") + trail
+	if item.style != nil {
+		item.w = e.inlineTextWidth(item.text, item.style, item.chrome)
 	}
 }
 
@@ -479,9 +522,16 @@ func (e *engine) collectWrappedTextPtr(node *html.Node, sty *ResolvedStyle, out 
 	text = e.guardWordSpaceEdges(node, text, sty)
 
 	// white-space:nowrap — keep the run unbreakable (wiki .reference
-	// cite markers in narrow table columns).
+	// cite markers in narrow table columns) while still preserving leading
+	// and trailing inter-inline word separators.
 	if sty.WhiteSpace == cssWhiteSpaceNowrap {
+		text = strings.TrimLeft(text, " ")
+		if needsLeadingSpace(node.Text, *out) && !isAttachPunct(text) {
+			text = " " + text
+		}
+
 		*out = append(*out, e.textItem(text, sty))
+		e.preserveTrailingGap(node, sty, out)
 
 		return
 	}
@@ -977,6 +1027,10 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty *ResolvedStyle, cbW floa
 		return defaultCheckboxSize(e, *sty) + e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 	}
 
+	if fieldW, ok := e.fieldSizingContentWidth(nodeN, sty); ok {
+		return fieldW + e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
+	}
+
 	if isSizeContainer(sty) || containsSize(sty) {
 		return e.containmentInlineBlockAvail(sty)
 	}
@@ -1246,8 +1300,15 @@ func isAttachPunct(cssSheet string) bool {
 	}
 
 	r, _ := utf8.DecodeRuneInString(cssSheet)
+	if r == '\'' || r == '"' {
+		// A straight quote closes the previous word only when the token is
+		// nothing but closing marks ("'", '",'). A token such as 'b' or "x"
+		// starts a quoted word and may begin a line.
+		return strings.Trim(cssSheet, ",.;:!?)]}%'\"") == ""
+	}
+
 	switch r {
-	case ',', '.', ';', ':', '!', '?', ')', ']', '}', '\'', '"', '%',
+	case ',', '.', ';', ':', '!', '?', ')', ']', '}', '%',
 		'\u201d' /* ” */, '\u2019' /* ’ */, '\u2013' /* – */, '\u2014': /* — */
 		return true
 	}
@@ -1316,10 +1377,21 @@ func endsWithOpenBracket(s string) bool {
 		return false
 	}
 
-	r, _ := utf8.DecodeLastRuneInString(s)
+	r, size := utf8.DecodeLastRuneInString(s)
 	switch r {
-	case '[', '(', '{', '"', '\'', '\u201c' /* “ */, '\u2018': /* ‘ */
+	case '[', '(', '{', '\u201c' /* “ */, '\u2018': /* ‘ */
 		return true
+	case '"', '\'':
+		// A straight quote opens only when it starts the token or follows
+		// space or an opening mark. After a letter it closes ('a'), and a
+		// line may break after it.
+		if size == len(s) {
+			return true
+		}
+
+		before, _ := utf8.DecodeLastRuneInString(s[:len(s)-size])
+
+		return unicode.IsSpace(before) || strings.ContainsRune("([{", before)
 	}
 
 	return false

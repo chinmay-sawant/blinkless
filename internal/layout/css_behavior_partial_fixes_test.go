@@ -192,8 +192,8 @@ func TestColorSchemeDarkFormControls(t *testing.T) {
 
 	lightInp := boxByID(t, lightDoc, "i").style
 	darkInp := boxByID(t, darkDoc, "i").style
-	if lightInp.BGColor[3] != 0 {
-		t.Fatalf("light input bg = %v, want transparent", lightInp.BGColor)
+	if !near(lightInp.BGColor[0], 1) || !near(lightInp.BGColor[1], 1) || !near(lightInp.BGColor[2], 1) || lightInp.BGColor[3] != 1 {
+		t.Fatalf("light input bg = %v, want opaque white", lightInp.BGColor)
 	}
 	if !near(darkInp.BGColor[0], 0x2b/255.0) || darkInp.BGColor[3] != 1 {
 		t.Fatalf("dark input bg = %v, want opaque #2b2b2b", darkInp.BGColor)

@@ -338,13 +338,10 @@ func behaviorRemBigLetterY(ops []Op) (float64, bool) {
 	return 0, false
 }
 
-// TestBehaviorInitialLetterWrapAllExcludesLaterLines is initial-letter-wrap:
-// all keeps the rectangular exclusion over every overlapping sink line while
-// none excludes nothing, so the first body run beside a 3-line T sits right
-// of the letter under wrap:all and starts at the content edge under
-// wrap:none. Reference: Chrome 143.0.7499.40 keeps about 40px of exclusion
-// beside the 3-line cap under wrap:all and zero under wrap:none.
-func TestBehaviorInitialLetterWrapAllExcludesLaterLines(t *testing.T) {
+// TestBehaviorInitialLetterWrapKeywordsShareRectangle: initial-letter-wrap
+// only picks contour hugging, which the engine lacks, so none and all both
+// wrap the first body run to the right of a 3-line T.
+func TestBehaviorInitialLetterWrapKeywordsShareRectangle(t *testing.T) {
 	t.Parallel()
 
 	body := `he rest of this paragraph wraps beside the drop cap across several ` +
@@ -356,24 +353,16 @@ func TestBehaviorInitialLetterWrapAllExcludesLaterLines(t *testing.T) {
 			`<span style="initial-letter:3;initial-letter-wrap:` + wrap + `">T</span>` + body + `</p></body></html>`
 	}
 
-	noneRes := layoutHTML(t, doc("none"))
-	allRes := layoutHTML(t, doc("all"))
+	for _, wrap := range []string{"none", "all"} {
+		res := layoutHTML(t, doc(wrap))
 
-	noneLetterX, noneBodyX := behaviorRemLetterAndBodyX(noneRes.Ops)
-	allLetterX, allBodyX := behaviorRemLetterAndBodyX(allRes.Ops)
+		letterX, bodyX := behaviorRemLetterAndBodyX(res.Ops)
+		if letterX < 0 || bodyX < 0 {
+			t.Fatalf("wrap:%s missing letter/body runs: L=%.2f B=%.2f", wrap, letterX, bodyX)
+		}
 
-	if noneLetterX < 0 || noneBodyX < 0 || allLetterX < 0 || allBodyX < 0 {
-		t.Fatalf("missing letter/body runs: none L=%.2f B=%.2f all L=%.2f B=%.2f",
-			noneLetterX, noneBodyX, allLetterX, allBodyX)
-	}
-
-	if !(noneBodyX <= noneLetterX+2) {
-		t.Errorf("wrap:none first body x=%.4f should start at the letter edge x=%.4f (no exclusion)",
-			noneBodyX, noneLetterX)
-	}
-
-	if !(allBodyX > allLetterX+2) {
-		t.Errorf("wrap:all first body x=%.4f should sit right of the letter x=%.4f",
-			allBodyX, allLetterX)
+		if !(bodyX > letterX+2) {
+			t.Errorf("wrap:%s first body x=%.4f should sit right of the letter x=%.4f", wrap, bodyX, letterX)
+		}
 	}
 }

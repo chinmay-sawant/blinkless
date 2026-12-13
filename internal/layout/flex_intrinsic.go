@@ -16,7 +16,7 @@ func (e *engine) measureFlexItemMaxContent(node *html.Node, style *ResolvedStyle
 		return e.flexIntrinsicWidth(node, style, false)
 	}
 
-	_, maxW := e.measureCellMinMax(node, style)
+	_, maxW := e.measureFlexItemIntrinsic(node, style)
 	chrome := e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
 		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width)
 	contentW := maxW - chrome
@@ -70,13 +70,27 @@ func (e *engine) measureFlexItemMaxContent(node *html.Node, style *ResolvedStyle
 // flexIntrinsicWidth returns the border-box width contribution of a flex
 // container. Row containers sum their item contributions; column containers
 // use the largest contribution because their items share the cross axis.
-func (e *engine) flexIntrinsicWidth(node *html.Node, style *ResolvedStyle, _ bool) float64 {
+func (e *engine) flexIntrinsicWidth(node *html.Node, style *ResolvedStyle, minContent bool) float64 {
 	rowFlex := style.flex().FlexDirection != fxCol && style.flex().FlexDirection != fxColRev
 	chrome := e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
 		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width)
+	isFlexItems := style.Display == displayFlex || style.Display == displayInlineFlex
+
+	if minContent {
+		if minIntrinsicZeroesContent(style) {
+			return chrome
+		}
+
+		if !isFlexItems {
+			minW, _ := e.measureCellMinMax(node, style)
+
+			return minW
+		}
+	}
+
 	contentW := 0.0
 	if !rowFlex {
-		_, maxW := e.measureCellMinMax(node, style)
+		_, maxW := e.measureFlexItemIntrinsic(node, style)
 		contentW = maxW - chrome
 		if contentW < 0 {
 			contentW = 0
@@ -90,7 +104,6 @@ func (e *engine) flexIntrinsicWidth(node *html.Node, style *ResolvedStyle, _ boo
 	// text run shrink-wraps to the orb alone and the text overflows the box.
 	// Non-flex callers (block width:max-content) keep the historical element
 	// walk so their line formation does not gain flex gaps.
-	isFlexItems := style.Display == displayFlex || style.Display == displayInlineFlex
 	var run *cellMeasure
 	nowrap := style.WhiteSpace == cssWhiteSpaceNowrap || style.WhiteSpace == cssWhiteSpacePre
 	flushRun := func() {
@@ -216,4 +229,20 @@ func (e *engine) flexBoxSized(style *ResolvedStyle, size, pad float64) float64 {
 	}
 
 	return size
+}
+
+// measureFlexItemIntrinsic is measureCellMinMax for a flex item's intrinsic
+// size. A percentage width is cyclic while a flex item's size is still being
+// found (CSS Sizing 3, 5.2.1), so it resolves as auto: a width:100% image
+// contributes its own width, not the viewport. The grid track pass does the
+// same through imgCBIndefinite.
+func (e *engine) measureFlexItemIntrinsic(node *html.Node, style *ResolvedStyle) (float64, float64) {
+	wasIndefinite := e.imgCBIndefinite
+	e.imgCBIndefinite = true
+
+	minW, maxW := e.measureCellMinMax(node, style)
+
+	e.imgCBIndefinite = wasIndefinite
+
+	return minW, maxW
 }

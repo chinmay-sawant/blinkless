@@ -39,6 +39,20 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 	boxNode.img = ref
 
 	size := e.usedInlineSVGSize(node, sty, ref)
+	// object-view-box crops the painted raster; the box keeps its own size.
+	drawRef := ref
+	if strings.TrimSpace(sty.images().ObjectViewBox) != "" {
+		// ref.w/ref.h are the logical size; the PNG may be rasterized denser,
+		// and the crop works in PNG pixels.
+		pixelRef := *ref
+		if pw, ph, _, ok := imageDims(ref.data); ok {
+			pixelRef.w, pixelRef.h = pw, ph
+		}
+
+		drawRef = adjustedPaintImage(&pixelRef, sty)
+		boxNode.img = drawRef
+	}
+
 	padL := e.scalePt(sty.PaddingLeft)
 	padR := e.scalePt(sty.PaddingRight)
 	padT := e.scalePt(sty.PaddingTop)
@@ -50,13 +64,13 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 	boxNode.w = size.w + padL + padR + borderL + borderR
 	boxNode.height = size.h + padT + padB + borderT + borderB
 
-	if paint && ref.data != nil && !e.noEmit {
+	if paint && drawRef.data != nil && !e.noEmit {
 		imgX := posX + borderL + padL
 		imgY := posY + borderT + padT
 		opStart := len(e.ops)
 		e.add((Op{
 			Kind: OpImage, X: imgX, Y: imgY, W: size.w, H: size.h,
-		}).withImage(ref.data, ref.w, ref.h, "").withImageRendering(sty.images().ImageRendering))
+		}).withImage(drawRef.data, drawRef.w, drawRef.h, "").withImageRendering(sty.images().ImageRendering))
 		e.prependChrome(opStart, boxNode, &sty, posX, posY, boxNode.w, boxNode.height)
 	}
 
@@ -361,6 +375,9 @@ func (e *engine) writeSVGNode(b *bytes.Buffer, node *html.Node, paint *svgPaintP
 			return
 		}
 		b.WriteByte('>')
+		if node.Name == cssTagSVG {
+			e.writeSVGCSSGradientDefs(b, node)
+		}
 		if (node.Name == "linearGradient" || node.Name == "radialGradient") &&
 			e.svgUsesLinearInterpolation(node, &decls) &&
 			e.writeSVGLinearRGBStops(b, node) {

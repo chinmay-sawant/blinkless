@@ -225,18 +225,26 @@ func applyPositionGroup(
 		return true
 	}
 
+	if applyAnchorInset(style, prop, value) {
+		return true
+	}
+
 	switch prop {
 	case cssVerticalAlignTop:
 		positioning := style.editPositioning()
+		positioning.AnchorTop = ""
 		positioning.Top, positioning.TopAuto = marginLenAuto(value, fsize, ctx.viewportH)
 	case floatRight:
 		positioning := style.editPositioning()
+		positioning.AnchorRight = ""
 		positioning.Right, positioning.RightAuto = marginLenAuto(value, fsize, ctx.viewportW)
 	case cssVerticalAlignBottom:
 		positioning := style.editPositioning()
+		positioning.AnchorBottom = ""
 		positioning.Bottom, positioning.BottomAuto = marginLenAuto(value, fsize, ctx.viewportH)
 	case floatLeft:
 		positioning := style.editPositioning()
+		positioning.AnchorLeft = ""
 		positioning.Left, positioning.LeftAuto = marginLenAuto(value, fsize, ctx.viewportW)
 	default:
 		return false
@@ -590,6 +598,12 @@ func applyBoxMainSizeProps(style *ResolvedStyle, prop, value string, fsize float
 
 func setWidthValue(style *ResolvedStyle, value string, fsize float64, ctx *styleContext) bool {
 	value = strings.TrimSpace(value)
+	if applyAnchorSize(style, "width", value) {
+		return true
+	}
+	if style.positioning().AnchorWidth != "" {
+		style.editPositioning().AnchorWidth = ""
+	}
 	if value == "max-content" {
 		style.Width = widthMaxContent
 		style.WidthPercent = -1
@@ -656,6 +670,12 @@ func calcFlexWidth(value string, fsize float64) (float64, float64, bool) {
 }
 
 func setHeightValue(style *ResolvedStyle, value string, fsize float64, ctx *styleContext) bool {
+	if applyAnchorSize(style, "height", value) {
+		return true
+	}
+	if style.positioning().AnchorHeight != "" {
+		style.editPositioning().AnchorHeight = ""
+	}
 	if value == overflowAuto {
 		style.Height = -1
 		style.HeightPercent = -1

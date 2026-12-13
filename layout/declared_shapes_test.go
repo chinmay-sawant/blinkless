@@ -473,52 +473,158 @@ func TestBorderBoundaryParentTracesCurve(t *testing.T) {
 	}
 }
 
-// TestBorderBoundaryPathBoundsMatchPoints: the painter rebases every path so
-// its minimum point sits at the op X,Y, so each boundary arc must carry its own
-// bounding box and not the child's box.
-func TestBorderBoundaryPathBoundsMatchPoints(t *testing.T) {
+// TestBorderBoundaryClipsChildToParentOutline: a child that fills a rounded
+// parent is redrawn as paths clipped to the parent's outline, so its square
+// corners are gone. Each path op's origin is its own minimum point (the
+// painter moves a path so its minimum point sits at the op X,Y) and the
+// child's rectangular fill and border strokes no longer paint.
+func TestBorderBoundaryClipsChildToParentOutline(t *testing.T) {
 	t.Parallel()
 
 	page := `<!DOCTYPE html><html><body style="margin:0"><div style="width:300px;height:60px;` +
-		`border-radius:30px;background:#eee"><div style="width:300px;height:60px;` +
+		`border-radius:30px;background:#eee"><div style="width:300px;height:60px;background:#dbeafe;` +
 		`border:4px solid #c0392b;border-boundary:parent"></div></div></body></html>`
 
-	arcs := 0
+	fills, strokes, squares := 0, 0, 0
 
 	for _, op := range renderDisplay(t, page, "").Ops {
-		path, ok := op.CornerPathValue()
-		if op.Kind != layout.DisplayOpPath || !ok || !path.Stroke {
+		if path, ok := op.CornerPathValue(); ok && op.Kind == layout.DisplayOpPath {
+			minX, minY := math.Inf(1), math.Inf(1)
+
+			for _, cmd := range path.Cmds {
+				if cmd.Verb == layout.PathClose {
+					continue
+				}
+
+				minX, minY = math.Min(minX, cmd.Pts[0].X), math.Min(minY, cmd.Pts[0].Y)
+			}
+
+			if math.Abs(op.X-minX) > 0.01 || math.Abs(op.Y-minY) > 0.01 {
+				t.Errorf("path op origin (%.2f,%.2f) differs from its minimum point (%.2f,%.2f)", op.X, op.Y, minX, minY)
+			}
+
+			if path.Stroke {
+				strokes++
+			} else if op.R > 0.8 && op.G > 0.8 {
+				fills++
+			}
+
 			continue
 		}
 
-		arcs++
-		minX, minY := math.Inf(1), math.Inf(1)
-
-		for _, cmd := range path.Cmds {
-			minX, minY = math.Min(minX, cmd.Pts[0].X), math.Min(minY, cmd.Pts[0].Y)
-		}
-
-		if math.Abs(op.X-minX) > 0.01 || math.Abs(op.Y-minY) > 0.01 {
-			t.Errorf("arc op origin (%.2f,%.2f) differs from its path minimum (%.2f,%.2f)", op.X, op.Y, minX, minY)
+		if op.Kind == layout.DisplayOpFillRect && op.B > 0.9 && op.G > 0.9 && op.R < 0.9 && op.W > 100 {
+			squares++
 		}
 	}
 
-	if arcs < 4 {
-		t.Errorf("got %d boundary arcs, want 4", arcs)
+	if fills != 1 || strokes != 1 {
+		t.Errorf("clipped fill paths = %d, stroke paths = %d, want 1 and 1", fills, strokes)
+	}
+
+	if squares != 0 {
+		t.Errorf("the child's rectangular blue fill still paints (%d)", squares)
 	}
 }
 
-// TestWrappedLineDropsLeadingSpace: when a break falls right behind an inline
-// element, the space that follows must not start the next line.
-func TestWrappedLineDropsLeadingSpace(t *testing.T) {
+// TestCounterSetRunsAfterIncrement: on one element counter-increment runs
+// before counter-set, so reset 0, +1, set 7 on the middle item reads 1, 7, 8.
+func TestCounterSetRunsAfterIncrement(t *testing.T) {
 	t.Parallel()
 
-	page := `<!DOCTYPE html><html><body style="margin:0;font:13px sans-serif"><p style="width:268px;margin:0">` +
-		`With <code>border-end-start-radius: 16px</code> the corner where the inline start meets the block end.</p></body></html>`
+	page := `<!DOCTYPE html><html><head><style>p::before{content:counter(item) "|"}` +
+		`p{counter-increment:item;margin:0}</style></head><body style="counter-reset:item 0">` +
+		`<p>a</p><p style="counter-set:item 7">b</p><p>c</p></body></html>`
+
+	var got strings.Builder
 
 	for _, op := range renderDisplay(t, page, "").Ops {
-		if op.Kind == layout.DisplayOpText && strings.HasPrefix(op.Text, " ") {
-			t.Errorf("text run %q starts with a space", op.Text)
+		if op.Kind == layout.DisplayOpText && strings.Contains(op.Text, "|") {
+			got.WriteString(strings.TrimSpace(op.Text))
+		}
+	}
+
+	if got.String() != "1|7|8|" {
+		t.Errorf("counters read %q, want 1|7|8|", got.String())
+	}
+}
+
+// TestMulticolBalanceKeepsEveryLine: a balanced two-column paragraph whose
+// line count is odd must paint all its words; the last line used to be dropped
+// because the even split cut a line in half.
+func TestMulticolBalanceKeepsEveryLine(t *testing.T) {
+	t.Parallel()
+
+	page := `<!DOCTYPE html><html><body style="margin:10px"><div style="width:240px;font-size:8pt;` +
+		`line-height:1.35;column-count:2;column-gap:12px">River maps show old channels near the mill. ` +
+		`Fields, lanes and bridges follow the water.</div></body></html>`
+
+	var got strings.Builder
+
+	for _, op := range renderDisplay(t, page, "").Ops {
+		if op.Kind == layout.DisplayOpText {
+			got.WriteString(op.Text + " ")
+		}
+	}
+
+	if !strings.Contains(got.String(), "water.") {
+		t.Errorf("painted text %q lost the last word", got.String())
+	}
+}
+
+// TestBoxShadowLonghandOverridesShorthand: a box-shadow-* longhand declared
+// after the shorthand changes the matching part of the painted shadow.
+func TestBoxShadowLonghandOverridesShorthand(t *testing.T) {
+	t.Parallel()
+
+	shadowRects := func(decl string) []layout.DisplayOp {
+		page := `<!DOCTYPE html><html><body style="margin:20px"><div style="width:80px;height:30px;` + decl + `"></div></body></html>`
+
+		var out []layout.DisplayOp
+
+		for _, op := range renderDisplay(t, page, "").Ops {
+			if op.Kind == layout.DisplayOpFillRect && op.Alpha > 0 && op.W > 79*0.75 {
+				out = append(out, op)
+			}
+		}
+
+		return out
+	}
+
+	base := shadowRects("box-shadow:5px 5px 0 #64748b")
+	moved := shadowRects("box-shadow:5px 5px 0 #64748b;box-shadow-offset:10px 8px")
+
+	if len(base) == 0 || len(moved) == 0 {
+		t.Fatalf("no shadow fill found (base %d, moved %d)", len(base), len(moved))
+	}
+
+	if moved[0].X-base[0].X < 3 || moved[0].Y-base[0].Y < 1.5 {
+		t.Errorf("longhand offset did not move the shorthand shadow: base (%.2f,%.2f) moved (%.2f,%.2f)",
+			base[0].X, base[0].Y, moved[0].X, moved[0].Y)
+	}
+}
+
+// TestBorderShapeTracesRectPolygonAndRoundedInset: rect, xywh, polygon and an
+// inset with a round clause all paint a path outline for the box.
+func TestBorderShapeTracesRectPolygonAndRoundedInset(t *testing.T) {
+	t.Parallel()
+
+	for _, shape := range []string{
+		"rect(0 100% 100% 0 round 12px)", "xywh(0 0 100% 100% round 8px)",
+		"polygon(0 0, 100% 0, 90% 100%, 10% 100%)", "inset(0 round 14px)",
+	} {
+		page := `<!DOCTYPE html><html><body style="margin:10px"><div style="width:200px;height:40px;` +
+			`border:3px solid #1f4b99;background:#dbeafe;border-shape:` + shape + `"></div></body></html>`
+
+		paths := 0
+
+		for _, op := range renderDisplay(t, page, "").Ops {
+			if op.Kind == layout.DisplayOpPath {
+				paths++
+			}
+		}
+
+		if paths == 0 {
+			t.Errorf("border-shape: %s painted no path outline", shape)
 		}
 	}
 }

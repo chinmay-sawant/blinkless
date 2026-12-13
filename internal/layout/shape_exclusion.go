@@ -63,6 +63,47 @@ func (s *shapeExclusion) leftEdgeAt(y float64) (float64, bool) {
 	return left, true
 }
 
+// bandRightEdge is the rightmost contour edge over the line band [top, top+band].
+// A contour that bulges (a circle) reaches its widest inside the band rather
+// than at its top, so the top, the middle and the bottom of the band are all
+// sampled. With band <= 0 it is rightEdgeAt(top).
+func (s *shapeExclusion) bandRightEdge(top, band float64) (float64, bool) {
+	best, found := s.rightEdgeAt(top)
+	if band <= 0 {
+		return best, found
+	}
+
+	for _, y := range shapeBandSamples(top, band) {
+		if edge, ok := s.rightEdgeAt(y); ok && (!found || edge > best) {
+			best, found = edge, true
+		}
+	}
+
+	return best, found
+}
+
+// bandLeftEdge is the leftmost contour edge over the line band, the mirror of
+// bandRightEdge.
+func (s *shapeExclusion) bandLeftEdge(top, band float64) (float64, bool) {
+	best, found := s.leftEdgeAt(top)
+	if band <= 0 {
+		return best, found
+	}
+
+	for _, y := range shapeBandSamples(top, band) {
+		if edge, ok := s.leftEdgeAt(y); ok && (!found || edge < best) {
+			best, found = edge, true
+		}
+	}
+
+	return best, found
+}
+
+// shapeBandSamples are the y values inside a line band that are sampled.
+func shapeBandSamples(top, band float64) [3]float64 {
+	return [3]float64{top + band/4, top + band/2, top + band}
+}
+
 func (s *shapeExclusion) intervalAt(y float64) (float64, float64, bool) {
 	if s == nil {
 		return 0, 0, false

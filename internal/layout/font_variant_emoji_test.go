@@ -56,3 +56,26 @@ func TestFontVariantEmojiSelectors(t *testing.T) {
 		t.Fatal("text vs emoji selectors must differ")
 	}
 }
+
+func TestFontVariantEmojiBMPDefaultPresentation(t *testing.T) {
+	t.Parallel()
+
+	// U+2614 (umbrella with rain) and U+26A1 (high voltage) have
+	// Emoji_Presentation=Yes in Unicode UTS #51; U+2600 (sun) has
+	// Emoji_Presentation=No (default text).
+	for _, r := range []rune{'\u2614', '\u26A1'} {
+		if !wantsEmojiPresentation(r, "normal") {
+			t.Errorf("U+%04X under normal: got text, want emoji presentation", r)
+		}
+		if wantsEmojiPresentation(r, "text") {
+			t.Errorf("U+%04X under text: got emoji, want text presentation", r)
+		}
+	}
+
+	if wantsEmojiPresentation('\u2600', "normal") {
+		t.Errorf("U+2600 under normal: got emoji, want text presentation")
+	}
+	if !wantsEmojiPresentation('\u2600', "emoji") {
+		t.Errorf("U+2600 under emoji: got text, want emoji presentation")
+	}
+}

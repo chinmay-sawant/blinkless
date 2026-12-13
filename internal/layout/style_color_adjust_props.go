@@ -476,7 +476,7 @@ func applyDarkFormControlDefaults(node *html.Node, sty *ResolvedStyle, raw map[s
 			return
 		}
 
-		if raw["background"] == "" && raw["background-color"] == "" && sty.BGColor[3] == 0 {
+		if raw["background"] == "" && (raw["background-color"] == "" || raw["background-color"] == "#ffffff") {
 			bg := inputBG
 			if isInputButton(node) {
 				bg = buttonBG
@@ -485,6 +485,8 @@ func applyDarkFormControlDefaults(node *html.Node, sty *ResolvedStyle, raw map[s
 			sty.BGColor = [4]float64{bg, bg, bg, 1}
 		}
 
+		applyDarkUABorder(sty, raw, borderC)
+
 		if _, hasColor := raw["color"]; !hasColor {
 			sty.Color = defaultTextForScheme(sty.containment().ColorScheme)
 		}
@@ -492,7 +494,7 @@ func applyDarkFormControlDefaults(node *html.Node, sty *ResolvedStyle, raw map[s
 }
 
 func applyDarkUABorder(sty *ResolvedStyle, raw map[string]string, gray float64) {
-	if raw["border"] != "1px solid #767676" {
+	if raw["border"] != "1px solid #767676" && raw["border"] != "2px inset #767676" {
 		return
 	}
 

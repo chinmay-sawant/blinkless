@@ -264,8 +264,9 @@ func TestPaintExtDashJustify(t *testing.T) {
 	}
 }
 
-// TestPaintExtDashCorner draws a dashed rect whose top-right corner falls in a
-// gap, and checks the corner is covered only with stroke-dash-corner.
+// TestPaintExtDashCorner draws a dashed rect whose corners all fall in gaps,
+// and checks that stroke-dash-corner paints a dash of the given length centered
+// on each corner (CSS Fill and Stroke 3), reaching along both sides.
 func TestPaintExtDashCorner(t *testing.T) {
 	t.Parallel()
 
@@ -275,27 +276,33 @@ func TestPaintExtDashCorner(t *testing.T) {
 	}
 
 	base := paintExtRaster(t, "corner_base", rect(""))
-	covered := paintExtRaster(t, "corner_3", rect(` stroke-dash-corner="3"`))
-	short := paintExtRaster(t, "corner_short", rect(` stroke-dash-corner="1"`))
-	alias := paintExtRaster(t, "corner_alias", rect(` stroke-dashcorner="3"`))
+	covered := paintExtRaster(t, "corner_6", rect(` stroke-dash-corner="6"`))
+	alias := paintExtRaster(t, "corner_alias", rect(` stroke-dashcorner="6"`))
+	none := paintExtRaster(t, "corner_none", rect(` stroke-dash-corner="none"`))
 
-	// The top-right corner is at (48,8): the dash [36,38) ends 2 before it.
 	if paintExtPainted(base, 48.2, 8) {
 		t.Fatal("base: corner should be bare, check the test geometry")
 	}
 
-	if !paintExtPainted(covered, 48.2, 8) || !paintExtPainted(covered, 47, 8) {
-		t.Error("corner 3: the dash should reach over the corner")
-	}
-
-	if paintExtPainted(short, 48.2, 8) {
-		t.Error("corner 1: the dash is 2 away, out of reach, the corner must stay bare")
+	// The corner dash is 6 long, centered: 3 along each side from the vertex.
+	for _, pt := range [][2]float64{
+		{48, 8}, {46, 8}, {48, 10}, // top right
+		{8, 8}, {10, 8}, {8, 10}, // top left
+		{48, 28}, {46, 28}, {48, 26}, // bottom right
+		{8, 28}, {10, 28}, {8, 26}, // bottom left
+	} {
+		if !paintExtPainted(covered, pt[0], pt[1]) {
+			t.Errorf("corner 6: nothing painted at %v", pt)
+		}
 	}
 
 	if paintExtCount(alias) != paintExtCount(covered) {
 		t.Error("stroke-dashcorner should paint like stroke-dash-corner")
 	}
 
+	if paintExtCount(none) != paintExtCount(base) {
+		t.Error("stroke-dash-corner none must leave the native dashes")
+	}
 }
 
 // TestPaintExtCutDashesMatchNative checks that a dash property with nothing to
@@ -304,15 +311,15 @@ func TestPaintExtDashCorner(t *testing.T) {
 func TestPaintExtCutDashesMatchNative(t *testing.T) {
 	t.Parallel()
 
-	// No corner of this 41 x 20 rect is within 0.5 of a dash end (dashes are
-	// in user units, so this is a 2 on, 10 off array).
+	// The 42 x 18 rect is 120 around, ten whole periods of a 2 on, 10 off
+	// array, so stretching changes nothing but still cuts the dashes.
 	rect := func(extra string) string {
-		return `<rect x="8" y="8" width="41" height="20" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="2 10"` +
+		return `<rect x="8" y="8" width="42" height="18" fill="none" stroke="#000" stroke-width="2" stroke-dasharray="2 10"` +
 			extra + `/>`
 	}
 
 	native := paintExtCount(paintExtRaster(t, "match_native", rect("")))
-	cut := paintExtCount(paintExtRaster(t, "match_cut", rect(` stroke-dash-corner="0.5"`)))
+	cut := paintExtCount(paintExtRaster(t, "match_cut", rect(` stroke-dash-justify="stretch"`)))
 
 	if math.Abs(float64(native-cut)) > 0.02*float64(native) {
 		t.Errorf("cut dashes painted %d, native %d: should agree within 2%%", cut, native)

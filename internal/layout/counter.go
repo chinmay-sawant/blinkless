@@ -198,8 +198,8 @@ type quoteStyle struct {
 
 func defaultQuotes() quoteStyle {
 	return quoteStyle{
-		opens:  []string{defaultQuoteOpen},
-		closes: []string{defaultQuoteClose},
+		opens:  []string{defaultQuoteOpen, "\u2018"},
+		closes: []string{defaultQuoteClose, "\u2019"},
 		none:   false,
 	}
 }
@@ -399,7 +399,7 @@ func (e *engine) quotesFor(ctx *styleContext, node *html.Node) quoteStyle {
 		}
 	}
 
-	return defaultQuotes()
+	return defaultQuotesForLang(node)
 }
 
 func (e *engine) counterResetSpec(ctx *styleContext, node *html.Node) string {
@@ -515,8 +515,9 @@ func (e *engine) walkContentEnv(
 	}
 
 	pushes := env.counters.applyReset(e.counterResetSpec(ctx, node))
-	env.counters.applySet(e.counterSetSpec(ctx, node))
+	// CSS Lists 3: reset, then increment, then set on the same element.
 	env.counters.applyIncrement(e.counterIncrementSpec(ctx, node))
+	env.counters.applySet(e.counterSetSpec(ctx, node))
 
 	if node == target && pseudo == pseudoBefore {
 		return true

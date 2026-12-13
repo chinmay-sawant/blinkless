@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -230,14 +231,12 @@ func TestOutlineSVGTextSkippedTextPreservesInheritedStack(t *testing.T) {
 		`<svg xmlns="http://www.w3.org/2000/svg"><g font-size="40"><text x="10" y="50">A</text></g></svg>`,
 	))
 
-	// Both a vertical <text> (stop == 0) and a <text> with an unsupported child
-	// leave the <text> element unoutlined; neither may pop the parent <g>'s
-	// font-size="40" from the inherited style stack.
+	// A <text> with an unsupported child stays unoutlined; it may not pop the
+	// parent <g>'s font-size="40" from the inherited style stack.
 	cases := []struct {
 		name    string
 		skipped string
 	}{
-		{"vertical", `<text writing-mode="vertical-rl">V</text>`},
 		{"textPath", `<text><textPath href="#p">x</textPath></text>`},
 	}
 
@@ -249,5 +248,52 @@ func TestOutlineSVGTextSkippedTextPreservesInheritedStack(t *testing.T) {
 		if !bytes.Equal(stripped, withoutSkipped) {
 			t.Errorf("%s: unoutlined <text> corrupted inherited style stack:\ngot:  %s\nwant: %s", tc.name, stripped, withoutSkipped)
 		}
+	}
+}
+
+// TestOutlineSVGTextVerticalStacksGlyphs: writing-mode="tb" text used to be
+// left for the strip pass and vanished. It now becomes outline paths that run
+// downward, upright with glyph-orientation-vertical="0" and on their side
+// otherwise.
+func TestOutlineSVGTextVerticalStacksGlyphs(t *testing.T) {
+	t.Parallel()
+
+	build := func(attrs string) string {
+		return string(outlineSVGText([]byte(
+			`<svg xmlns="http://www.w3.org/2000/svg"><text x="60" y="10" font-size="20" writing-mode="tb" ` +
+				attrs + `>HH</text></svg>`)))
+	}
+
+	for _, attrs := range []string{`glyph-orientation-vertical="0"`, `glyph-orientation-vertical="auto"`} {
+		out := build(attrs)
+		if strings.Contains(out, "<text") || !strings.Contains(out, "<path") {
+			t.Fatalf("%s: vertical text was not outlined: %s", attrs, out)
+		}
+	}
+
+	if build(`glyph-orientation-vertical="0"`) == build(`glyph-orientation-vertical="auto"`) {
+		t.Fatal("upright and sideways vertical text produced the same outline")
+	}
+}
+
+// TestSVGTextDominantBaselineCentral checks that dominant-baseline: central on
+// an SVG <text> element centers the glyph vertically across the anchor y line
+// instead of resting its baseline on y.
+func TestSVGTextDominantBaselineCentral(t *testing.T) {
+	t.Parallel()
+
+	baseTop, baseBot := inkRows(t, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140" font-size="40" `+
+		`font-family="Liberation Sans"><text x="10" y="80">H</text></svg>`)
+	centTop, centBot := inkRows(t, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="140" font-size="40" `+
+		`font-family="Liberation Sans"><text x="10" y="80" style="dominant-baseline:central;">H</text></svg>`)
+	if baseBot <= baseTop || centBot <= centTop {
+		t.Fatalf("missing ink: base=(%d,%d) cent=(%d,%d)", baseTop, baseBot, centTop, centBot)
+	}
+	if centBot <= baseBot+8 {
+		t.Errorf("dominant-baseline:central did not lower baseline: baseBot=%d centBot=%d", baseBot, centBot)
+	}
+	centMid := (centTop + centBot) / 2
+	if centMid < 74 || centMid > 86 {
+		t.Errorf("dominant-baseline:central midpoint = %d, want near anchor y=80 (top=%d bot=%d)", centMid, centTop, centBot)
 	}
 }

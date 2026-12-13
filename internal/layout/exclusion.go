@@ -141,19 +141,23 @@ func exclusionApplies(sty *ResolvedStyle) bool {
 
 // placeExclusion contributes one built exclusion box to the BFC's wrapping
 // context. contentX/contentW are the BFC's content box, used to compare the
-// free gaps on each side.
-func (f *floatState) placeExclusion(fbox *box, wrapFlow string, contentX, contentW float64) {
+// free gaps on each side. margR/margB extend the exclusion on the right and
+// bottom edges; placeRight keeps margL=0 because layoutBlockChild already
+// shifted fbox.x past MarginLeft.
+func (f *floatState) placeExclusion(
+	fbox *box, wrapFlow string, contentX, contentW, _, margR, margB float64,
+) {
 	if f == nil || fbox == nil || fbox.w <= 0 {
 		return
 	}
 
-	bottom := fbox.y + fbox.height
+	bottom := fbox.y + fbox.height + margB
 
 	switch wrapFlow {
 	case wrapFlowClear:
 		// Both edges intrude: an overlapping line has zero width and the
 		// empty-line path (clearFloatBelow) drops it below the box.
-		f.placeLeft(fbox, bottom, 0)
+		f.placeLeft(fbox, bottom, margR)
 		f.placeRight(fbox, bottom, 0)
 		f.leftShape, f.rightShape = nil, nil
 	case wrapFlowStart, wrapFlowEnd, wrapFlowBoth, wrapFlowMinimum, wrapFlowMaximum:
@@ -165,8 +169,8 @@ func (f *floatState) placeExclusion(fbox *box, wrapFlow string, contentX, conten
 			f.placeRight(fbox, bottom, 0)
 			f.rightShape = nil
 		} else {
-			// Lines start after the box's right edge (a left-edge intrusion).
-			f.placeLeft(fbox, bottom, 0)
+			// Lines start after the box's right margin edge (a left-edge intrusion).
+			f.placeLeft(fbox, bottom, margR)
 			f.leftShape = nil
 		}
 	}

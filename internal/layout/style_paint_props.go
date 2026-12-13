@@ -659,6 +659,12 @@ func applyListStyleImageValue(style *ResolvedStyle, value string) {
 		return
 	}
 
+	if trimmed := strings.TrimSpace(value); isGradientFunc(trimmed) {
+		style.editContent().ListStyleImage = trimmed
+
+		return
+	}
+
 	if listStyleImageNone(value) {
 		style.editContent().ListStyleImage = ""
 	}

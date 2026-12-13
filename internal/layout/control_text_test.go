@@ -296,3 +296,42 @@ func TestSelectAndTextareaUAFaces(t *testing.T) {
 	assertControlUAInlineBlockFace(t, res, "select", pxToPt(1), pxToPt(2), 0xef/255.0)
 	assertControlUAInlineBlockFace(t, res, "textarea", pxToPt(2), pxToPt(2), 1)
 }
+
+func TestTextInputUADefaultBorderAndBackground(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t,
+		`<html><body><input id="txt" type="text" value="hi"><input id="chk" type="checkbox"></body></html>`,
+		nil,
+	)
+
+	txt := boxByID(t, res, "txt").style
+	if !near(txt.borders().BorderTop.Width, pxToPt(2)) || txt.borders().BorderTop.Style == cssDisplayNone {
+		t.Fatalf("text input border = %.2fpt %q, want 2px visible border",
+			txt.borders().BorderTop.Width, txt.borders().BorderTop.Style)
+	}
+	if !near(txt.BGColor[0], 1) || !near(txt.BGColor[1], 1) || !near(txt.BGColor[2], 1) || !near(txt.BGColor[3], 1) {
+		t.Fatalf("text input background = %v, want opaque white", txt.BGColor)
+	}
+
+	chk := boxByID(t, res, "chk").style
+	if chk.borders().BorderTop.Width != 0 {
+		t.Fatalf("checkbox input should not get text input border, got %.2fpt", chk.borders().BorderTop.Width)
+	}
+}
+
+func TestAuthorOverridesTextInputUABorder(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t,
+		`<html><body><input id="txt" type="text" style="border:none;background:#123456"></body></html>`,
+		nil,
+	)
+	sty := boxByID(t, res, "txt").style
+	if sty.borders().BorderTop.Width != 0 {
+		t.Fatalf("author border:none lost: got %.2fpt", sty.borders().BorderTop.Width)
+	}
+	if !near(sty.BGColor[0], 0x12/255.0) {
+		t.Fatalf("author background lost: %v", sty.BGColor)
+	}
+}

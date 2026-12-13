@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/chinmay-sawant/blinkless/internal/css"
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
@@ -102,4 +103,45 @@ func (e *engine) paintTextInputWidget(
 		R: style.Color[0], G: style.Color[1], B: style.Color[2],
 		Bold: style.FontWeight >= fontWeightBoldValue,
 	})
+}
+
+// fieldSizingContentWidth returns the border-box width of a text input whose
+// field-sizing is content and whose width is auto: the painted value (or
+// placeholder) at the form-control font size, plus padding and borders. It
+// reports false for any other input, which keeps its current width.
+func (e *engine) fieldSizingContentWidth(node *html.Node, sty *ResolvedStyle) (float64, bool) {
+	if sty == nil || !isTextInput(node) || sty.Width >= 0 || sty.WidthPercent >= 0 ||
+		sty.declared().FieldSizing != "content" {
+		return 0, false
+	}
+
+	textStyle := *sty
+	textStyle.FontSize = formControlFontSizePt
+
+	width := e.measureTextFace(controlTextValue(node), &textStyle)
+
+	return width + e.scalePt(sty.PaddingLeft) + e.scalePt(sty.PaddingRight) +
+		e.scalePt(sty.borders().BorderLeft.Width) + e.scalePt(sty.borders().BorderRight.Width), true
+}
+
+// textInputUADecls gives text-like <input> elements a Chrome-like default face:
+// a 2px inset border, white background, and 1px 2px padding. Non-text inputs
+// (checkbox, radio, range, button) keep uaDecls[htmlInput] so their native
+// widget faces stay borderless.
+var textInputUADecls = []css.Declaration{
+	{Prop: "display", Value: "inline-block"},
+	{Prop: "vertical-align", Value: "middle"},
+	{Prop: "padding", Value: "1px 2px"},
+	{Prop: "border", Value: "2px inset #767676"},
+	{Prop: "background-color", Value: "#ffffff"},
+}
+
+// uaRulesForNode returns the user-agent declarations for node, giving
+// text-like inputs their default border and white fill.
+func uaRulesForNode(node *html.Node) []css.Declaration {
+	if isTextInput(node) {
+		return textInputUADecls
+	}
+
+	return uaRules(node.Name)
 }

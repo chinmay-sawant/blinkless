@@ -1783,6 +1783,12 @@ func styleInternEqualPositioning(a, b *stylePositioning) bool {
 		slices.Equal(a.PositionTryFallbacks, b.PositionTryFallbacks) &&
 		a.PositionTryOrder == b.PositionTryOrder &&
 		a.PositionVisibility == b.PositionVisibility &&
+		a.AnchorTop == b.AnchorTop &&
+		a.AnchorRight == b.AnchorRight &&
+		a.AnchorBottom == b.AnchorBottom &&
+		a.AnchorLeft == b.AnchorLeft &&
+		a.AnchorWidth == b.AnchorWidth &&
+		a.AnchorHeight == b.AnchorHeight &&
 		a.ShapeOutside == b.ShapeOutside &&
 		a.ShapeMargin == b.ShapeMargin &&
 		a.ShapeMarginPercent == b.ShapeMarginPercent &&
@@ -1831,6 +1837,12 @@ func computeStyleHashPositioning(s *stylePositioning) uint64 {
 	h = styleInternHashStringSlice(h, s.PositionTryFallbacks)
 	h = styleInternHashString(h, s.PositionTryOrder)
 	h = styleInternHashString(h, s.PositionVisibility)
+	h = styleInternHashString(h, s.AnchorTop)
+	h = styleInternHashString(h, s.AnchorRight)
+	h = styleInternHashString(h, s.AnchorBottom)
+	h = styleInternHashString(h, s.AnchorLeft)
+	h = styleInternHashString(h, s.AnchorWidth)
+	h = styleInternHashString(h, s.AnchorHeight)
 	h = styleInternHashString(h, s.ShapeOutside)
 	h = styleInternHashFloat64(h, s.ShapeMargin)
 	h = styleInternHashFloat64(h, s.ShapeMarginPercent)
@@ -1974,7 +1986,7 @@ func styleInternGroupFields() map[string][]string {
 		"imagesGroup":        strings.Fields("ImageOrientation ImageOrientationAngle ImageResolution ImageResolutionDPI ObjectViewBox ObjectFit ObjectPositionX ObjectPositionY ImageRendering"),
 		"inlineTextGroup":    strings.Fields("InitialLetterSize InitialLetterSink InitialLetterAlign InitialLetterWrap TextAlignLast TextTransform VerticalAlign VerticalAlignShift WhiteSpaceCollapse WhiteSpaceTrim TextWrap TextWrapMode TextWrapStyle TabSize Hyphens HyphenateCharacter HyphenateLimitMinWord HyphenateLimitMinBefore HyphenateLimitMinAfter HyphenateLimitLast HyphenateLimitLines HyphenateLimitZonePt HyphenateLimitZonePct HangingPunctuation TextJustify LineBreak OverflowWrap WordBreak TextDecoration TextDecorationLine TextDecorationColor TextDecorationColorSet TextDecorationStyle TextDecorationThickness TextUnderlineOffset TextUnderlinePosition TextShadowX TextShadowY TextShadowBlur TextShadowColor TextShadowSet LetterSpacing WordSpacing WordSpaceTransform TextIndent LinePadding TextOverflow LineClamp MaxLines TextDecorationSkipInk TextCombineUpright TextDecorationInset TextDecorationSkip TextDecorationSkipBox TextDecorationSkipSelf TextDecorationSkipSpaces TextOrientation UnicodeBidi TextBoxTrim TextBoxEdgeOver TextBoxEdgeUnder LineFitEdge TextAutospace TextSpacing TextSpacingTrim TextGroupAlign TextFit DominantBaseline AlignmentBaseline BaselineSource Continue TextStrokeWidth TextStrokeColor TextStrokeColorSet TextColorWins ContinueLines InlineSizing WrapBefore WrapAfter WrapInside"),
 		"motionGroup":        strings.Fields("Animation Transition ScrollTimelineName ScrollTimelineAxis ViewTimelineName ViewTimelineAxis ViewTimelineInsetStart ViewTimelineInsetEnd ViewTimelineInsetStartSet ViewTimelineInsetEndSet ViewTimelineInsets"),
-		"positioningGroup":   strings.Fields("Clear Top Right Bottom Left TopAuto RightAuto BottomAuto LeftAuto ZIndex ZIndexSet WritingMode Direction AnchorNames AnchorScope PositionAnchor PositionArea PositionTryFallbacks PositionTryOrder PositionVisibility ShapeOutside ShapeMargin ShapeMarginPercent FloatOffset FloatOffsetPercent FloatReference ShapeInside ShapeInsideBox ShapeInsideOutside ShapePadding ShapePaddingPercent WrapFlow WrapThrough"),
+		"positioningGroup":   strings.Fields("Clear Top Right Bottom Left TopAuto RightAuto BottomAuto LeftAuto ZIndex ZIndexSet WritingMode Direction AnchorNames AnchorScope PositionAnchor PositionArea PositionTryFallbacks PositionTryOrder PositionVisibility AnchorTop AnchorRight AnchorBottom AnchorLeft AnchorWidth AnchorHeight ShapeOutside ShapeMargin ShapeMarginPercent FloatOffset FloatOffsetPercent FloatReference ShapeInside ShapeInsideBox ShapeInsideOutside ShapePadding ShapePaddingPercent WrapFlow WrapThrough"),
 		"svgGroup":           strings.Fields("ClipRule Fill FillSet FillOpacity Stroke StrokeSet StrokeWidth StrokeWidthSet StrokeOpacity StrokeDashArray StrokeDashOffset StrokeLineCap StrokeLineJoin StrokeMiterLimit FillRule ShapeRendering ColorInterpolation ColorInterpolationFilters SVGCx SVGCy SVGR SVGRx SVGRy SVGX SVGY SVGD SVGMarkerStart SVGMarkerMid SVGMarkerEnd SVGStopColor SVGStopOpacity SVGPaintOrder SVGPathLength SVGVectorEffect SVGFloodColor SVGFloodOpacity"),
 	}
 }

@@ -372,6 +372,17 @@ func (e *engine) prepareSVGInheritedPresentation(node *html.Node, decls *svgStyl
 	if cssInterpFilters {
 		skip.add("color-interpolation-filters")
 	}
+
+	cssDominantBaseline := decls.prop("dominant-baseline") != "" ||
+		(st.inlineText().DominantBaseline != "" && st.inlineText().DominantBaseline != "auto" &&
+			(parent == nil || parent.inlineText().DominantBaseline != st.inlineText().DominantBaseline))
+	if cssDominantBaseline {
+		skip.add("dominant-baseline")
+	}
+
+	if decls.prop("mask-type") != "" || st.effects().MaskType != "" {
+		skip.add("mask-type")
+	}
 }
 
 // effectiveSVGStrokeLineJoin returns the stroke-linejoin attribute value to
