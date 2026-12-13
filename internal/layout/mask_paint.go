@@ -323,3 +323,48 @@ func splitMaskSourceURL(target string) (string, string, bool) {
 
 	return parsed.String(), fragment, true
 }
+
+// refreshMaskGradients re-renders the gradient layers of a popped group at the
+// box size the layout finally gave it. The descriptor is built before an
+// auto-width box has a width, so a gradient whose size follows the box would
+// otherwise be a one-point-wide raster that paints a single solid color.
+func (e *engine) refreshMaskGradients(group *BlendGroup, boxNode *box) {
+	if group == nil || group.Mask == nil || boxNode == nil || boxNode.style == nil ||
+		boxNode.w <= 0 || boxNode.height <= 0 {
+		return
+	}
+
+	style := *boxNode.style
+	borders := style.borders()
+
+	for i := range group.Mask.Layers {
+		layer := &group.Mask.Layers[i]
+		if !isGradientFunc(layer.Source) {
+			continue
+		}
+
+		boxW, boxH := boxNode.w, boxNode.height
+
+		switch strings.ToLower(strings.TrimSpace(layer.Origin)) {
+		case "padding-box":
+			boxW -= borders.BorderLeft.Width + borders.BorderRight.Width
+			boxH -= borders.BorderTop.Width + borders.BorderBottom.Width
+		case "content-box":
+			boxW -= borders.BorderLeft.Width + borders.BorderRight.Width + style.PaddingLeft + style.PaddingRight
+			boxH -= borders.BorderTop.Width + borders.BorderBottom.Width + style.PaddingTop + style.PaddingBottom
+		}
+
+		width, height := maskGradientLayerSize(layer.Size, max(maskGradientMinPt, boxW), max(maskGradientMinPt, boxH), style.FontSize)
+
+		data, pixelW, pixelH, ok := maskGradientPNG(layer.Source, width, height, style.Color)
+		if !ok {
+			continue
+		}
+
+		layer.ImageBytes, layer.PixelWidth, layer.PixelHeight = data, pixelW, pixelH
+
+		if i == 0 && group.Mask.Raster != nil {
+			group.Mask.Raster = &MaskRaster{ImageBytes: data, PixelWidth: pixelW, PixelHeight: pixelH}
+		}
+	}
+}

@@ -558,7 +558,8 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		if clampLimit > 0 && clampLimit == explicitClamp && lineCount >= clampLimit && stream.more() {
 			if marker := blockEllipsisMarker(boxNode.style); len(line) > 0 && line[len(line)-1].text != "" && marker != "" {
-				line[len(line)-1].text += marker
+				// A space left by wrapping would sit between the last word and the marker.
+				line[len(line)-1].text = strings.TrimRight(line[len(line)-1].text, " ") + marker
 			}
 		}
 

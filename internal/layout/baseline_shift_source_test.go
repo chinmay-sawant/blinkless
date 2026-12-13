@@ -48,3 +48,41 @@ func TestBaselineSourceLastAlignsFlexItemOnLastLine(t *testing.T) {
 		t.Errorf("baseline-source:last: Ag at %.2f, last line at %.2f, want equal", got, want)
 	}
 }
+
+// The clamp marker follows the last word directly; the wrap space is dropped.
+func TestBlockEllipsisMarkerHasNoLeadingSpace(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0"><p style="width:120px;font-size:16px;line-clamp:2;block-ellipsis:auto">`+
+		`alpha beta gamma delta epsilon zeta eta theta iota kappa</p></body></html>`)
+
+	for _, op := range opsOfKind(res, OpText) {
+		if len(op.Text) > 3 && op.Text[len(op.Text)-3:] == "…" && op.Text[len(op.Text)-4] == ' ' {
+			t.Fatalf("clamped line %q has a space before the ellipsis", op.Text)
+		}
+	}
+}
+
+// An auto-width box gets its mask gradient rendered at the laid-out width, not
+// at the one-point placeholder the descriptor used before layout.
+func TestMaskGradientRenderedAtLaidOutWidth(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0"><div style="width:150px"><div id="m" style="height:20px;`+
+		`background:#000;mask-image:linear-gradient(90deg,#000 60%,transparent 100%)"></div></div></body></html>`)
+
+	for idx := range res.Ops {
+		group := res.Ops[idx].Group()
+		if group == nil || group.Mask == nil {
+			continue
+		}
+
+		if got := group.Mask.Layers[0].PixelWidth; got < 50 {
+			t.Fatalf("mask gradient raster is %dpx wide, want about the box width", got)
+		}
+
+		return
+	}
+
+	t.Fatal("no mask group found")
+}

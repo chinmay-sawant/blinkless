@@ -1410,6 +1410,7 @@ func (e *engine) popZ(scope blendScope, boxNode *box) {
 	// size and its group are both known, so repeat/round/space can tile
 	// against the real destination box.
 	if boxNode != nil {
+		e.refreshMaskGradients(e.blendGroup, boxNode)
 		e.composeMaskBorderOnGroup(e.blendGroup, boxNode)
 	}
 
