@@ -203,6 +203,16 @@ type Options struct {
 	// without laying out their children or emitting display operations. Nil
 	// keeps the full document display list (required for pan-only scrolling).
 	CullWindow *CullWindow
+
+	// Zoom scales CSS lengths by a uniform factor. Zero uses the default
+	// scale of 1 (and keeps print width fitting active). A positive value
+	// locks layout to that factor instead of applying print width fitting.
+	// Negative, NaN, or infinite values return an error.
+	Zoom float64
+
+	// NoBackground suppresses background color and background image paint
+	// operations when true. The zero value (false) paints backgrounds.
+	NoBackground bool
 }
 
 // CullWindow bounds the vertical band in CSS pixels that DisplayListOptions

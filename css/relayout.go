@@ -74,6 +74,9 @@ func Relayout(
 			states:   doc.states,
 
 			restrictNetwork: doc.restrictNetwork,
+			baseURL:         doc.baseURL,
+			fetch:           doc.fetch,
+			fontPaths:       doc.fontPaths,
 		}, nil
 	}
 
@@ -87,6 +90,9 @@ func Relayout(
 		Active:   active,
 
 		RestrictNetwork: doc.restrictNetwork,
+		BaseURL:         doc.baseURL,
+		Fetch:           doc.fetch,
+		FontPaths:       doc.fontPaths,
 	}
 
 	sheets, registry, err := collect(ctx, doc.root, opts, kind, media, doc.cache, doc)
@@ -108,6 +114,9 @@ func Relayout(
 		states:   statesFor(sheets, doc),
 
 		restrictNetwork: doc.restrictNetwork,
+		baseURL:         doc.baseURL,
+		fetch:           doc.fetch,
+		fontPaths:       doc.fontPaths,
 	}, nil
 }
 

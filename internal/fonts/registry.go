@@ -2,6 +2,7 @@ package fonts
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -359,6 +360,10 @@ func ScanFontDirs(dirs []string) *Registry {
 
 		entries, err := os.ReadDir(dir)
 		if err != nil {
+			if info, statErr := os.Lstat(dir); statErr == nil && info.Mode().IsRegular() {
+				scanFontFile(out, dir, fs.FileInfoToDirEntry(info))
+			}
+
 			return
 		}
 

@@ -88,5 +88,5 @@ func fragRootOptions(ctx context.Context, doc *css.Document) (*ihtml.Node, ilayo
 
 	widthPt, heightPt := displayViewportPt(styled)
 
-	return styled.Root, displayLayoutOptions(styled, font, nil, widthPt, heightPt), nil
+	return styled.Root, displayLayoutOptions(styled, font, Options{}, widthPt, heightPt), nil
 }

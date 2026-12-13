@@ -42,6 +42,8 @@ var (
 // preparation helpers as those callers are migrated.
 type ResourceContext struct {
 	resource load.ResourceContext
+	fetch    func(ctx context.Context, rawURL string) ([]byte, error)
+	base     string
 	ready    bool
 
 	// Deprecated: compatibility snapshot; use the context's resource methods.
@@ -63,6 +65,7 @@ type ResourceContext struct {
 // treat a degraded context as a construction mistake, not a feature.
 func NewResourceContext(loader *load.Loader, base string, loadPage settings.LoadPage) ResourceContext {
 	resources := ResourceContext{
+		base:   base,
 		Loader: loader,
 		Base:   base,
 		Load:   loadPage,
@@ -79,6 +82,41 @@ func NewResourceContext(loader *load.Loader, base string, loadPage settings.Load
 	return resources
 }
 
+// WithFetch returns a copy of r whose subresource fetches are served by fetch
+// instead of the underlying loader. A nil fetch leaves r unchanged.
+func (r ResourceContext) WithFetch(fetch func(ctx context.Context, rawURL string) ([]byte, error)) ResourceContext {
+	if fetch == nil {
+		return r
+	}
+
+	r.fetch = fetch
+	r.ready = true
+
+	return r
+}
+
+func (r ResourceContext) baseURL() string {
+	if r.base != "" {
+		return r.base
+	}
+
+	return r.resource.Base()
+}
+
+func (r ResourceContext) withBase(base string) ResourceContext {
+	if base == "" || base == r.baseURL() {
+		return r
+	}
+
+	out := r
+	out.base = base
+	if loader := r.resource.Loader(); loader != nil {
+		out.resource = loader.ForResource(&load.Resource{Base: base}, r.resource.PageLoad())
+	}
+
+	return out
+}
+
 // Bound is the authoritative load seam (not the deprecated snapshot fields).
 func (r ResourceContext) Bound() load.ResourceContext {
 	return r.resource
@@ -91,6 +129,19 @@ func (r ResourceContext) Fetch(ctx context.Context, ref string) (*load.Resource,
 	}
 	if ctx == nil {
 		return nil, errNilContext
+	}
+	if r.fetch != nil {
+		resolved := resolvedRef(r.baseURL(), ref)
+		body, err := r.fetch(ctx, resolved)
+		if err != nil {
+			return nil, fmt.Errorf("fetch %q: %w", ref, err)
+		}
+
+		return &load.Resource{
+			URL:  resolved,
+			Base: resolved,
+			Body: body,
+		}, nil
 	}
 
 	res, err := r.resource.Fetch(ctx, ref)
@@ -114,7 +165,7 @@ func (r ResourceContext) CollectSheets(ctx context.Context, root *html.Node, opt
 		return nil
 	}
 
-	sheets, err := collectSheets(ctx, r.resource, root, opts, log)
+	sheets, err := collectSheets(ctx, r, root, opts, log)
 	if err != nil && log != nil {
 		line.Emit(log, line.Warn, "stylesheet collection: %v", err)
 	}
@@ -147,7 +198,7 @@ func (r ResourceContext) MergeFontFaces(ctx context.Context, registry *pdf.Regis
 		return registry
 	}
 
-	return mergeFontFaces(ctx, r.resource, registry, sheets, idx, log)
+	return mergeFontFaces(ctx, r, registry, sheets, idx, log)
 }
 
 // Options controls the shared document preparation phase.
@@ -252,7 +303,7 @@ func (r ResourceContext) collectSheets(ctx context.Context, root *html.Node, opt
 		return nil, errNilContext
 	}
 
-	return collectSheets(ctx, r.resource, root, opts, log)
+	return collectSheets(ctx, r, root, opts, log)
 }
 
 func (r ResourceContext) mergeFontFaces(ctx context.Context, registry *pdf.Registry, sheets []*css.Stylesheet, idx int, log io.Writer) *pdf.Registry {
@@ -267,5 +318,5 @@ func (r ResourceContext) mergeFontFaces(ctx context.Context, registry *pdf.Regis
 		return registry
 	}
 
-	return mergeFontFaces(ctx, r.resource, registry, sheets, idx, log)
+	return mergeFontFaces(ctx, r, registry, sheets, idx, log)
 }
