@@ -44,6 +44,12 @@ func (e *engine) appendBackgroundImage(
 		return dst
 	}
 
+	// background-clip:text paints the gradient through the glyphs (withTextPaint)
+	// instead of as a box behind them.
+	if backgroundClipsToText(sty) {
+		return dst
+	}
+
 	layers := splitCommaLayers(sty.background().BackgroundImage)
 	if len(layers) == 0 {
 		return dst

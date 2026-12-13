@@ -466,6 +466,36 @@ func clampInt(value, low, high int) int {
 	return value
 }
 
+// maskBorderWithGradient returns frame with a gradient source rasterized at
+// the border-box size. The descriptor is built before the box size is known,
+// so a gradient source arrives with no bytes; a gradient has no intrinsic
+// size, so its slice percentages resolve against the box too. The shared
+// descriptor is copied, never changed.
+func (e *engine) maskBorderWithGradient(frame *MaskBorder, boxNode *box) *MaskBorder {
+	if len(frame.ImageBytes) > 0 || boxNode.w <= 0 || boxNode.height <= 0 {
+		return frame
+	}
+
+	var current [3]float64
+	if boxNode.style != nil {
+		current = boxNode.style.Color
+	}
+
+	data, width, height, ok := maskGradientPNG(frame.Source, boxNode.w, boxNode.height, current)
+	if !ok || len(data) == 0 {
+		return frame
+	}
+
+	filled := *frame
+	filled.ImageBytes, filled.PixelWidth, filled.PixelHeight = data, width, height
+
+	if fracs, ok, fill := parseBorderImageSliceFracs(frame.sliceSpec, width, height); ok {
+		filled.Slice, filled.SliceFill = maskBorderSliceInsets(fracs, width, height), fill
+	}
+
+	return &filled
+}
+
 // composeMaskBorderOnGroup composes the frame raster for one popped group and
 // attaches it as a MaskLayer on group.Mask alongside updating group.Mask.Raster.
 // It runs after the element's box is built, so the tiling modes know the
@@ -475,7 +505,9 @@ func (e *engine) composeMaskBorderOnGroup(group *BlendGroup, boxNode *box) {
 		return
 	}
 
-	raster := composeMaskBorderRaster(group.MaskBorder, boxNode.w, boxNode.height)
+	frame := e.maskBorderWithGradient(group.MaskBorder, boxNode)
+
+	raster := composeMaskBorderRaster(frame, boxNode.w, boxNode.height)
 	if raster == nil {
 		return
 	}

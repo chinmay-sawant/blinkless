@@ -306,7 +306,7 @@ func TestBehaviorMaskAndMaskBorderCoexist(t *testing.T) {
 }
 
 // TestBehaviorMaskBorderInvalidValuesKeepEarlier proves the acceptance gate:
-// an invalid longhand, a gradient source, and a bogus prefixed shorthand do
+// an invalid longhand, an unknown image function, and a bogus prefixed shorthand do
 // not replace an earlier valid declaration.
 func TestBehaviorMaskBorderInvalidValuesKeepEarlier(t *testing.T) {
 	t.Parallel()
@@ -317,7 +317,7 @@ func TestBehaviorMaskBorderInvalidValuesKeepEarlier(t *testing.T) {
 			mask-border-width:4px; mask-border-outset:1px }
 		#feature { mask-border-source:not-an-image(); mask-border-slice:-1;
 			mask-border-width:-2px; mask-border-outset:-1px }
-		#feature { mask-border-source:linear-gradient(red, blue); mask-border-repeat:bogus; mask-border-mode:bogus }
+		#feature { mask-border-source:not-a-gradient(red, blue); mask-border-repeat:bogus; mask-border-mode:bogus }
 		#feature { -webkit-mask-box-image:not-an-image 30 }
 	`)}, "print", testViewport, 800)
 
@@ -402,4 +402,20 @@ func onlyMaskBorderGroup(t *testing.T, res *Result) *BlendGroup {
 	}
 
 	return found
+}
+
+// TestMaskBorderSourceAcceptsGradient pins that a CSS gradient is a valid
+// mask-border-source; it is rasterized once the border-box size is known.
+func TestMaskBorderSourceAcceptsGradient(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{"linear-gradient(90deg, #000, #000)", "repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 8px)"} {
+		if !maskBorderSourceValueAccepted(value) {
+			t.Errorf("mask-border-source %q rejected, want accepted", value)
+		}
+	}
+
+	if maskBorderSourceValueAccepted("not-a-gradient(red, blue)") {
+		t.Error("unknown image function accepted as mask-border-source")
+	}
 }

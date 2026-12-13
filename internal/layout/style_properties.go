@@ -1332,10 +1332,14 @@ func applyColorBackgroundProps(style *ResolvedStyle, prop, value string) bool {
 			style.editBackground().BackgroundPosX = parts[0]
 			style.editBackground().BackgroundPosY = "center"
 		}
-	case "background-position-x", "background-position-inline":
+	case "background-position-x":
 		style.editBackground().BackgroundPosX = strings.TrimSpace(value)
-	case "background-position-y", "background-position-block":
+	case "background-position-inline":
+		style.editBackground().BackgroundPosX = logicalBackgroundPosition(value, "left", "right")
+	case "background-position-y":
 		style.editBackground().BackgroundPosY = strings.TrimSpace(value)
+	case "background-position-block":
+		style.editBackground().BackgroundPosY = logicalBackgroundPosition(value, "top", "bottom")
 	case "background-size":
 		style.editBackground().BackgroundSize = strings.TrimSpace(value)
 	case "background-repeat":
@@ -1940,3 +1944,20 @@ func parseOrphansWidowsInt(value string) (int, bool) {
 
 // parseColumnsShorthand parses CSS columns: [ <column-width> || <column-count> ].
 // Both longhands reset to auto before applying tokens (CSS Cascading).
+
+// logicalBackgroundPosition maps the start and end keywords of
+// background-position-inline and background-position-block onto the physical
+// edge names the background painter reads. The engine lays out horizontal
+// left-to-right text, so inline start is left and block start is top.
+func logicalBackgroundPosition(value, start, end string) string {
+	trimmed := strings.TrimSpace(value)
+
+	switch strings.ToLower(trimmed) {
+	case "start":
+		return start
+	case "end":
+		return end
+	}
+
+	return trimmed
+}
