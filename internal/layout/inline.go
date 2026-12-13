@@ -1041,6 +1041,10 @@ func (e *engine) emitLine(
 	// trim trailing whitespace of the last run
 	e.trimTrailingSpace(line)
 
+	if !firstLine {
+		e.trimLeadingSpace(line)
+	}
+
 	var blockStyle *ResolvedStyle
 	if boxNode != nil {
 		blockStyle = boxNode.style
@@ -1385,6 +1389,28 @@ func (e *engine) trimTrailingSpace(line []inlineItem) {
 		spaceCount := len(last.text) - len(trimmed)
 		last.text = trimmed
 		last.w -= float64(spaceCount) * e.measureRuneFace(' ', last.style)
+	}
+}
+
+// trimLeadingSpace drops collapsible spaces a wrap left at the start of a
+// continuation line, e.g. the space between an inline <code> and the text
+// after it when the break falls right behind the <code>. Preserved
+// whitespace (pre, pre-wrap) keeps them.
+func (e *engine) trimLeadingSpace(line []inlineItem) {
+	if len(line) == 0 || line[0].img {
+		return
+	}
+
+	first := &line[0]
+	if first.style == nil || first.style.WhiteSpace == cssWhiteSpacePre || first.style.WhiteSpace == cssWhiteSpacePreWrap {
+		return
+	}
+
+	trimmed := strings.TrimLeft(first.text, " ")
+	if trimmed != first.text {
+		spaceCount := len(first.text) - len(trimmed)
+		first.text = trimmed
+		first.w -= float64(spaceCount) * e.measureRuneFace(' ', first.style)
 	}
 }
 

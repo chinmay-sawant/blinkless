@@ -84,8 +84,11 @@ func (e *engine) borderBoundaryOps(child, parent *box) []Op {
 		}
 
 		for _, run := range borderBoundaryRuns(corner, parent, radX, radY, inset, child) {
+			// The painter rebases the path so its top-left corner lands on
+			// X,Y, so the op bounds must be the run's own bounding box.
+			minX, minY, maxX, maxY := borderBoundaryBounds(run)
 			op := Op{
-				Kind: OpPath, X: child.x, Y: child.y, W: child.w, H: child.height,
+				Kind: OpPath, X: minX, Y: minY, W: maxX - minX, H: maxY - minY,
 				R: side.Color[0], G: side.Color[1], B: side.Color[2], Width: width,
 			}
 			op.setCornerPath(borderBoundaryCommands(run), true)
@@ -152,4 +155,16 @@ func borderBoundaryCommands(run []DisplayPoint) []PathCmd {
 	}
 
 	return cmds
+}
+
+// borderBoundaryBounds returns the bounding box of one traced run.
+func borderBoundaryBounds(run []DisplayPoint) (minX, minY, maxX, maxY float64) {
+	minX, minY, maxX, maxY = run[0].X, run[0].Y, run[0].X, run[0].Y
+
+	for _, point := range run[1:] {
+		minX, maxX = math.Min(minX, point.X), math.Max(maxX, point.X)
+		minY, maxY = math.Min(minY, point.Y), math.Max(maxY, point.Y)
+	}
+
+	return minX, minY, maxX, maxY
 }

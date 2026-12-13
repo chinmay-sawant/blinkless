@@ -3,6 +3,7 @@ package layout_test
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/chinmay-sawant/blinkless/layout"
@@ -468,6 +469,56 @@ func TestBorderBoundaryParentTracesCurve(t *testing.T) {
 	} {
 		if got, _, _ := paths(tc.boundary, tc.offset); got != 0 {
 			t.Errorf("%s at %s gave %d boundary paths, want 0", tc.boundary, tc.offset, got)
+		}
+	}
+}
+
+// TestBorderBoundaryPathBoundsMatchPoints: the painter rebases every path so
+// its minimum point sits at the op X,Y, so each boundary arc must carry its own
+// bounding box and not the child's box.
+func TestBorderBoundaryPathBoundsMatchPoints(t *testing.T) {
+	t.Parallel()
+
+	page := `<!DOCTYPE html><html><body style="margin:0"><div style="width:300px;height:60px;` +
+		`border-radius:30px;background:#eee"><div style="width:300px;height:60px;` +
+		`border:4px solid #c0392b;border-boundary:parent"></div></div></body></html>`
+
+	arcs := 0
+
+	for _, op := range renderDisplay(t, page, "").Ops {
+		path, ok := op.CornerPathValue()
+		if op.Kind != layout.DisplayOpPath || !ok || !path.Stroke {
+			continue
+		}
+
+		arcs++
+		minX, minY := math.Inf(1), math.Inf(1)
+
+		for _, cmd := range path.Cmds {
+			minX, minY = math.Min(minX, cmd.Pts[0].X), math.Min(minY, cmd.Pts[0].Y)
+		}
+
+		if math.Abs(op.X-minX) > 0.01 || math.Abs(op.Y-minY) > 0.01 {
+			t.Errorf("arc op origin (%.2f,%.2f) differs from its path minimum (%.2f,%.2f)", op.X, op.Y, minX, minY)
+		}
+	}
+
+	if arcs < 4 {
+		t.Errorf("got %d boundary arcs, want 4", arcs)
+	}
+}
+
+// TestWrappedLineDropsLeadingSpace: when a break falls right behind an inline
+// element, the space that follows must not start the next line.
+func TestWrappedLineDropsLeadingSpace(t *testing.T) {
+	t.Parallel()
+
+	page := `<!DOCTYPE html><html><body style="margin:0;font:13px sans-serif"><p style="width:268px;margin:0">` +
+		`With <code>border-end-start-radius: 16px</code> the corner where the inline start meets the block end.</p></body></html>`
+
+	for _, op := range renderDisplay(t, page, "").Ops {
+		if op.Kind == layout.DisplayOpText && strings.HasPrefix(op.Text, " ") {
+			t.Errorf("text run %q starts with a space", op.Text)
 		}
 	}
 }
