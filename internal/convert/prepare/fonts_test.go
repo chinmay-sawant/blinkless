@@ -146,7 +146,7 @@ func TestFetchFontFaceRejectsWOFF2WithTTFExtension(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if _, ok := fetchFontFace(t.Context(), testResources(t).Bound(), server.URL+"/face.ttf", 1, io.Discard); ok {
+	if _, ok := fetchFontFace(t.Context(), testResources(t), server.URL+"/face.ttf", 1, io.Discard); ok {
 		t.Fatal("WOFF2 payload disguised as a TTF must be skipped")
 	}
 }
@@ -167,7 +167,7 @@ func TestFetchFontFaceMalformedPayloads(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, ok := fetchFontFace(t.Context(), testResources(t).Bound(), uri, 1, io.Discard); ok {
+			if _, ok := fetchFontFace(t.Context(), testResources(t), uri, 1, io.Discard); ok {
 				t.Fatalf("%s: fetchFontFace accepted a malformed payload", name)
 			}
 		})
@@ -182,7 +182,7 @@ func TestFetchFontFaceTransformedWOFF2Rejected(t *testing.T) {
 	woff2 := buildWOFF2(t, readFontAsset(t), true)
 	uri := dataURL("font/woff2", woff2)
 
-	if _, ok := fetchFontFace(t.Context(), testResources(t).Bound(), uri, 1, io.Discard); ok {
+	if _, ok := fetchFontFace(t.Context(), testResources(t), uri, 1, io.Discard); ok {
 		t.Fatal("transformed glyf WOFF2 must be rejected")
 	}
 }

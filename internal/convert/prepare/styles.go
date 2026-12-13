@@ -42,7 +42,7 @@ type SheetOptions struct {
 }
 
 type sheetCollector struct {
-	resources   load.ResourceContext
+	resources   ResourceContext
 	opts        SheetOptions
 	log         io.Writer
 	sheets      []*css.Stylesheet
@@ -58,7 +58,7 @@ type sheetCollector struct {
 	inlineByNode map[*html.Node]*css.Stylesheet
 }
 
-func collectSheets(ctx context.Context, resources load.ResourceContext, root *html.Node, opts SheetOptions, log io.Writer) ([]*css.Stylesheet, error) {
+func collectSheets(ctx context.Context, resources ResourceContext, root *html.Node, opts SheetOptions, log io.Writer) ([]*css.Stylesheet, error) {
 	collector := sheetCollector{
 		resources: resources, opts: opts, log: log, seen: make(map[string]struct{}),
 	}
@@ -172,7 +172,7 @@ func (collector *sheetCollector) collectStyle(ctx context.Context, node *html.No
 		collector.opts.Cache.noteInline(node, sheet)
 	}
 
-	collector.addWithImports(ctx, sheet, collector.resources.Base(), 0, importLayer{})
+	collector.addWithImports(ctx, sheet, collector.resources.baseURL(), 0, importLayer{})
 }
 
 func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Node) {
@@ -398,12 +398,7 @@ func (collector *sheetCollector) fetchRef(ctx context.Context, base, ref string)
 		return nil, errStylesheetFetchLimit
 	}
 
-	resources := collector.resources
-	if base != "" && base != resources.Base() {
-		if loader := resources.Loader(); loader != nil {
-			resources = loader.ForResource(&load.Resource{Base: base}, resources.PageLoad())
-		}
-	}
+	resources := collector.resources.withBase(base)
 
 	resource, err := resources.Fetch(ctx, ref)
 	if err != nil {
@@ -549,7 +544,7 @@ func linkStylesheet(node *html.Node, viewportW, viewportH float64, mediaType str
 
 func mergeFontFaces(
 	ctx context.Context,
-	resources load.ResourceContext,
+	resources ResourceContext,
 	registry *pdf.Registry,
 	sheets []*css.Stylesheet,
 	idx int,
@@ -577,7 +572,7 @@ func mergeFontFaces(
 
 func mergeFontFace(
 	ctx context.Context,
-	resources load.ResourceContext,
+	resources ResourceContext,
 	registry *pdf.Registry,
 	face css.FontFace,
 	idx int,
@@ -611,11 +606,11 @@ func mergeFontFace(
 // payload cannot force decompression or table parsing before the size is
 // checked. The cap mirrors internal/fonts.maxFontBytes, tightened by the
 // loader's body limit when one is configured.
-func fontBodyWithinCap(resources load.ResourceContext, body []byte) bool {
+func fontBodyWithinCap(resources ResourceContext, body []byte) bool {
 	const maxFontSrcBytes = int64(32 << 20)
 
 	maxBytes := maxFontSrcBytes
-	if loader := resources.Loader(); loader != nil && loader.MaxBodySize > 0 && loader.MaxBodySize < maxBytes {
+	if loader := resources.resource.Loader(); loader != nil && loader.MaxBodySize > 0 && loader.MaxBodySize < maxBytes {
 		maxBytes = loader.MaxBodySize
 	}
 
@@ -659,7 +654,7 @@ func allowFontFetch(fetches *int, capped *bool, idx int, log io.Writer) bool {
 
 func fetchFontFace(
 	ctx context.Context,
-	resources load.ResourceContext,
+	resources ResourceContext,
 	uri string,
 	idx int,
 	log io.Writer,

@@ -67,6 +67,10 @@ type Document struct {
 	version uint64
 	// restrictNetwork carries Options.RestrictNetwork into Relayout.
 	restrictNetwork bool
+	// baseURL, fetch, and fontPaths carry the caller's Options into Relayout.
+	baseURL   string
+	fetch     func(ctx context.Context, rawURL string) ([]byte, error)
+	fontPaths []string
 	// states memoizes UsesStatePseudo for sheets; documents that share the
 	// same sheets share it.
 	states *statePseudoMemo
@@ -93,6 +97,16 @@ type Options struct {
 	// (false) keeps the permissive behavior: any http or https host is allowed.
 	// Set it when the document comes from an untrusted source.
 	RestrictNetwork bool
+	// BaseURL resolves relative <link>, @import, and @font-face references.
+	// Empty keeps the default "inline" base.
+	BaseURL string
+	// Fetch, when non-nil, serves subresource fetches (<link>, @import, and
+	// @font-face) in place of the built-in loader so a host can enforce its
+	// own ACL or network transport.
+	Fetch func(ctx context.Context, rawURL string) ([]byte, error)
+	// FontPaths names directories or .ttf/.otf files to index into the base
+	// font registry before @font-face rules are merged.
+	FontPaths []string
 }
 
 // Parse parses one stylesheet.
@@ -139,10 +153,11 @@ func Apply(ctx context.Context, doc *html.Document, opts Options) (*Document, er
 		return nil, errUnreadable
 	}
 
-	// The Document outlives the call and Relayout re-appends Extra, so it must
-	// not alias the caller's slice: a later append or element edit by the
-	// caller would change every future relayout.
+	// The Document outlives the call and Relayout re-appends Extra and reuses
+	// FontPaths, so it must not alias the caller's slices: a later append or
+	// element edit by the caller would change every future relayout.
 	opts.Extra = slices.Clone(opts.Extra)
+	opts.FontPaths = slices.Clone(opts.FontPaths)
 
 	cache := prepare.NewSheetCache()
 
@@ -165,6 +180,9 @@ func Apply(ctx context.Context, doc *html.Document, opts Options) (*Document, er
 		states:   new(statePseudoMemo),
 
 		restrictNetwork: opts.RestrictNetwork,
+		baseURL:         opts.BaseURL,
+		fetch:           opts.Fetch,
+		fontPaths:       opts.FontPaths,
 	}, nil
 }
 
@@ -216,19 +234,30 @@ func collect(
 	cache *prepare.SheetCache,
 	prev *Document,
 ) ([]*icss.Stylesheet, *pdf.Registry, error) {
-	// Style sheets, fonts, and images load with the loader's default limits:
-	// no cookies, POST data, proxy, or custom headers. Only the media type
-	// below reaches the load page.
-	loader, err := newLoader(opts.RestrictNetwork)
-	if err != nil {
-		return nil, nil, fmt.Errorf("css: loader: %w", err)
+	base := opts.BaseURL
+	if base == "" {
+		base = "inline"
 	}
 
-	// The loader lives for this call only. Drop pooled connections on return.
-	defer loader.CloseIdleConnections()
-
 	page := settings.LoadPage{MediaType: media}
-	resources := prepare.NewResourceContext(loader, "inline", page)
+
+	var resources prepare.ResourceContext
+	if opts.Fetch != nil {
+		resources = prepare.NewResourceContext(nil, base, page).WithFetch(opts.Fetch)
+	} else {
+		// Style sheets, fonts, and images load with the loader's default limits:
+		// no cookies, POST data, proxy, or custom headers. Only the media type
+		// below reaches the load page.
+		loader, err := newLoader(opts.RestrictNetwork)
+		if err != nil {
+			return nil, nil, fmt.Errorf("css: loader: %w", err)
+		}
+
+		// The loader lives for this call only. Drop pooled connections on return.
+		defer loader.CloseIdleConnections()
+
+		resources = prepare.NewResourceContext(loader, base, page)
+	}
 	sheetOpts := prepare.SheetOptions{
 		ViewportW:       float64(opts.WidthPx) * cssPxToPt,
 		ViewportH:       float64(opts.HeightPx) * cssPxToPt,
@@ -252,7 +281,12 @@ func collect(
 		return sheets, prev.registry, nil
 	}
 
-	registry := resources.MergeFontFaces(ctx, nil, sheets, 0, io.Discard)
+	var baseRegistry *pdf.Registry
+	if len(opts.FontPaths) > 0 {
+		baseRegistry = pdf.RegistryFromPaths(opts.FontPaths, false)
+	}
+
+	registry := resources.MergeFontFaces(ctx, baseRegistry, sheets, 0, io.Discard)
 
 	return sheets, registry, nil
 }

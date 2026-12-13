@@ -687,7 +687,7 @@ func relayoutOptions(
 // text, the rule relayoutOptions applies one element at a time.
 func batchBaseOptions(styled pubstate.Styled, prev *Display, options Options) ilayout.Options {
 	widthPt, heightPt := displayViewportPt(styled)
-	layoutOpts := displayLayoutOptions(styled, nil, options.Images, widthPt, heightPt)
+	layoutOpts := displayLayoutOptions(styled, nil, options, widthPt, heightPt)
 	layoutOpts.Zoom = prev.zoom
 
 	return layoutOpts

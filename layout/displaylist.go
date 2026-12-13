@@ -359,7 +359,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 		return nil, fmt.Errorf("layout: default font: %w", err)
 	}
 
-	layoutOpts := displayLayoutOptions(styled, font, options.Images, widthPt, heightPt)
+	layoutOpts := displayLayoutOptions(styled, font, options, widthPt, heightPt)
 	if options.CullWindow != nil && options.CullWindow.BottomPx > options.CullWindow.TopPx {
 		layoutOpts.ViewportCull = true
 		layoutOpts.CullTopPt = options.CullWindow.TopPx * cssPxToPt
@@ -372,10 +372,14 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 	}
 
 	// Print fit: re-lay out at the scale that fits op content to the canvas
-	// width when the document draws past it. See DisplayList.
-	res, zoom, err := fitPrintWidth(ctx, styled, layoutOpts, res, widthPt)
-	if err != nil {
-		return nil, err
+	// width when the document draws past it. When the caller supplied an
+	// explicit Zoom, keep that scale instead of overriding with print fit.
+	zoom := options.Zoom
+	if zoom <= 0 {
+		res, zoom, err = fitPrintWidth(ctx, styled, layoutOpts, res, widthPt)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// CSS perspective is resolved in Blinkless. The public list carries the
@@ -835,11 +839,11 @@ func keyframesFrom(sheets []*icss.Stylesheet) []KeyframesRule {
 
 // displayLayoutOptions builds the layout options for one display run: the
 // fixed viewport, the document's registry, sheets, media, and state, the
-// caller's image resolver, and backgrounds on.
+// caller's image resolver, zoom, and background setting.
 func displayLayoutOptions(
 	styled pubstate.Styled,
 	font *pdf.Font,
-	images func(string) ([]byte, error),
+	options Options,
 	widthPt, heightPt float64,
 ) ilayout.Options {
 	return ilayout.Options{
@@ -850,8 +854,9 @@ func displayLayoutOptions(
 		Sheets:     styled.Sheets,
 		Media:      styled.Media,
 		State:      styled.State,
-		Images:     images,
-		Background: true,
+		Images:     options.Images,
+		Zoom:       options.Zoom,
+		Background: !options.NoBackground,
 	}
 }
 
