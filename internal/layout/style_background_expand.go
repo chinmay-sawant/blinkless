@@ -17,13 +17,29 @@ func expandBackgroundDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 		return nil, false
 	}
 
+	if decls, ok := ExpandBackgroundShorthand(value); ok {
+		out := make([]logicalPropDecl, 0, len(decls))
+
+		for _, decl := range decls {
+			out = append(out, logicalPropDecl{prop: decl.Prop, val: decl.Val})
+		}
+
+		if len(out) > 0 {
+			return out, true
+		}
+	}
+
 	var out []logicalPropDecl
 
 	if tok, ok := firstBackgroundColorToken(value); ok {
 		out = append(out, logicalPropDecl{prop: "background-color", val: tok})
 	}
 
-	if hasBackgroundImage(value) {
+	if image, pos, size, ok := splitBackgroundPositionSize(value); ok {
+		out = append(out, logicalPropDecl{prop: "background-image", val: image},
+			logicalPropDecl{prop: "background-position", val: pos},
+			logicalPropDecl{prop: "background-size", val: size})
+	} else if hasBackgroundImage(value) {
 		out = append(out, logicalPropDecl{prop: "background-image", val: value})
 	}
 
@@ -97,4 +113,121 @@ func hasBackgroundImage(value string) bool {
 	trimmed := strings.TrimSpace(value)
 
 	return isGradientFunc(trimmed) || strings.EqualFold(trimmed, "none")
+}
+
+// splitBackgroundPositionSize reads a single-layer background shorthand that
+// carries a "position / size" part after its image, such as
+// "repeating-conic-gradient(...) 0 0/14px 14px". It returns the image token,
+// the position and the size. Anything else (several layers, no slash, no
+// image first or last) reports false and keeps the old whole-value handling.
+func splitBackgroundPositionSize(value string) (image, pos, size string, ok bool) {
+	fields := splitTopLevelFields(value)
+	if len(fields) < 4 || len(splitCommaLayers(value)) != 1 {
+		return "", "", "", false
+	}
+
+	slash := -1
+
+	for i, field := range fields {
+		if strings.Contains(field, "/") && !strings.ContainsAny(field, "()") {
+			slash = i
+
+			break
+		}
+	}
+
+	if slash < 0 {
+		return "", "", "", false
+	}
+
+	// "0 0/14px 14px" splits into fields "0", "0/14px", "14px"; "0 0 / 14px"
+	// puts the slash in its own field. Normalize both to position and size.
+	var before, after []string
+
+	for i, field := range fields {
+		switch {
+		case i < slash:
+			before = append(before, field)
+		case i == slash:
+			left, right, _ := strings.Cut(field, "/")
+			if left != "" {
+				before = append(before, left)
+			}
+
+			if right != "" {
+				after = append(after, right)
+			}
+		default:
+			after = append(after, field)
+		}
+	}
+
+	if len(after) == 0 || len(after) > 2 {
+		return "", "", "", false
+	}
+
+	for i, field := range before {
+		if isGradientFunc(field) || strings.HasPrefix(strings.ToLower(field), "url(") {
+			image = field
+			before = append(before[:i:i], before[i+1:]...)
+
+			break
+		}
+	}
+
+	if image == "" || len(before) == 0 || len(before) > 2 {
+		return "", "", "", false
+	}
+
+	return image, strings.Join(before, " "), strings.Join(after, " "), true
+}
+
+// splitTopLevelFields splits on white space outside parentheses and quotes.
+func splitTopLevelFields(value string) []string {
+	var fields []string
+
+	depth, start := 0, -1
+	quote := byte(0)
+
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+
+		if quote != 0 {
+			if ch == quote {
+				quote = 0
+			}
+
+			continue
+		}
+
+		switch {
+		case ch == '"' || ch == '\'':
+			quote = ch
+			if start < 0 {
+				start = i
+			}
+		case ch == '(':
+			depth++
+			if start < 0 {
+				start = i
+			}
+		case ch == ')':
+			depth--
+		case (ch == ' ' || ch == '\t' || ch == '\n') && depth == 0:
+			if start >= 0 {
+				fields = append(fields, value[start:i])
+				start = -1
+			}
+		default:
+			if start < 0 {
+				start = i
+			}
+		}
+	}
+
+	if start >= 0 {
+		fields = append(fields, value[start:])
+	}
+
+	return fields
 }

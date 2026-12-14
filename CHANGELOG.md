@@ -47,6 +47,71 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   intentionally ignored (`scripts/css-catalog-map.py:781-784`).
 
 ### Fixed
+- **Restyle and layout allocate as little as before the cascade work.** Four
+  per-call costs added in the cascade and stacking-context commits are gone.
+  `colorSchemeHasDark` walks the value in place instead of lowering it and
+  splitting it into a slice. The stacking-scope stack opens with room for 32
+  scopes instead of growing from nil on every layout. `css.collect` no longer
+  captures its whole options struct in a closure, which put the struct on the
+  heap even when no `PageBoxViewport` was set. An element with no visible
+  column rule keeps the shared initial columns group instead of copying it to
+  record its text color. A click redraw in ownframe drops from 219 to 208
+  allocs/op (the pre-cascade stack: 209) and `CSSApply` is back to 18.
+- **Plain text no longer builds a feature string per run.** Since the shaping
+  hints landed, `kernTextWidth` asked `textShapingFeaturesRequested` for every
+  style whose font-kerning is not `normal`, and that answered by building the
+  whole OpenType feature string: a map, a builder and three `strings.Fields`
+  slices per text run. A redraw of a large page went from 2,219 to 12,900
+  allocations per op. The check now returns false straight away when none of
+  the variant properties or font-feature-settings is set, and the full string
+  is built only when one is (`internal/layout/text_kerning.go`). Tests:
+  `internal/layout/text_shaping_features_test.go` holds the early exit to the
+  full computation and requires zero allocations for a default style.
+- **A patched element keeps its paint order among positioned elements.** A
+  hover or class patch lays out one element on its own and splices its ops into
+  the full layout's. The patch numbered its positioned ancestors from one, so a
+  row inside a fixed sidebar got a lower `PositionedSeq` than the sidebar's own
+  background and painted underneath it: the row vanished on hover. A full
+  layout now numbers positioned elements 256 apart and records the numbers on
+  each box. A patch reuses its ancestors' numbers and numbers its own subtree
+  one apart inside the gap after its base, so the spliced ops sort after every
+  earlier untouched element and before every later one, even when the subtree
+  gains or loses positioned elements such as a tooltip
+  (`internal/layout/blend_group_scope.go`,
+  `internal/layout/relayout_ancestor_paint.go`). Tests:
+  `layout/relayout_positioned_seq_test.go`.
+- **`box-decoration-break: slice` cuts at the line breaks.** A wrapped inline
+  now keeps its start padding and border only on its first fragment and its
+  end padding and border only on its last. A cut edge loses its border and its
+  rounded corners, and the line breaker measures the reduced widths. Before,
+  slice painted the full chrome on every fragment, the same as `clone`. The
+  start edge is the right edge under `direction: rtl`
+  (`internal/layout/inline_slice_chrome.go`). Tests:
+  `layout/box_decoration_slice_test.go`.
+- **A clip-path that clips everything no longer opens a mask group.** An
+  element whose clip-path has no area (`inset(50%)`, `circle(0)`, a degenerate
+  polygon) paints nothing, so its ops are now deactivated and its group
+  markers removed at pop time. A blend mode, filter or backdrop filter on the
+  same element keeps its group. This keeps a visually-hidden label inside a
+  fixed or z-indexed band replayable by painters that cannot buffer a masked
+  group across it (`internal/layout/clip_path_empty.go`). Tests:
+  `layout/clip_path_empty_test.go`.
+- **Blurred box-shadow layers stay circular.** `stampOneOpRadiiY` overwrote the
+  Y radii of every chrome fill with the box's, so a layer whose X radius had
+  grown by its blur expand became elliptical. An op that already carries Y
+  radii keeps them (`internal/layout/border_radius.go`). Tests:
+  `layout/box_shadow_circular_test.go`.
+- **`rule-visibility-items` sets both axes.** The shorthand only reached the row
+  axis. It now expands to `column-rule-visibility-items` and
+  `row-rule-visibility-items` (`internal/layout/style_gap_rules.go`). Tests:
+  `layout/rule_visibility_shorthand_test.go`.
+- **A visible overflow axis clips when the other axis does.** `overflow-x:
+  hidden` alone now clips y too, as css-overflow-3 computes visible to auto;
+  `clip` does not force it (`internal/layout/overflow_clip.go`).
+- **`text-emphasis-position` accepts a side keyword.** `under left` and `left
+  under` are valid (`[ over | under ] && [ right | left ]?`)
+  (`internal/layout/style_decoration_valid.go`). Tests:
+  `layout/text_emphasis_position_test.go`.
 - **Parallel SVG tests use the Canvas lock.** Production rasterization holds
   `canvasSem` while it rewrites SVG input (`internal/svg/raster.go:389-417`).
   The parallel tests now take the same lock around `emulatePresentation`

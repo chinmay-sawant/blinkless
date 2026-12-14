@@ -20,8 +20,10 @@ import (
 //	stroke-dash-justify / stroke-dashadjust
 //	                   stretch | compress, with dashes | gaps
 //	stroke-dash-corner / stroke-dashcorner
-//	                   a length: a dash within that distance of a corner is
-//	                   stretched over the corner
+//	                   a length: a dash of that length is painted at every
+//	                   vertex, centered on it (the two ends of an open path
+//	                   start and end with one); the ordinary dashes fill the
+//	                   sides between them
 //
 // An inner or outer stroke is the stroke outline at double width, cut to the
 // inside or the outside of the shape with a boolean path operation. A dash
@@ -651,64 +653,91 @@ func paintExtTurn(a, b canvas.Point) float64 {
 	return math.Acos(dot)
 }
 
-// paintExtExtendCorners stretches the dash nearest to each bare corner over
-// it. A corner is bare when no dash passes through it. The dash grows to
-// pad past the corner, so the join is drawn inside the dash. Only a dash end
-// within reach of the corner moves.
-func paintExtExtendCorners(
-	spans [][2]float64, corners []float64, length float64, wrap bool, reach, pad float64,
-) [][2]float64 {
-	if len(spans) == 0 {
-		return spans
+// paintExtCornerSpans lays the dashes out around the vertices the way
+// stroke-dash-corner asks: a dash of the given length is painted at every
+// vertex. A closed shape centers each corner dash on its vertex; an open one
+// starts its first corner dash at the start of the path and ends its last at
+// the end. The ordinary dash pattern then fills each side between two corner
+// dashes, its dash and gap lengths scaled evenly so a whole number of dashes
+// fits with a gap at both ends. ok is false when the subpath has no vertex to
+// place a dash on (a circle), so the caller keeps its normal dashes.
+func paintExtCornerSpans(
+	corners []float64, length float64, closed, wrap bool, size float64, dashes []float64,
+) ([][2]float64, bool) {
+	if len(dashes) < 2 || size <= 0 || length <= paintExtEpsilon {
+		return nil, false
 	}
 
-	for _, corner := range corners {
-		spans = paintExtCoverCorner(spans, corner, reach, pad, length)
-	}
+	half := size / 2
 
-	if wrap {
-		if spans[0][0] <= reach+paintExtEpsilon {
-			spans[0][0] = 0
+	var stops []float64 // vertex positions in order
+
+	if closed {
+		if wrap {
+			stops = append(stops, 0)
 		}
 
-		if last := len(spans) - 1; length-spans[last][1] <= reach+paintExtEpsilon {
-			spans[last][1] = length
+		stops = append(stops, corners...)
+		if wrap {
+			stops = append(stops, length)
 		}
-	}
-
-	return paintExtMergeSpans(spans)
-}
-
-// paintExtCoverCorner extends one dash across one corner, if it is bare and
-// a dash end lies within reach.
-func paintExtCoverCorner(spans [][2]float64, corner, reach, pad, length float64) [][2]float64 {
-	bestIdx, bestGap, bestPrev := -1, math.MaxFloat64, false
-
-	for idx, span := range spans {
-		if span[0] < corner-paintExtEpsilon && corner+paintExtEpsilon < span[1] {
-			return spans // a dash already runs through the corner
-		}
-
-		if gap := corner - span[1]; gap >= -paintExtEpsilon && gap < bestGap {
-			bestIdx, bestGap, bestPrev = idx, gap, true
-		}
-
-		if gap := span[0] - corner; gap >= -paintExtEpsilon && gap < bestGap {
-			bestIdx, bestGap, bestPrev = idx, gap, false
-		}
-	}
-
-	if bestIdx < 0 || bestGap > reach {
-		return spans
-	}
-
-	if bestPrev {
-		spans[bestIdx][1] = math.Min(corner+pad, length)
 	} else {
-		spans[bestIdx][0] = math.Max(corner-pad, 0)
+		stops = append(append([]float64{0}, corners...), length)
 	}
 
-	return spans
+	if len(stops) < 2 {
+		return nil, false
+	}
+
+	// cover[i] is the corner dash at stops[i]: centered on it, except the two
+	// ends of an open path.
+	cover := make([][2]float64, len(stops))
+
+	for idx, pos := range stops {
+		lo, hi := pos-half, pos+half
+
+		switch {
+		case !closed && idx == 0:
+			lo, hi = 0, size
+		case !closed && idx == len(stops)-1:
+			lo, hi = length-size, length
+		}
+
+		cover[idx] = [2]float64{math.Max(lo, 0), math.Min(hi, length)}
+	}
+
+	var spans [][2]float64
+
+	for _, span := range cover {
+		if span[1]-span[0] > paintExtEpsilon {
+			spans = append(spans, span)
+		}
+	}
+
+	dash, gap := dashes[0], dashes[1]
+	period := dash + gap
+
+	for idx := 0; idx+1 < len(stops); idx++ {
+		start, end := cover[idx][1], cover[idx+1][0]
+
+		room := end - start
+		if room <= paintExtEpsilon || period <= 0 {
+			continue
+		}
+
+		count := math.Floor((room-gap)/period + 0.5)
+		if count < 1 {
+			continue
+		}
+
+		scale := room / (count*dash + (count+1)*gap)
+		for k := 0.0; k < count; k++ {
+			lo := start + scale*(gap+k*period)
+			spans = append(spans, [2]float64{lo, lo + scale*dash})
+		}
+	}
+
+	return paintExtMergeSpans(spans), true
 }
 
 // paintExtMergeSpans sorts spans and joins the ones that touch or overlap.
@@ -815,13 +844,17 @@ func paintExtCenterline(shape *canvas.Path, stroke paintExtStrokeSpec, spec pain
 			offset = 0
 		}
 
-		spans := paintExtIntervals(length, dashes, offset)
-		if spans == nil {
-			return nil, false
-		}
+		var spans [][2]float64
 
 		if spec.corner > 0 {
-			spans = paintExtExtendCorners(spans, corners, length, wrap && sub.Closed(), spec.corner, stroke.width/2)
+			spans, _ = paintExtCornerSpans(corners, length, sub.Closed(), wrap && sub.Closed(), spec.corner, stroke.dashes)
+		}
+
+		if spans == nil {
+			spans = paintExtIntervals(length, dashes, offset)
+			if spans == nil {
+				return nil, false
+			}
 		}
 
 		out = out.Append(paintExtDashPath(sub, spans, length))

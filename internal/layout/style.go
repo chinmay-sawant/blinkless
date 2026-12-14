@@ -331,6 +331,8 @@ func (ctx *styleContext) pollContext() bool {
 // sizeContainer is one element that establishes a size query container.
 type sizeContainer struct {
 	inlineSize float64 // content-box inline size in pt
+	blockSize  float64 // content-box block size in pt (valid when hasBlock)
+	hasBlock   bool    // true for container-type: size
 	fontSize   float64 // used font-size (em base for query lengths)
 	names      string  // space-separated container-name values
 }
@@ -342,6 +344,8 @@ type sizeContainer struct {
 // for deciding whether a second style pass is required.
 func sameSizeContainerState(a, b sizeContainer) bool {
 	return nearlyEqual(a.inlineSize, b.inlineSize) &&
+		nearlyEqual(a.blockSize, b.blockSize) &&
+		a.hasBlock == b.hasBlock &&
 		nearlyEqual(a.fontSize, b.fontSize) &&
 		a.names == b.names
 }
@@ -834,16 +838,27 @@ func applyRawToUsed(
 	// Inherit sentinels from all are removed first so those properties copy.
 	// Initial sentinels stay through the copy, which is what blocks the
 	// parent color, and are dropped before any applier can read them.
+	allReset := raw[allProperty]
 	bgInherit := takeAllInheritSentinels(raw)
 
 	var parentProps map[string]string
 
 	if parent != nil {
-		inheritProps(sty, parent, raw)
 		parentProps = parent.CustomProps
-
-		if bgInherit {
-			sty.BGColor = parent.BGColor
+		switch allReset {
+		case resetInherit:
+			applyAllInherit(sty, parent)
+		case resetInitial:
+			// all:initial blocks inheritance for resettable properties,
+			// but direction is excluded from `all` and still inherits.
+			if _, hasDir := raw[propDirection]; !hasDir && parent.positioning().Direction != "" {
+				sty.editPositioning().Direction = parent.positioning().Direction
+			}
+		default:
+			inheritProps(sty, parent, raw)
+			if bgInherit {
+				sty.BGColor = parent.BGColor
+			}
 		}
 	}
 
@@ -869,12 +884,32 @@ func applyRawToUsed(
 	}
 
 	applyRestProps(sty, raw, ctx, parent)
+	applyMathMLStyle(node, parent, sty, raw)
 
 	if _, declared := raw[stringSetPropName]; !declared {
 		forgetInheritedStringSet(sty)
 	}
+	if _, declared := raw["float-offset"]; !declared {
+		forgetInheritedFloatOffsetInline(sty)
+	}
 
 	inheritUnitlessLineHeight(sty, parent, raw)
+
+	// Used border width is zero when the side style is none, hidden or
+	// unset, even if a width was authored (CSS 2.1 used-value rule).
+	zeroUnstyledBorderWidths(sty)
+
+	// CSS zoom scales every absolute length by own times ancestor zoom.
+	applyZoomScaled(sty, parent, raw)
+
+	// Resolve currentColor for column-rule-color after color has settled. A
+	// rule whose style is none never paints, and writing the color anyway
+	// made every element's columns group differ from the shared initial one,
+	// costing a heap copy per element on every restyle.
+	if rs := sty.columns().ColumnRuleStyle; rs != "" && rs != cssDisplayNone && !sty.columns().ColumnRuleColorSet {
+		sty.editColumns().ColumnRuleColor = sty.Color
+	}
+
 	// FontFamily is final here (inherited, or parsed by applyFontProps /
 	// parseFontShorthand); fingerprint it once so inline text measurement
 	// does not re-hash the family list per run.
@@ -948,4 +983,29 @@ func inheritUnitlessLineHeight(sty, parent *ResolvedStyle, raw map[string]string
 
 	sty.LineHeightUnitless = parent.LineHeightUnitless
 	sty.LineHeight = sty.FontSize * sty.LineHeightUnitless
+}
+
+// zeroUnstyledBorderWidths clears the width of every border side whose style
+// is none, hidden or unset. It reads the group first so styles with no such
+// width never copy the border group.
+func zeroUnstyledBorderWidths(sty *ResolvedStyle) {
+	read := sty.borders()
+	if !unstyledBorderHasWidth(&read.BorderTop) && !unstyledBorderHasWidth(&read.BorderRight) &&
+		!unstyledBorderHasWidth(&read.BorderBottom) && !unstyledBorderHasWidth(&read.BorderLeft) {
+		return
+	}
+
+	edit := sty.editBorders()
+	for _, side := range []*border{&edit.BorderTop, &edit.BorderRight, &edit.BorderBottom, &edit.BorderLeft} {
+		if unstyledBorderHasWidth(side) {
+			side.Width = 0
+			side.PaintWidth = 0
+		}
+	}
+}
+
+func unstyledBorderHasWidth(side *border) bool {
+	unstyled := side.Style == "" || side.Style == cssDisplayNone || side.Style == overflowHidden
+
+	return unstyled && (side.Width != 0 || side.PaintWidth != 0)
 }

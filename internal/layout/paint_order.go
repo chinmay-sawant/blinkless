@@ -294,7 +294,7 @@ func appendSortedPaintItems(ops []Op, items []paintOrderItem, out *[]int) {
 func comparePaintOrder(ops []Op, left, right int) int {
 	leftOp, rightOp := &ops[left], &ops[right]
 
-	leftZ, rightZ := 0, 0
+	var leftZ, rightZ int32
 	if leftOp.ZIndexSet {
 		leftZ = leftOp.ZIndex
 	}
@@ -313,6 +313,14 @@ func comparePaintOrder(ops []Op, left, right int) int {
 
 	if leftOp.Positioned != rightOp.Positioned {
 		if !leftOp.Positioned {
+			return -1
+		}
+
+		return 1
+	}
+
+	if leftOp.Positioned && leftOp.PositionedSeq != rightOp.PositionedSeq {
+		if leftOp.PositionedSeq < rightOp.PositionedSeq {
 			return -1
 		}
 

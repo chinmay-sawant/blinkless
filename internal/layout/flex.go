@@ -288,6 +288,10 @@ func (e *engine) buildFlex(node *html.Node, sty *ResolvedStyle, availW, x, posY 
 	previousCB, parentCB := e.setFlowCB(sty)
 	defer func() { e.flowCB = previousCB }()
 
+	if popCB := e.pushAbsCB(sty, contentX, contentW, posY+curY); popCB != nil {
+		defer popCB()
+	}
+
 	dir := sty.flex().FlexDirection
 	if dir == "" {
 		dir = fxRow
@@ -387,7 +391,7 @@ func (e *engine) resolveFlexContentHeight(sty *ResolvedStyle, contentW, curY, pa
 // from buildFlex so the row/column dispatch stays within the statement
 // budget; the sequencing is unchanged.
 func (e *engine) flushFlexDeferredOutOfFlow(
-	boxNode *box, sty *ResolvedStyle, flowKids, deferred []*html.Node,
+	boxNode *box, sty *ResolvedStyle, _, deferred []*html.Node,
 	contentX, contentW, flowBottom, posY float64,
 ) {
 	if len(deferred) == 0 {
@@ -395,19 +399,18 @@ func (e *engine) flushFlexDeferredOutOfFlow(
 	}
 
 	absTop := posY + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
-	absCBX, absCBW, absOriginY, icb := e.flowAbsCBPtr(boxNode, sty, flowKids, deferred, contentX, contentW, absTop)
+	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(boxNode, sty, contentX, contentW, absTop)
 	parentHeight := e.applyHeightConstraints(sty, flowBottom+e.scalePt(sty.PaddingBottom))
-	cbHeight := parentHeight - (absOriginY - posY)
-
-	if icb {
-		cbHeight = e.opts.Height
-	}
+	cbHeight, known := e.absCBHeight(icb, frame, parentHeight-(absOriginY-posY), posY, parentHeight)
 
 	if cbHeight < 0 {
 		cbHeight = 0
 	}
 
+	e.absStaticX, e.absStaticY, e.absStaticSet = contentX, absTop, true
+	e.absCBHeightUnknown = !known
 	e.flushDeferredFlowChildren(boxNode, deferred, cbHeight, absCBW, absCBX, absOriginY)
+	e.absStaticSet, e.absCBHeightUnknown = false, false
 }
 
 func (e *engine) flowFlexRow(
@@ -931,7 +934,7 @@ func (e *engine) flexMinMainSizeUncached(item flexMeas, mainSize float64) float6
 	// the full cell walk only runs for shapes the helper cannot prove.
 	contentSug, simple := e.simpleFlexMinContentWidth(item.n, cstate)
 	if !simple {
-		contentSug, _ = e.measureCellMinMax(item.n, cstate)
+		contentSug, _ = e.measureFlexItemIntrinsic(item.n, cstate)
 	}
 
 	pad := e.scalePt(cstate.PaddingLeft) + e.scalePt(cstate.PaddingRight) +
@@ -1764,6 +1767,11 @@ func rowItemAlignDelta(align string, crossReverse bool, pageBox *box, hasBaselin
 
 // baselineOffset returns the item baseline's distance from its top edge.
 func baselineOffset(pageBox *box) float64 {
+	if pageBox.style != nil && pageBox.style.inlineText().BaselineSource == baselineSourceLast &&
+		pageBox.lastBaseline > pageBox.y {
+		return pageBox.lastBaseline - pageBox.y
+	}
+
 	if pageBox.firstBaseline > pageBox.y {
 		return pageBox.firstBaseline - pageBox.y
 	}
@@ -2034,6 +2042,92 @@ type flexMinKey struct {
 	mainBits uint64
 }
 
+// minIntrinsicFlexContentHeight measures a flex item's content-based
+// min-height suggestion, folding any CSS Sizing 4 min-intrinsic-sizing
+// compressed box (root or descendant) down to its empty-box vertical chrome.
+func (e *engine) minIntrinsicFlexContentHeight(node *html.Node, style *ResolvedStyle) float64 {
+	normal := e.layoutCell(node, *style, indefiniteContentCap)
+	if minIntrinsicZeroesHeight(style) {
+		h := e.compressedMinIntrinsicHeight(style)
+		if h < normal {
+			return h
+		}
+		return normal
+	}
+
+	savings := e.minIntrinsicDescendantHeightSavings(node)
+	if savings <= 0 {
+		return normal
+	}
+
+	reduced := normal - savings
+	padV := e.scalePt(style.PaddingTop) + e.scalePt(style.PaddingBottom) +
+		e.scalePt(style.borders().BorderTop.Width) + e.scalePt(style.borders().BorderBottom.Width)
+	if reduced < padV {
+		reduced = padV
+	}
+
+	return reduced
+}
+
+func (e *engine) compressedMinIntrinsicHeight(style *ResolvedStyle) float64 {
+	chrome := e.scalePt(style.PaddingTop) + e.scalePt(style.PaddingBottom) +
+		e.scalePt(style.borders().BorderTop.Width) + e.scalePt(style.borders().BorderBottom.Width)
+	h := chrome
+	if style.Height >= 0 {
+		h = e.flexBoxSized(style, e.scalePt(style.Height), chrome)
+	}
+	if style.geometry().MinHeightPercent < 0 && style.geometry().MinHeight > 0 {
+		if floor := e.flexBoxSized(style, e.scalePt(style.geometry().MinHeight), chrome); h < floor {
+			h = floor
+		}
+	}
+	if style.geometry().MaxHeight >= 0 {
+		if limit := e.flexBoxSized(style, e.scalePt(style.geometry().MaxHeight), chrome); h > limit {
+			h = limit
+		}
+	}
+	return h
+}
+
+func (e *engine) minIntrinsicDescendantHeightSavings(node *html.Node) float64 {
+	if node == nil {
+		return 0
+	}
+
+	total := 0.0
+	for _, child := range node.Children {
+		if child.Type != html.ElementNode {
+			continue
+		}
+		cs := e.stylePtr(child)
+		if cs == nil || cs.Display == cssDisplayNone {
+			continue
+		}
+		if minIntrinsicZeroesHeight(cs) {
+			norm := e.layoutCell(child, *cs, indefiniteContentCap)
+			chrome := e.scalePt(cs.PaddingTop) + e.scalePt(cs.PaddingBottom) +
+				e.scalePt(cs.borders().BorderTop.Width) + e.scalePt(cs.borders().BorderBottom.Width)
+			if cs.Height >= 0 {
+				norm = e.flexBoxSized(cs, e.scalePt(cs.Height), chrome)
+			}
+			if cs.geometry().MaxHeight >= 0 {
+				if limit := e.flexBoxSized(cs, e.scalePt(cs.geometry().MaxHeight), chrome); norm > limit {
+					norm = limit
+				}
+			}
+			comp := e.compressedMinIntrinsicHeight(cs)
+			if norm > comp {
+				total += norm - comp
+			}
+			continue
+		}
+		total += e.minIntrinsicDescendantHeightSavings(child)
+	}
+
+	return total
+}
+
 // flexMinCrossMainSizeUncached computes the column-axis content-based
 // min-height floor (Flexbox §4.5 lite). mainSize is the definite flex
 // container content height.
@@ -2069,7 +2163,7 @@ func (e *engine) flexMinCrossMainSizeUncached(node *html.Node, baseH, mainSize f
 	was := e.noEmit
 	e.noEmit = true
 	start := len(e.ops)
-	contentSug := e.layoutCell(node, *cstate, indefiniteContentCap)
+	contentSug := e.minIntrinsicFlexContentHeight(node, cstate)
 	e.ops = e.ops[:start]
 	e.noEmit = was
 	e.resetBoxes(bmark)
@@ -2180,12 +2274,15 @@ func (e *engine) flowFlexColumn(
 // (right/bottom when the corresponding auto flags are set). position:sticky
 // boxes are tagged by tagSticky (see sticky.go) and get their StickyID
 // reapplied during chrome repaint.
-func (e *engine) applyRelativeOffset(boxNode *box) {
+func (e *engine) applyRelativeOffset(boxNode *box, cbW float64) {
 	if boxNode == nil || boxNode.style.Position != "relative" {
 		return
 	}
 
-	sty := boxNode.style
+	// Percentages resolve against the parent content box; a vertical one
+	// needs a definite parent height and is auto otherwise.
+	cbH := e.containingBlockHeight()
+	sty := e.styleWithResolvedInsets(boxNode.style, cbW, cbH, cbH >= 0)
 	deltaX, deltaY := 0.0, 0.0
 
 	if !sty.positioning().LeftAuto {
@@ -2199,6 +2296,8 @@ func (e *engine) applyRelativeOffset(boxNode *box) {
 	} else if !sty.positioning().BottomAuto {
 		deltaY = -e.scalePt(sty.positioning().Bottom)
 	}
+
+	boxNode.relDX, boxNode.relDY = deltaX, deltaY
 
 	if deltaX == 0 && deltaY == 0 {
 		return

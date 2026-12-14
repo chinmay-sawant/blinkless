@@ -51,7 +51,8 @@ func emulateMayRewrite(data []byte) bool {
 	return bytesContainsFold(data, []byte("paint-order")) || bytesContainsFold(data, []byte("pathlength")) ||
 		bytesContainsFold(data, []byte("vector-effect")) || bytesContainsFold(data, []byte("feflood")) ||
 		bytesContainsFold(data, []byte("fediffuselighting")) || bytesContainsFold(data, []byte("clippath")) ||
-		bytesContainsFold(data, []byte("polygon")) || paintExtMayRewrite(data)
+		bytesContainsFold(data, []byte("polygon")) || bytesContainsFold(data, []byte("lineargradient")) ||
+		patternMayExist(data) || paintExtMayRewrite(data)
 }
 
 // emulatePresentation applies both emulations. It returns the input slice
@@ -72,6 +73,14 @@ func emulatePresentation(data []byte) []byte {
 	var ext *paintExtCtx
 	if paintExtMayRewrite(data) {
 		ext = &paintExtCtx{grads: paintExtCollectGradients(data)}
+	}
+
+	if patternMayExist(data) {
+		if ext == nil {
+			ext = &paintExtCtx{}
+		}
+
+		ext.pats = patternCollect(data)
 	}
 
 	for pos < len(data) {
@@ -98,7 +107,13 @@ func emulatePresentation(data []byte) []byte {
 			rootScale = emulateRootScale(emulateAttrMap(attrs))
 		}
 
-		replaced, modified := emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips, ext)
+		var replaced string
+		var modified bool
+		if name == "lineargradient" {
+			replaced, modified = emulateObjectBBoxLinearGradient(attrs, selfClose)
+		} else {
+			replaced, modified = emulateShapeTag(name, attrs, selfClose, rootScale, floods, clips, ext)
+		}
 		if !modified {
 			// Resume after this tag. Restarting at start+1 rescans the same span
 			// from every '<' inside it, which is quadratic on '<<<<...>' input. A '<'
@@ -149,7 +164,7 @@ func emulateAttrMap(attrs []emulateAttr) map[string]string {
 // emulateShapeTag rewrites one leaf shape tag, or reports no change.
 func emulateShapeTag(
 	name string, attrs []emulateAttr, selfClose bool, rootScale float64,
-	floods map[string]emulateFlood, clips map[string]*canvas.Path, ext *paintExtCtx,
+	floods map[string]emulateFlood, clips map[string]*emulateClip, ext *paintExtCtx,
 ) (string, bool) {
 	if !selfClose || !emulateIsShape(name) {
 		return "", false
@@ -159,6 +174,10 @@ func emulateShapeTag(
 
 	if clipped, ok := emulateClippedShape(name, attrs, index, clips); ok {
 		return clipped, true
+	}
+
+	if patterned, ok := emulatePatternFill(name, attrs, index, ext); ok {
+		return patterned, true
 	}
 
 	if drawn, ok := emulatePaintExt(name, attrs, index, ext); ok {
@@ -575,6 +594,7 @@ type emulateFlood struct {
 	color, opacity string
 	x, y, w, h     float64 // region, as fractions of the bounding box
 	light          *emulateLighting
+	inSource       bool // a trailing feComposite in SourceGraphic clips the result to the shape
 }
 
 // emulateMayCollectFloods reports whether data holds a filter the collector reads.
@@ -593,13 +613,15 @@ type emulateFilterScan struct {
 	filterAt map[string]string
 	diffuse  map[string]string
 	distant  map[string]string
+	point    map[string]string
+	compose  map[string]string
 }
 
 // begin starts a filter from its opening tag attributes.
 func (s *emulateFilterScan) begin(attrs []emulateAttr) {
 	index := emulateAttrMap(attrs)
 	s.open, s.id, s.prims, s.flood = true, index["id"], nil, nil
-	s.filterAt, s.diffuse, s.distant = index, nil, nil
+	s.filterAt, s.diffuse, s.distant, s.point, s.compose = index, nil, nil, nil, nil
 	s.region = emulateFlood{
 		color: "", opacity: "", light: nil,
 		x: emulateFraction(index["x"], -0.1), y: emulateFraction(index["y"], -0.1),
@@ -618,6 +640,10 @@ func (s *emulateFilterScan) primitive(name string, attrs []emulateAttr) {
 		s.diffuse = emulateAttrMap(attrs)
 	case "fedistantlight":
 		s.distant = emulateAttrMap(attrs)
+	case "fepointlight":
+		s.point = emulateAttrMap(attrs)
+	case "fecomposite":
+		s.compose = emulateAttrMap(attrs)
 	}
 }
 
@@ -645,21 +671,50 @@ func (s *emulateFilterScan) close(floods map[string]emulateFlood) {
 // reduced returns the flood a filter reduces to: one feFlood, or a lighting chain.
 func (s *emulateFilterScan) reduced() (emulateFlood, bool) {
 	region := s.region
+	prims := s.prims
 
-	if len(s.prims) == 1 && s.prims[0] == "feflood" {
+	// A trailing feComposite operator="in" in2="SourceGraphic" keeps the result
+	// where the shape is opaque: the flood or the light is cut to the shape.
+	if n := len(prims); n >= 2 && prims[n-1] == "fecomposite" && emulateCompositeInSource(s.compose) {
+		prims = prims[:n-1]
+		region.inSource = true
+	}
+
+	if len(prims) == 1 && prims[0] == "feflood" {
 		region.color, region.opacity = s.flood["flood-color"], s.flood["flood-opacity"]
+		region.clipToBox()
 
 		return region, true
 	}
 
-	light, ok := emulateLightingFilter(s.prims, s.filterAt, s.diffuse, s.distant)
+	light, ok := emulateLightingFilter(prims, s.filterAt, s.diffuse, s.distant, s.point)
 	if !ok {
 		return emulateFlood{color: "", opacity: "", x: 0, y: 0, w: 0, h: 0, light: nil}, false
 	}
 
 	region.light = &light
+	region.clipToBox()
 
 	return region, true
+}
+
+// emulateCompositeInSource reports whether a feComposite is operator in with
+// the source graphic as its second input.
+func emulateCompositeInSource(attrs map[string]string) bool {
+	return strings.EqualFold(strings.TrimSpace(attrs["operator"]), "in") &&
+		strings.EqualFold(strings.TrimSpace(attrs["in2"]), "SourceGraphic")
+}
+
+// clipToBox cuts the filter region to the shape box when the result is clipped
+// to the source graphic.
+func (f *emulateFlood) clipToBox() {
+	if !f.inSource {
+		return
+	}
+
+	right, bottom := math.Min(f.x+f.w, 1), math.Min(f.y+f.h, 1)
+	f.x, f.y = math.Max(f.x, 0), math.Max(f.y, 0)
+	f.w, f.h = math.Max(right-f.x, 0), math.Max(bottom-f.y, 0)
 }
 
 // emulateCollectFloods finds each filter whose only primitive is one feFlood.
@@ -754,6 +809,10 @@ func emulateFloodShape(
 		return "", false
 	}
 
+	if flood.inSource && name != svgRectTag {
+		return emulateRoundFlood(name, index, flood), true
+	}
+
 	if flood.light != nil {
 		unit := 1.0
 		if rootScale > 0 {
@@ -817,4 +876,86 @@ func emulateFloodRect(flood emulateFlood, index map[string]string, boxX, boxY, b
 
 func num(value float64) string {
 	return strconv.FormatFloat(value, 'g', -1, 64)
+}
+
+// emulateObjectBBoxLinearGradient converts unitless x1/y1/x2/y2 coordinates on
+// an objectBoundingBox <linearGradient> (SVG's default) to percentages, because
+// tdewolff/canvas only scales percentage endpoints by the target bounding box.
+func emulateObjectBBoxLinearGradient(attrs []emulateAttr, selfClose bool) (string, bool) {
+	for _, a := range attrs {
+		if strings.EqualFold(a.name, "gradientUnits") && strings.EqualFold(strings.TrimSpace(a.value), "userSpaceOnUse") {
+			return "", false
+		}
+	}
+
+	changed := false
+	updated := make([]emulateAttr, len(attrs))
+	for i, a := range attrs {
+		updated[i] = a
+		switch strings.ToLower(a.name) {
+		case "x1", "y1", "x2", "y2":
+			raw := strings.TrimSpace(a.value)
+			if raw == "" || strings.HasSuffix(raw, "%") {
+				continue
+			}
+			if v, err := strconv.ParseFloat(raw, 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+				updated[i].value = num(v*emulatePercent) + "%"
+				changed = true
+			}
+		}
+	}
+
+	if !changed {
+		return "", false
+	}
+
+	var b strings.Builder
+	b.WriteString("<linearGradient")
+	for _, a := range updated {
+		b.WriteByte(' ')
+		b.WriteString(a.name)
+		b.WriteString(`="`)
+		b.WriteString(strings.ReplaceAll(a.value, `"`, "&quot;"))
+		b.WriteByte('"')
+	}
+	if selfClose {
+		b.WriteString("/>")
+	} else {
+		b.WriteByte('>')
+	}
+
+	return b.String(), true
+}
+
+// emulateRoundFlood paints a circle or ellipse with the flood color or the
+// flat lit color, which is what a result clipped to the shape leaves.
+func emulateRoundFlood(name string, index map[string]string, flood emulateFlood) string {
+	fill, opacity := flood.color, flood.opacity
+	if flood.light != nil {
+		fill = flood.light.shade(0, 0)
+	}
+
+	if fill == "" {
+		fill = "#000000"
+	}
+
+	var attrs []emulateAttr
+
+	for _, key := range []string{"cx", "cy", "r", "rx", "ry"} {
+		if value, has := index[key]; has {
+			attrs = append(attrs, emulateAttr{key, value})
+		}
+	}
+
+	attrs = append(attrs, emulateAttr{"fill", fill})
+
+	if opacity != "" {
+		attrs = append(attrs, emulateAttr{"fill-opacity", opacity})
+	}
+
+	if transform, has := index["transform"]; has {
+		attrs = append(attrs, emulateAttr{"transform", transform})
+	}
+
+	return emulateTagText(name, attrs, nil)
 }

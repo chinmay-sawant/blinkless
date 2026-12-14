@@ -14,7 +14,7 @@ func blockEllipsisMarker(style *ResolvedStyle) string {
 	}
 
 	switch value := style.declared().BlockEllipsis; value {
-	case "", textOverflowEllipsis:
+	case "", "auto", textOverflowEllipsis:
 		return "…"
 	case fragNoEllipsis:
 		return ""

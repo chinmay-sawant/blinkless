@@ -16,11 +16,33 @@ const shapeMaskRowCap = 256
 // buildShapeExclusion.
 func (e *engine) buildShapeOutside(sty ResolvedStyle, fbox *box, margL, margR float64) *shapeExclusion {
 	raw := strings.TrimSpace(sty.positioning().ShapeOutside)
+	if isGradientFunc(raw) {
+		return e.buildShapeGradientMask(sty, fbox, margL, margR, raw)
+	}
+
 	if !strings.HasPrefix(raw, "url(") {
 		return buildShapeExclusion(sty, fbox, margL, margR, e.scale)
 	}
 
 	return e.buildShapeImageMask(sty, fbox, margL, margR, raw)
+}
+
+// buildShapeGradientMask renders a gradient over the float's margin box and
+// reads its alpha like an image shape.
+func (e *engine) buildShapeGradientMask(sty ResolvedStyle, fbox *box, margL, margR float64, raw string) *shapeExclusion {
+	refW := fbox.w + margL + margR
+
+	data, _, _, ok := renderGradientPNG(raw, refW, fbox.height, sty.Color)
+	if !ok {
+		return nil
+	}
+
+	img, err := decodeImageBytes(data)
+	if err != nil || img == nil {
+		return nil
+	}
+
+	return e.shapeMaskFromImage(sty, fbox, margL, margR, img)
 }
 
 // shapeImageThreshold reads the declared shape-image-threshold. An absent
@@ -89,6 +111,12 @@ func (e *engine) buildShapeImageMask(sty ResolvedStyle, fbox *box, margL, margR 
 		return nil
 	}
 
+	return e.shapeMaskFromImage(sty, fbox, margL, margR, img)
+}
+
+// shapeMaskFromImage builds the scanline mask of img stretched over the
+// float's margin box.
+func (e *engine) shapeMaskFromImage(sty ResolvedStyle, fbox *box, margL, margR float64, img image.Image) *shapeExclusion {
 	refX := fbox.x - margL
 	refW := fbox.w + margL + margR
 	refH := fbox.height

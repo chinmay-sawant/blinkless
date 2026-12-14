@@ -364,6 +364,14 @@ func stampOneOpRadiiY(paintOp *Op, radiiY [4]float64) {
 		return
 	}
 
+	// An op that already carries its own Y radii (a blurred shadow layer grows
+	// both axes by its expand) keeps them. Stamping the box's Y radii over an
+	// X radius that moved would turn a circular corner elliptical.
+	if paintOp.RadiusTopLeftY != 0 || paintOp.RadiusTopRightY != 0 ||
+		paintOp.RadiusBottomRightY != 0 || paintOp.RadiusBottomLeftY != 0 {
+		return
+	}
+
 	if paintOp.RadiusTopLeft > 0 {
 		paintOp.RadiusTopLeftY = radiiY[0]
 	}

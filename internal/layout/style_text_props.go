@@ -278,42 +278,20 @@ func applyTextShadow(style *ResolvedStyle, value string, fsize float64) {
 		return
 	}
 	// First shadow goes into the primary fields for backward compat.
-	first := shadows[0]
-	parts := strings.Fields(first)
-	if len(parts) >= 2 {
-		if x, ok := plainLength(parts[0], fsize, 0); ok {
-			style.editInlineText().TextShadowX = x
-		}
-		if y, ok := plainLength(parts[1], fsize, 0); ok {
-			style.editInlineText().TextShadowY = y
-		}
-		style.editInlineText().TextShadowSet = true
-	}
-	if len(parts) >= 3 {
-		if b, ok := plainLength(parts[2], fsize, 0); ok && b >= 0 {
-			style.editInlineText().TextShadowBlur = b
-		} else {
-			style.editInlineText().TextShadowBlur = 0
-		}
-	} else {
-		style.editInlineText().TextShadowBlur = 0
-	}
-	if len(parts) >= 4 {
-		if c, ok := parseUsedColor(strings.Join(parts[3:], " "), style.Color); ok {
-			style.editInlineText().TextShadowColor = c
-		} else {
-			style.editInlineText().TextShadowColor = style.Color
-		}
-	} else {
-		style.editInlineText().TextShadowColor = style.Color
+	if first, ok := parseSingleShadow(shadows[0], fsize, style.Color); ok {
+		inline := style.editInlineText()
+		inline.TextShadowX, inline.TextShadowY, inline.TextShadowBlur = first.x, first.y, first.blur
+		inline.TextShadowColor = first.color
+		inline.TextShadowSet = true
 	}
 	// Store remaining shadows encoded for paint.
 	if len(shadows) > 1 {
 		ensureEmphasisMap(style)
 		var extra []string
 		for _, sh := range shadows[1:] {
-			p := parseSingleShadow(sh, fsize, style.Color)
-			extra = append(extra, shadowEncode(p))
+			if p, ok := parseSingleShadow(sh, fsize, style.Color); ok {
+				extra = append(extra, shadowEncode(p))
+			}
 		}
 		style.CustomProps["__text_shadow_extra"] = strings.Join(extra, "|")
 		style.CustomProps["__text_shadow_raw"] = val
@@ -328,46 +306,41 @@ type shadowSpec struct {
 	color      [3]float64
 }
 
-func parseSingleShadow(input string, fsize float64, fallback [3]float64) shadowSpec {
-	var shadow shadowSpec
-	shadow.color = fallback
-	parts := strings.Fields(input)
-	if len(parts) >= 1 {
-		if x, ok := plainLength(parts[0], fsize, 0); ok {
-			shadow.x = x
-		}
-	}
-	if len(parts) >= 2 {
-		if y, ok := plainLength(parts[1], fsize, 0); ok {
-			shadow.y = y
-		}
-	}
-	if len(parts) >= 3 {
-		applyShadowBlurColor(&shadow, parts, fsize, fallback)
-	}
-	return shadow
-}
+// parseSingleShadow reads one text-shadow layer: two or three lengths with an
+// optional color before or after them.
+func parseSingleShadow(input string, fsize float64, fallback [3]float64) (shadowSpec, bool) {
+	shadow := shadowSpec{color: fallback}
 
-func applyShadowBlurColor(shadow *shadowSpec, parts []string, fsize float64, fallback [3]float64) {
-	blur, ok := plainLength(parts[2], fsize, 0)
-	if !ok || blur < 0 {
-		// Third token is actually color when blur absent.
-		if c, ok := parseUsedColor(strings.Join(parts[2:], " "), fallback); ok {
-			shadow.color = c
+	var lengths []float64
+
+	haveColor := false
+
+	for _, tok := range splitTopLevelFields(input) {
+		if length, ok := plainLength(tok, fsize, 0); ok {
+			lengths = append(lengths, length)
+
+			continue
 		}
 
-		return
+		if c, ok := parseUsedColor(tok, fallback); ok && !haveColor {
+			shadow.color, haveColor = c, true
+
+			continue
+		}
+
+		return shadowSpec{color: fallback}, false
 	}
 
-	shadow.blur = blur
-
-	if len(parts) < 4 {
-		return
+	if len(lengths) < 2 || len(lengths) > 3 {
+		return shadowSpec{color: fallback}, false
 	}
 
-	if c, ok := parseUsedColor(strings.Join(parts[3:], " "), fallback); ok {
-		shadow.color = c
+	shadow.x, shadow.y = lengths[0], lengths[1]
+	if len(lengths) == 3 && lengths[2] >= 0 {
+		shadow.blur = lengths[2]
 	}
+
+	return shadow, true
 }
 
 func shadowEncode(shadow shadowSpec) string {

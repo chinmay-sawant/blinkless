@@ -50,13 +50,6 @@ var inheritableProps = []inheritCopy{
 	},
 	{[]string{"word-break"}, func(dst, src *ResolvedStyle) { dst.editInlineText().WordBreak = src.inlineText().WordBreak }},
 	{
-		[]string{"vertical-align"},
-		func(dst, src *ResolvedStyle) {
-			dst.editInlineText().VerticalAlign = src.inlineText().VerticalAlign
-			dst.editInlineText().VerticalAlignShift = src.inlineText().VerticalAlignShift
-		},
-	},
-	{
 		[]string{"text-decoration"},
 		func(dst, src *ResolvedStyle) { dst.editInlineText().TextDecoration = src.inlineText().TextDecoration },
 	},
@@ -292,6 +285,7 @@ func inheritGapBProps(dst *ResolvedStyle, parent *ResolvedStyle, raw map[string]
 
 	if _, ok := raw["color-interpolation-filters"]; !ok {
 		dst.editSvg().ColorInterpolationFilters = parent.svg().ColorInterpolationFilters
+		dst.editSvg().ColorInterpolationFiltersSet = parent.svg().ColorInterpolationFiltersSet
 	}
 
 	inheritGapBPropsWide(dst, parent, raw)

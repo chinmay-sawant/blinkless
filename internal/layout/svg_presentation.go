@@ -27,7 +27,7 @@ const (
 // svgGeomSkip names presentation attributes a stylesheet geometry value
 // replaces. The serializer omits those attributes so the bake writes one.
 type svgGeomSkip struct {
-	names [20]string
+	names [32]string
 	count int
 }
 
@@ -205,12 +205,10 @@ func (skip *svgGeomSkip) note(decls *svgStyleDecls, prop, value string) {
 		return
 	}
 
-	if decls.prop(prop) != "" {
-		skip.add(prop)
-
-		return
-	}
-
+	// The cascade value already folds the inline style in and has dropped any
+	// invalid declaration, so it is the one to bake. Appending it makes it the
+	// last entry, which prop reads first, even when the inline style holds a
+	// later invalid value.
 	decls.add(prop, value)
 	skip.add(prop)
 }

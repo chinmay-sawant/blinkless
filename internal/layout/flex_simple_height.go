@@ -612,7 +612,8 @@ func (e *engine) simpleFlexMinContentWidth(node *html.Node, style *ResolvedStyle
 	}
 
 	if isSimpleFlexReplacedElement(node) || containsSize(style) ||
-		style.containment().ContentVisibility == contentVisibilityHidden {
+		style.containment().ContentVisibility == contentVisibilityHidden ||
+		minIntrinsicZeroesContent(style) {
 		return 0, false
 	}
 

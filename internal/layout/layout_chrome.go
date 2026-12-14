@@ -3,6 +3,7 @@ package layout
 import (
 	"math"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -611,7 +612,9 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 		sty.borders().BorderBottom.Width > 0 || sty.borders().BorderLeft.Width > 0:
 		switch {
 		case hasRoundedRadii(radii) && roundedSolidBorder(sty):
-			chrome = e.appendRoundedBorderOps(chrome, sty, posX, posY, width, height, radii)
+			chrome = e.appendRoundedBorderOps(chrome, sty, posX, posY, width, height, radii, radiiY)
+		case hasRoundedRadii(radii) && roundedDashedBorder(sty):
+			chrome = e.appendRoundedDashedBorderOps(chrome, sty, posX, posY, width, height, radii, radiiY)
 		case hasRoundedRadii(radii) && roundedAccentBorder(sty):
 			chrome = e.appendRoundedAccentBorderOps(chrome, sty, posX, posY, width, height, radii)
 		default:
@@ -629,13 +632,22 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 	if len(chrome) == 0 {
 		return
 	}
+	if e.isCanvasLayerBox(boxNode) {
+		for i := range chrome {
+			if chrome[i].Kind != OpStrokeRect && !chrome[i].isOutline() {
+				chrome[i].setCanvasLayer()
+			}
+		}
+	}
 	e.assignChromeOpIDs(chrome)
 
 	for i := range chrome {
 		chrome[i].bindEmptyExtra()
-		chrome[i].ZIndex = e.zIndex
+		chrome[i].ZIndex = clampInt32(e.zIndex)
 		chrome[i].ZIndexSet = e.zIndexSet
 		chrome[i].Positioned = e.positioned
+		chrome[i].PositionedSeq = clampInt32(e.posSeq)
+		chrome[i].stampStackCtx(e)
 		if e.blendGroup != nil {
 			chrome[i].setBlendGroup(e.blendGroup)
 		} else if chrome[i].BlendMode == "" || chrome[i].BlendMode == blendNormal {
@@ -908,12 +920,13 @@ type mixedChromeSide struct {
 // differing sides are overlaid as masked OpStrokeRect sides so accent rails
 // keep corner arcs without a second OpLine rewrite.
 func (e *engine) appendRoundedBorderOps(
-	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64, radii [4]float64,
+	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64, radii, radiiY [4]float64,
 ) []Op {
-	// Use the bottom side as the base geometry. CSS frequently uses an
-	// accented top rail (for example the architecture pipeline cards); using
-	// BorderTop here would spread that accent across the rounded stroke on all
-	// four sides before the per-side overlays are painted.
+	if !uniformRoundedBorder(sty) {
+		return e.appendMixedRoundedBorderPaths(dst, sty, posX, posY, width, height, radii, radiiY)
+	}
+
+	// Uniform solid rounded border: single OpStrokeRect covers all four sides.
 	base := sty.borders().BorderBottom
 	// At most one base stroke plus one overlay per side; growing once keeps
 	// the sequential appends below from leaving growth garbage.
@@ -1508,3 +1521,28 @@ func expandFixedOps(boxNode *box, ops []Op) {
 
 // contentBox returns the content-box origin and width for a border box.
 // Single home for "content = border-box − scaled padding − scaled border".
+
+// isCanvasLayerBox reports whether boxNode's background propagates to the
+// canvas: the root element, or body when the root declares no background.
+func (e *engine) isCanvasLayerBox(boxNode *box) bool {
+	if boxNode == nil || boxNode.node == nil {
+		return false
+	}
+
+	switch {
+	case strings.EqualFold(boxNode.node.Name, htmlRootName):
+		return true
+	case strings.EqualFold(boxNode.node.Name, "body"):
+		for anc := boxNode.node.Parent; anc != nil; anc = anc.Parent {
+			if anc.Type == html.ElementNode && strings.EqualFold(anc.Name, htmlRootName) {
+				rootStyle := e.stylePtr(anc)
+
+				return rootStyle.BGColor[3] == 0 && rootStyle.background().BackgroundImage == ""
+			}
+		}
+
+		return true
+	default:
+		return false
+	}
+}

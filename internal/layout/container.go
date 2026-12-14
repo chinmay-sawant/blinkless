@@ -70,8 +70,15 @@ func measureSizeContainersContext(
 
 		borderW := contentInlineSize(*sty, availW)
 		if sty.containment().ContainerType == containerInlineSize || sty.containment().ContainerType == containerSize {
+			hasBlock := sty.containment().ContainerType == containerSize
+			blockSize := 0.0
+			if hasBlock {
+				blockSize = contentBlockSize(*sty)
+			}
 			out[node] = sizeContainer{
 				inlineSize: borderW,
+				blockSize:  blockSize,
+				hasBlock:   hasBlock,
 				fontSize:   sty.FontSize,
 				names:      sty.containment().ContainerName,
 			}
@@ -156,6 +163,50 @@ func contentBaseInlineSize(sty ResolvedStyle, availW float64) (float64, bool) {
 	}
 
 	return width, false
+}
+
+// contentBlockSize returns the used content-box block size (pt) for a
+// container-type: size element (size-contained: children do not contribute).
+func contentBlockSize(sty ResolvedStyle) float64 {
+	vertChrome := sty.PaddingTop + sty.PaddingBottom +
+		borderLayoutWidth(&sty, sty.borders().BorderTop) +
+		borderLayoutWidth(&sty, sty.borders().BorderBottom)
+
+	h := 0.0
+	if sty.Height >= 0 {
+		h = sty.Height
+		if sty.geometry().BoxSizing == borderBox {
+			h -= vertChrome
+		}
+	} else if intr := containmentIntrinsicHeight(&sty); intr >= 0 {
+		h = intr
+	}
+
+	if sty.geometry().MinHeight > 0 {
+		minH := sty.geometry().MinHeight
+		if sty.geometry().BoxSizing == borderBox {
+			minH -= vertChrome
+		}
+		if h < minH {
+			h = minH
+		}
+	}
+
+	if sty.geometry().MaxHeight >= 0 {
+		maxH := sty.geometry().MaxHeight
+		if sty.geometry().BoxSizing == borderBox {
+			maxH -= vertChrome
+		}
+		if h > maxH {
+			h = maxH
+		}
+	}
+
+	if h < 0 {
+		h = 0
+	}
+
+	return h
 }
 
 // isSizeContainer reports whether the style establishes a size query container.

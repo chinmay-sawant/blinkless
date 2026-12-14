@@ -99,6 +99,62 @@ func applyTextStrokeShorthand(style *ResolvedStyle, value string, fsize float64)
 	}
 }
 
+// expandTextStrokeDeclaration turns the -webkit-text-stroke shorthand into its
+// width and color longhands so source order and specificity against explicit
+// longhand declarations work in the cascade.
+func expandTextStrokeDeclaration(prop, value string) ([]logicalPropDecl, bool) {
+	if prop != textStrokeProp {
+		return nil, false
+	}
+
+	trimmed := strings.TrimSpace(value)
+	lower := strings.ToLower(trimmed)
+	if tableWideKeyword(lower) {
+		return []logicalPropDecl{
+			{prop: textStrokeWidthProp, val: lower},
+			{prop: textStrokeColorProp, val: lower},
+		}, true
+	}
+
+	widthTok, haveWidth := "", false
+	colorTok, haveColor := "", false
+
+	for _, token := range splitOutsideParens(trimmed) {
+		if _, ok := parseTextStrokeWidth(token, 12); ok && !haveWidth {
+			widthTok, haveWidth = token, true
+
+			continue
+		}
+
+		if isCurrentColor(token) || func() bool { _, ok := parseUsedColor(token, [3]float64{}); return ok }() {
+			if !haveColor {
+				colorTok, haveColor = token, true
+
+				continue
+			}
+		}
+
+		return nil, false
+	}
+
+	if !haveWidth && !haveColor {
+		return nil, false
+	}
+
+	if !haveWidth {
+		widthTok = "0"
+	}
+
+	if !haveColor {
+		colorTok = "currentcolor"
+	}
+
+	return []logicalPropDecl{
+		{prop: textStrokeWidthProp, val: widthTok},
+		{prop: textStrokeColorProp, val: colorTok},
+	}, true
+}
+
 // isTopLevelSpace reports whether char is a separator outside any parentheses.
 func isTopLevelSpace(char rune, depth int) bool {
 	return (char == ' ' || char == '\t' || char == '\n') && depth == 0

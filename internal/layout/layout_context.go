@@ -57,6 +57,7 @@ func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error)
 	// position-try-order and position-visibility. Runs before chrome merge
 	// so shifted boxes carry their backgrounds and borders.
 	eng.resolveAnchorPositions(boxNode)
+	eng.paintMathMLRadicals(boxNode)
 	// Named-flow remainders with no later region are hidden before the chrome
 	// merge (op indices are still valid here).
 	eng.finishNamedFlows()
@@ -131,7 +132,7 @@ func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error)
 	// Skip the full tree walk when no element had transform/opacity.
 	if eng.needsXformStamp {
 		propagatePerspective(boxNode)
-		stampBoxTransforms(boxNode, IdentityMatrix(), res.Ops, opts.Media)
+		stampBoxTransforms(boxNode, IdentityMatrix(), res.Ops, stampMedia(opts))
 	}
 
 	res.MaxContentX, res.HasFragmentLinks = censusOps(res.Ops, opts.Width)
@@ -140,4 +141,15 @@ func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error)
 	eng.releaseScratch()
 
 	return res, nil
+}
+
+// stampMedia is the media the transform stamp sees. The stamp keeps hidden
+// back faces only for print media; PaginatedPDF hides that exemption so
+// paginating PDF output culls them like screen.
+func stampMedia(opts Options) string {
+	if opts.PaginatedPDF {
+		return "screen"
+	}
+
+	return opts.Media
 }

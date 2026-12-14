@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"fmt"
 	"math"
 	"strings"
 
@@ -12,7 +13,6 @@ const (
 	insetKeyword        = "inset"
 	boxShadowMaxTokens  = 6 // inset + x y blur spread + color
 	boxShadowMaxLengths = 4 // x y blur spread
-	boxShadowBlurSteps  = 4 // stacked expanding fills approximating blur
 )
 
 type parsedBoxShadow struct {
@@ -165,6 +165,7 @@ func ApplyBoxShadowBlur(style *ResolvedStyle, value string, fsize float64) bool 
 	}
 	style.editEffects().BoxShadowBlur = v
 	style.editEffects().BoxShadowSet = true
+	syncBoxShadowRaw(style, nil)
 	return true
 }
 
@@ -198,6 +199,7 @@ func ApplyBoxShadowSpread(style *ResolvedStyle, value string, fsize float64) boo
 	}
 	style.editEffects().BoxShadowSpread = v
 	style.editEffects().BoxShadowSet = true
+	syncBoxShadowRaw(style, nil)
 	return true
 }
 
@@ -226,12 +228,13 @@ func ApplyBoxShadowColor(style *ResolvedStyle, value string) bool {
 	if style == nil {
 		return false
 	}
-	c, _, ok := ParseBoxShadowColor(value, style.Color)
+	c, alpha, ok := ParseBoxShadowColor(value, style.Color)
 	if !ok {
 		return false
 	}
 	style.editEffects().BoxShadowColor = c
 	style.editEffects().BoxShadowSet = true
+	syncBoxShadowRaw(style, &alpha)
 	return true
 }
 
@@ -276,6 +279,7 @@ func ApplyBoxShadowOffset(style *ResolvedStyle, value string, fsize float64) boo
 	style.editEffects().BoxShadowX = x
 	style.editEffects().BoxShadowY = y
 	style.editEffects().BoxShadowSet = true
+	syncBoxShadowRaw(style, nil)
 	return true
 }
 
@@ -297,10 +301,9 @@ func ParseBoxShadowInset(value string) (bool, bool) {
 }
 
 // ApplyBoxShadowPosition parses box-shadow-position (inset/outset) and stores
-// style.BoxShadowInset. When a box-shadow shorthand Raw string is already set,
-// paint keeps that layer list (including its own inset keyword) so we match
-// Chrome, which does not implement this Borders 4 longhand yet. Structured
-// fields are used only when Raw is empty (longhand-only / blur/offset setters).
+// style.BoxShadowInset. A longhand that follows a box-shadow shorthand updates
+// the first layer of that shorthand (CSS Borders 4: longhands set the
+// matching component of the shadow list), see syncBoxShadowRaw.
 func ApplyBoxShadowPosition(style *ResolvedStyle, value string) bool {
 	if style == nil {
 		return false
@@ -315,6 +318,7 @@ func ApplyBoxShadowPosition(style *ResolvedStyle, value string) bool {
 	}
 	style.editEffects().BoxShadowInset = inset
 	style.editEffects().BoxShadowSet = true
+	syncBoxShadowRaw(style, nil)
 	return true
 }
 
@@ -375,20 +379,65 @@ func (e *engine) appendOuterBoxShadow(
 	}
 
 	if blur > 0 {
-		for step := boxShadowBlurSteps; step >= 1; step-- {
-			expand := blur * float64(step) / float64(boxShadowBlurSteps)
-			layerAlpha := baseAlpha * (float64(boxShadowBlurSteps-step+1) / float64(boxShadowBlurSteps*3))
-			op := shadowFillOp(
-				originX-expand, originY-expand, shadowW+expand*2, shadowH+expand*2, shadow.color, radiusX, radiusY,
-			)
-			op.Alpha = layerAlpha
-			dst = append(dst, op)
-		}
+		return appendBlurredShadowLayers(dst, shadow, originX, originY, shadowW, shadowH, blur, baseAlpha, radiusX, radiusY)
 	}
 
 	coreOp := shadowFillOp(originX, originY, shadowW, shadowH, shadow.color, radiusX, radiusY)
 	coreOp.Alpha = baseAlpha
+
 	return append(dst, coreOp)
+}
+
+// boxShadowSmoothSteps is how many stacked fills trace one blurred edge.
+const boxShadowSmoothSteps = 10
+
+// appendBlurredShadowLayers approximates a Gaussian blurred shadow with stacked
+// translucent fills. The edge fades from nothing at blur outside the shadow
+// box to the full alpha at blur inside it, passing half alpha at the edge,
+// following a smoothstep curve. Each fill's alpha is chosen so the alphas
+// composite to that curve.
+func appendBlurredShadowLayers(
+	dst []Op, shadow parsedBoxShadow, originX, originY, shadowW, shadowH, blur, baseAlpha float64,
+	radiusX, radiusY [4]float64,
+) []Op {
+	prev := 0.0
+
+	for step := 1; step <= boxShadowSmoothSteps; step++ {
+		unit := float64(step) / float64(boxShadowSmoothSteps)
+		target := baseAlpha * unit * unit * (3 - 2*unit)
+
+		if target >= 1 {
+			target = 0.999
+		}
+
+		layerAlpha := 1 - (1-target)/(1-prev)
+		prev = target
+
+		// Outermost fill first: expand runs from +blur down to -blur.
+		expand := blur * (1 - 2*(float64(step)-0.5)/float64(boxShadowSmoothSteps))
+		width, height := shadowW+expand*2, shadowH+expand*2
+
+		if width <= 0 || height <= 0 || layerAlpha <= 0 {
+			continue
+		}
+
+		rx, ry := radiusX, radiusY
+		for i := range rx {
+			rx[i] = math.Max(rx[i]+expand, 0)
+			ry[i] = math.Max(ry[i]+expand, 0)
+		}
+
+		// Snap to a 1/64 pt grid so a translated relayout and a fresh layout
+		// agree to the last bit (the offsets here are not dyadic fractions).
+		op := shadowFillOp(
+			snapShadowCoord(originX-expand), snapShadowCoord(originY-expand),
+			snapShadowCoord(width), snapShadowCoord(height), shadow.color, rx, ry,
+		)
+		op.Alpha = layerAlpha
+		dst = append(dst, op)
+	}
+
+	return dst
 }
 
 func (e *engine) appendInsetBoxShadow(
@@ -400,137 +449,142 @@ func (e *engine) appendInsetBoxShadow(
 	offX := e.scalePt(shadow.x)
 	offY := e.scalePt(shadow.y)
 
-	// Soft wash, not opaque slabs. Chrome inset on small chips (fixture-61
-	// #12) keeps the cream fill and label readable with a light top/left rim.
-	depth := insetShadowDepth(spread, blur, width, height, offX, offY)
-
 	baseAlpha := shadow.alpha
 	if baseAlpha <= 0 {
 		baseAlpha = 1.0
 	}
 
-	// Positive offset → shadow falls down/right → rim reads on top/left.
-	paintTop := offY >= -1e-6
-	paintLeft := offX >= -1e-6
-	paintBot := offY <= 1e-6
-	paintRight := offX <= 1e-6
+	if blur <= 0 {
+		rims := insetShadowRims{
+			topH:   clampInsetDim(offY+spread, height),
+			botH:   clampInsetDim(-offY+spread, height),
+			leftW:  clampInsetDim(offX+spread, width),
+			rightW: clampInsetDim(-offX+spread, width),
+			alpha:  baseAlpha,
+		}
+		return appendInsetShadowRims(dst, shadow, posX, posY, width, height, radiusX, radiusY, rims)
+	}
 
-	steps := insetShadowStepCount(blur)
+	prev := 0.0
+	for step := 1; step <= boxShadowSmoothSteps; step++ {
+		unit := float64(step) / float64(boxShadowSmoothSteps)
+		target := baseAlpha * unit * unit * (3 - 2*unit)
+		if target >= 1 {
+			target = 0.999
+		}
 
-	for step := 1; step <= steps; step++ {
-		t := float64(step) / float64(steps)
-		d := depth * t
-		alpha, ok := insetShadowStepAlpha(baseAlpha, blur, t)
-		if !ok {
+		layerAlpha := 1 - (1-target)/(1-prev)
+		prev = target
+		if layerAlpha <= 0 {
 			continue
 		}
-		topH, botH, leftW, rightW := insetShadowRimSizes(offX, offY, d, depth)
+
+		// Innermost faintest band first: frac runs from ~1 down to ~0,
+		// mirroring appendBlurredShadowLayers inward from the box edge.
+		frac := 1 - (float64(step)-0.5)/float64(boxShadowSmoothSteps)
 		rims := insetShadowRims{
-			paintTop: paintTop, paintBot: paintBot, paintLeft: paintLeft, paintRight: paintRight,
-			topH: topH, botH: botH, leftW: leftW, rightW: rightW, alpha: alpha,
+			topH:   clampInsetDim(offY+spread+blur*frac, height),
+			botH:   clampInsetDim(-offY+spread+blur*frac, height),
+			leftW:  clampInsetDim(offX+spread+blur*frac, width),
+			rightW: clampInsetDim(-offX+spread+blur*frac, width),
+			alpha:  layerAlpha,
 		}
-		dst = appendInsetShadowTopBottom(dst, shadow, posX, posY, width, height, radiusX, radiusY, rims)
-		dst = appendInsetShadowLeftRight(dst, shadow, posX, posY, width, height, radiusX, radiusY, rims)
+		dst = appendInsetShadowRims(dst, shadow, posX, posY, width, height, radiusX, radiusY, rims)
 	}
 
 	return dst
 }
 
-// insetShadowDepth caps the inner wash so small chips keep their fill readable.
-func insetShadowDepth(spread, blur, width, height, offX, offY float64) float64 {
-	depth := spread + blur*0.5 + math.Max(math.Abs(offX), math.Abs(offY))*0.5
-	if depth < 1 {
-		depth = 1
+func clampInsetDim(v, limit float64) float64 {
+	if v <= 0 {
+		return 0
 	}
-	maxDepth := math.Min(width, height) * 0.22
-	if maxDepth < 1.5 {
-		maxDepth = 1.5
+	if v > limit {
+		return limit
 	}
-	if depth > maxDepth {
-		depth = maxDepth
-	}
-	return depth
+	return v
 }
 
-// insetShadowStepCount spreads blurred shadows over more bands than sharp ones.
-func insetShadowStepCount(blur float64) int {
-	steps := boxShadowBlurSteps * 2
-	if blur <= 0 {
-		steps = 3
-	}
-	return steps
-}
-
-// insetShadowStepAlpha fades each band inward, keeping the peak alpha low so
-// the fill stays visible. ok is false when the band is too faint to paint.
-func insetShadowStepAlpha(baseAlpha, blur, t float64) (float64, bool) {
-	alpha := baseAlpha * (1.0 - t) * 0.28
-	if blur <= 0 {
-		alpha = baseAlpha * (1.0 - t) * 0.4
-	}
-	if alpha < 0.025 {
-		return 0, false
-	}
-	return alpha, true
-}
-
-// insetShadowRimSizes biases rim thickness toward the light side: a positive
-// offset throws the shadow down/right, so the top/left rim reads stronger.
-func insetShadowRimSizes(offX, offY, d, depth float64) (float64, float64, float64, float64) {
-	topH, botH, leftW, rightW := d, d*0.3, d, d*0.3
-	if offY > 0 {
-		topH = math.Min(d+offY*0.4, depth)
-	} else if offY < 0 {
-		botH = math.Min(d-offY*0.4, depth)
-		topH = d * 0.3
-	}
-	if offX > 0 {
-		leftW = math.Min(d+offX*0.4, depth)
-	} else if offX < 0 {
-		rightW = math.Min(d-offX*0.4, depth)
-		leftW = d * 0.3
-	}
-	return topH, botH, leftW, rightW
-}
-
-// insetShadowRims is one band of the inset wash: which edges paint and how thick.
+// insetShadowRims is one band of the inset wash: rim thickness per side and alpha.
 type insetShadowRims struct {
-	paintTop, paintBot, paintLeft, paintRight bool
-	topH, botH, leftW, rightW                 float64
-	alpha                                     float64
+	topH, botH, leftW, rightW float64
+	alpha                     float64
 }
 
-func appendInsetShadowTopBottom(
+func appendInsetShadowRims(
 	dst []Op, shadow parsedBoxShadow, posX, posY, width, height float64,
 	radiusX, radiusY [4]float64, rims insetShadowRims,
 ) []Op {
-	if rims.paintTop && rims.topH > 0 && rims.topH < height-0.5 {
-		op := shadowFillOp(posX, posY, width, rims.topH, shadow.color, radiusX, radiusY)
-		op.Alpha = rims.alpha
-		dst = append(dst, op)
+	topH := rims.topH
+	botH := rims.botH
+	if topH+botH > height {
+		botH = math.Max(0, height-topH)
 	}
-	if rims.paintBot && rims.botH > 0 && height > rims.botH+0.5 {
-		op := shadowFillOp(posX, posY+height-rims.botH, width, rims.botH, shadow.color, radiusX, radiusY)
-		op.Alpha = rims.alpha
-		dst = append(dst, op)
-	}
-	return dst
-}
 
-func appendInsetShadowLeftRight(
-	dst []Op, shadow parsedBoxShadow, posX, posY, width, height float64,
-	radiusX, radiusY [4]float64, rims insetShadowRims,
-) []Op {
-	if rims.paintLeft && rims.leftW > 0 && rims.leftW < width-0.5 {
-		op := shadowFillOp(posX, posY, rims.leftW, height, shadow.color, radiusX, radiusY)
+	if topH > 0 {
+		rx := [4]float64{radiusX[0], radiusX[1], 0, 0}
+		ry := [4]float64{radiusY[0], radiusY[1], 0, 0}
+		op := shadowFillOp(
+			snapShadowCoord(posX), snapShadowCoord(posY),
+			snapShadowCoord(width), snapShadowCoord(topH), shadow.color, rx, ry,
+		)
 		op.Alpha = rims.alpha
 		dst = append(dst, op)
 	}
-	if rims.paintRight && rims.rightW > 0 && width > rims.rightW+0.5 {
-		op := shadowFillOp(posX+width-rims.rightW, posY, rims.rightW, height, shadow.color, radiusX, radiusY)
+	if botH > 0 {
+		rx := [4]float64{0, 0, radiusX[2], radiusX[3]}
+		ry := [4]float64{0, 0, radiusY[2], radiusY[3]}
+		op := shadowFillOp(
+			snapShadowCoord(posX), snapShadowCoord(posY+height-botH),
+			snapShadowCoord(width), snapShadowCoord(botH), shadow.color, rx, ry,
+		)
 		op.Alpha = rims.alpha
 		dst = append(dst, op)
 	}
+
+	midY := posY + topH
+	midH := height - topH - botH
+	if midH <= 0 {
+		return dst
+	}
+
+	leftW := rims.leftW
+	rightW := rims.rightW
+	if leftW+rightW > width {
+		rightW = math.Max(0, width-leftW)
+	}
+
+	if leftW > 0 {
+		var rx, ry [4]float64
+		if topH == 0 {
+			rx[0], ry[0] = radiusX[0], radiusY[0]
+		}
+		if botH == 0 {
+			rx[3], ry[3] = radiusX[3], radiusY[3]
+		}
+		op := shadowFillOp(
+			snapShadowCoord(posX), snapShadowCoord(midY),
+			snapShadowCoord(leftW), snapShadowCoord(midH), shadow.color, rx, ry,
+		)
+		op.Alpha = rims.alpha
+		dst = append(dst, op)
+	}
+	if rightW > 0 {
+		var rx, ry [4]float64
+		if topH == 0 {
+			rx[1], ry[1] = radiusX[1], radiusY[1]
+		}
+		if botH == 0 {
+			rx[2], ry[2] = radiusX[2], radiusY[2]
+		}
+		op := shadowFillOp(
+			snapShadowCoord(posX+width-rightW), snapShadowCoord(midY),
+			snapShadowCoord(rightW), snapShadowCoord(midH), shadow.color, rx, ry,
+		)
+		op.Alpha = rims.alpha
+		dst = append(dst, op)
+	}
+
 	return dst
 }
 
@@ -546,4 +600,53 @@ func shadowFillOp(
 		RadiusTopLeftY: radiusY[0], RadiusTopRightY: radiusY[1],
 		RadiusBottomRightY: radiusY[2], RadiusBottomLeftY: radiusY[3],
 	}
+}
+
+// syncBoxShadowRaw writes the structured first-layer fields back into the
+// shorthand layer list when one is set, so a box-shadow-* longhand declared
+// after the shorthand changes the painted shadow. Later layers are kept. With
+// no shorthand the structured fields paint on their own and nothing is done.
+// A non-nil alpha replaces the first layer's alpha (box-shadow-color).
+func syncBoxShadowRaw(style *ResolvedStyle, alpha *float64) {
+	raw := style.effects().BoxShadowRaw
+	if raw == "" {
+		return
+	}
+
+	shadows := parseBoxShadowList(raw, style.Color, style.FontSize)
+	if len(shadows) == 0 {
+		return
+	}
+
+	first := &shadows[0]
+	first.x, first.y = style.effects().BoxShadowX, style.effects().BoxShadowY
+	first.blur, first.spread = style.effects().BoxShadowBlur, style.effects().BoxShadowSpread
+	first.color, first.inset = style.effects().BoxShadowColor, style.effects().BoxShadowInset
+
+	if alpha != nil {
+		first.alpha = *alpha
+	}
+
+	layers := make([]string, 0, len(shadows))
+
+	for _, shadow := range shadows {
+		layer := fmt.Sprintf("%.4fpt %.4fpt %.4fpt %.4fpt rgba(%d, %d, %d, %.4f)",
+			shadow.x, shadow.y, shadow.blur, shadow.spread,
+			int(math.Round(shadow.color[0]*255)), int(math.Round(shadow.color[1]*255)),
+			int(math.Round(shadow.color[2]*255)), shadow.alpha)
+		if shadow.inset {
+			layer = insetKeyword + " " + layer
+		}
+
+		layers = append(layers, layer)
+	}
+
+	style.editEffects().BoxShadowRaw = strings.Join(layers, ", ")
+}
+
+// snapShadowCoord rounds a shadow layer coordinate to 1/64 pt.
+func snapShadowCoord(v float64) float64 {
+	const grid = 64.0
+
+	return math.Round(v*grid) / grid
 }

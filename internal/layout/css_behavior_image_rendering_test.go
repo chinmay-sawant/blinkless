@@ -49,8 +49,16 @@ func TestBehaviorSvgPresentImageRendering(t *testing.T) {
 		}
 	}
 
-	// A token outside the catalog syntax is not stored.
-	for _, bad := range []string{"pixelated", "crisp-edges", "bogus"} {
+	// pixelated and crisp-edges are stored for the painter's nearest filter.
+	for _, kw := range []string{"pixelated", "crisp-edges"} {
+		ops := imageRenderingOps(t, `<img src="a.svg" width="64" height="40" alt="">`, `img{image-rendering:`+kw+`}`)
+		if got := ops[0].ImageRendering(); got != kw {
+			t.Errorf("%s: image op keyword = %q, want %q", kw, got, kw)
+		}
+	}
+
+	// A token outside the grammar is not stored.
+	for _, bad := range []string{"bogus", "smooth"} {
 		ops := imageRenderingOps(t, `<img src="a.svg" width="64" height="40" alt="">`, `img{image-rendering:`+bad+`}`)
 		if got := ops[0].ImageRendering(); got != "auto" {
 			t.Errorf("%s: image op keyword = %q, want auto", bad, got)

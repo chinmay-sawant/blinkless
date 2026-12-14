@@ -962,6 +962,8 @@ func relayoutBuild(
 	availW, posX, posY := relayoutOrigin(eng, target, opts)
 	viewportFixed := relayoutEnterAncestorPaint(eng, target)
 
+	relayoutSeedSubtreeSeq(eng, target)
+
 	newBox := eng.buildWithStyle(node, relayoutBlockSizeOverride(eng, target), availW, posX, posY)
 
 	if eng.err != nil {
@@ -1032,34 +1034,6 @@ func relayoutOutOfFlowSpliceOK(target *relayoutTarget, newBox *box) bool {
 	}
 
 	return true
-}
-
-// The standalone build skips the ancestors' pushZ calls. Seed their stacking
-// level and positioning flag before building, so a child's own scope can still
-// override them exactly as it does during a full layout.
-func relayoutEnterAncestorPaint(eng *engine, target *relayoutTarget) bool {
-	viewportFixed, containingBlock := false, false
-
-	for _, ancestor := range target.ancestors {
-		style := ancestor.style
-		if style == nil {
-			continue
-		}
-
-		if style.Position == positionAbsolute || style.Position == positionFixed {
-			eng.positioned = true
-		}
-
-		eng.enterStackingContext(style, initiatesBlendGroup(style))
-
-		if style.Position == positionFixed && !containingBlock {
-			viewportFixed = true
-		}
-
-		containingBlock = containingBlock || fixedContainingBlock(style)
-	}
-
-	return viewportFixed
 }
 
 // relayoutBlockSizeOverride returns the style the subtree build carries when

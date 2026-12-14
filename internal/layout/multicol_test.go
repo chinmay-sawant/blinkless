@@ -662,3 +662,77 @@ func TestMulticolFlexStretchBalanceNoPageSnap(t *testing.T) {
 // layout page height (Options.Height, 800 in layoutHTML), so Paint must use
 // the same content height. Painting the same result at 842 would split
 // column rules and text at a boundary the layout never snapped to.
+
+func TestMulticolVisibilityAllPaintsGapOnly(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0"><div id="mc" style="width:240px;padding:2px 10px;`+
+		`column-count:2;column-gap:16px;column-rule:2px solid #e4572e;column-rule-visibility-items:all;">`+
+		`Visibility label. River maps show old channels near the mill. Fields, lanes and bridges follow the water.`+
+		`</div></body></html>`)
+
+	mc := boxByID(t, res, "mc")
+	contentLeft := mc.x + pxToPt(10)
+	contentRight := mc.x + mc.w - pxToPt(10)
+
+	var ruleXs []float64
+
+	for _, op := range res.Ops {
+		if op.Kind == OpLine && op.W == 0 && op.H > 0 && math.Abs(op.Width-pxToPt(2)) < 0.05 {
+			ruleXs = append(ruleXs, op.X)
+		}
+	}
+
+	// css-gaps-1 3.4: outer content edges are not gaps and never
+	// paint, whatever the visibility value. With both columns
+	// occupied, all paints the single centre gap rule only.
+	if len(ruleXs) != 1 {
+		t.Fatalf("expected 1 column rule (centre gap only), got %d (%v)", len(ruleXs), ruleXs)
+	}
+
+	center := (contentLeft + contentRight) / 2
+
+	if math.Abs(ruleXs[0]-center) > 1 {
+		t.Errorf("centre rule X = %.2f, want near %.2f", ruleXs[0], center)
+	}
+}
+
+func TestMulticolFloatReferenceColumnWithText(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0"><div id="mc" style="width:240px;`+
+		`column-count:2;column-gap:8px;font-size:8pt;line-height:1.3;">`+
+		`<div id="fl" style="float:left;float-reference:column;width:44px;height:28px;margin:0 5px 3px 0;">Col</div>`+
+		`Text wraps beside the floated box in column one and continues into column two.`+
+		`</div></body></html>`)
+
+	mc := boxByID(t, res, "mc")
+	fl := boxByID(t, res, "fl")
+	colW := (mc.w - pxToPt(8)) / 2
+	col1X := mc.x + colW + pxToPt(8)
+	floatRight := fl.x + fl.w + pxToPt(5)
+
+	var besideFloat, inCol1 bool
+
+	for _, op := range res.Ops {
+		if op.Kind != OpText || op.Text == "Col" {
+			continue
+		}
+
+		if op.X >= floatRight-0.5 && op.X < col1X-0.5 && op.Y <= fl.y+fl.height+pxToPt(3)+2 {
+			besideFloat = true
+		}
+
+		if op.X >= col1X-0.5 {
+			inCol1 = true
+		}
+	}
+
+	if !besideFloat {
+		t.Errorf("expected text beside float in column 0 (floatRight=%.2f, col1X=%.2f); ops=%v", floatRight, col1X, opsOfKind(res, OpText))
+	}
+
+	if !inCol1 {
+		t.Errorf("expected continuation text in column 1 (col1X=%.2f); ops=%v", col1X, opsOfKind(res, OpText))
+	}
+}

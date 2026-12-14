@@ -61,18 +61,17 @@ func resolveInlineSizing(value string, parent *ResolvedStyle, hasParent bool) (s
 	}
 }
 
-// inlineSizingFill is the span background rectangle. normal is the font
-// ascent, descent, half the line-height gap, and padding. stretch moves the
-// top and bottom to the line box, inset by vertical margins. Ruby
-// annotations keep the normal rectangle.
+// inlineSizingFill is the span background rectangle. Per CSS 2.1 §10.6.1 and
+// CSS Inline 3, normal sizes the inline box's content area from font metrics
+// (ascent + descent) plus vertical padding/borders, ignoring inherited
+// line-height. stretch moves the top and bottom to the line box, inset by
+// vertical margins. Ruby annotations keep the normal rectangle.
 func (e *engine) inlineSizingFill(
 	item *inlineItem, baseline, ascent, descent, top, bottom float64,
 ) (float64, float64) {
 	style := item.style
-	spanLH := e.lineHeightOf(style) * e.scale
-	extra := (spanLH - ascent - descent) / two
-	boxY := baseline - ascent - extra - top
-	boxH := ascent + extra + top + descent + extra + bottom
+	boxY := baseline - ascent - top
+	boxH := ascent + top + descent + bottom
 
 	if !inlineSizingStretches(item) {
 		return boxY, boxH

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
 	"github.com/chinmay-sawant/blinkless/internal/html"
 	"github.com/chinmay-sawant/blinkless/internal/svg"
 )
@@ -289,6 +290,10 @@ func (e *engine) flowChildrenPtr(
 	// region cut to the post-hook below.
 	namedFlowFrame := e.namedFlowBegin(parent, &children, sty, contentX, posY, curY)
 
+	if popCB := e.pushAbsCB(sty, contentX, contentW, posY+curY); popCB != nil {
+		defer popCB()
+	}
+
 	// contain: paint clips descendant paint to the padding box. Stamp the box
 	// so the existing overflow:clip pass (overflow_clip.go) applies it.
 	e.stampContainmentClip(parent, sty)
@@ -321,6 +326,7 @@ func (e *engine) flowChildrenPtr(
 		}
 	}
 
+	flowOpsStart := len(e.ops)
 	idx := 0
 	for idx < len(children) {
 		if e.checkContext() {
@@ -335,6 +341,10 @@ func (e *engine) flowChildrenPtr(
 	// injected. One empty run lets generated content paint on its own.
 	if len(children) == 0 && e.hasPseudoContent() {
 		curY += e.layoutInlineFloats(parent, nil, contentW, contentX, posY+curY, floats)
+	}
+
+	if !e.noEmit && flowOpsStart < len(e.ops) {
+		applyBlockTextGroupAlign(e.ops[flowOpsStart:], sty, contentX, contentW)
 	}
 
 	if sizeContained {
@@ -398,24 +408,23 @@ func (e *engine) sizeContainedHeight(sty *ResolvedStyle) float64 {
 // finishDeferredFlowChildren resolves the containing block of the deferred
 // out-of-flow children and lays them out.
 func (e *engine) finishDeferredFlowChildren(
-	parent *box, sty *ResolvedStyle, children, deferred []*html.Node,
+	parent *box, sty *ResolvedStyle, _, deferred []*html.Node,
 	contentX, contentW, absTop, posY, curY float64,
 ) {
-	absCBX, absCBW, absOriginY, icb := e.flowAbsCBPtr(parent, sty, children, deferred, contentX, contentW, absTop)
+	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(parent, sty, contentX, contentW, absTop)
 
 	parentHeight := e.applyHeightConstraints(sty, curY+e.scalePt(sty.PaddingBottom))
-	cbHeight := parentHeight - (absOriginY - posY)
-
-	if icb {
-		// The initial containing block's height is the viewport height.
-		cbHeight = e.opts.Height
-	}
+	// The initial containing block's height is the viewport height.
+	cbHeight, known := e.absCBHeight(icb, frame, parentHeight-(absOriginY-posY), posY, parentHeight)
 
 	if cbHeight < 0 {
 		cbHeight = 0
 	}
 
+	e.absStaticX, e.absStaticY, e.absStaticSet = contentX, absTop, true
+	e.absCBHeightUnknown = !known
 	e.flushDeferredFlowChildren(parent, deferred, cbHeight, absCBW, absCBX, absOriginY)
+	e.absStaticSet, e.absCBHeightUnknown = false, false
 }
 
 // flowKeepsTrailingMargin reports whether the final child margin stays inside
@@ -429,29 +438,22 @@ func flowKeepsTrailingMargin(sty *ResolvedStyle, sizeContained bool) bool {
 	return sty.PaddingBottom > 0 || sty.borders().BorderBottom.Width > 0 || establishesBFC(sty)
 }
 
-// flowAbsCB resolves the containing block for absolute/fixed descendants:
-// the padding box when the parent is positioned, transformed, or applies
-// layout/paint containment (CSS Containment makes both containment kinds a
 // flowAbsCBPtr resolves the containing block for absolute/fixed descendants:
-// the padding box for positioned/transformed containers, the initial
-// containing block when the root body has no containing-block ancestor, else
-// the content box. absOriginY is the content edge at flow entry. icb reports
-// an initial-containing-block origin so the caller can use the viewport height.
-// deferred carries the out-of-flow children found by the flow loop; when one
-// of them already forces the padding box the full children re-walk is skipped.
+// the padding box for positioned/transformed/contained containers, the
+// nearest positioned ancestor frame, the initial containing block when the
+// root body has no containing-block ancestor, else the content box.
+// absOriginY is the content edge at flow entry; this helper shifts it for
+// the padding-box case. icb reports an initial-containing-block origin so
+// the caller can use the viewport height.
 func (e *engine) flowAbsCBPtr(
-	parent *box, sty *ResolvedStyle, children []*html.Node, deferred []*html.Node,
+	parent *box, sty *ResolvedStyle,
 	contentX, contentW, absOriginY float64,
-) (float64, float64, float64, bool) {
+) (float64, float64, float64, bool, *absCBFrame) {
 	absCBX, absCBW := contentX, contentW
 
-	paddingBoxCB := sty.effects().HasTransform || containsLayout(sty) || containsPaint(sty)
-
-	if sty.Position == positionRelative && !paddingBoxCB {
-		if e.deferredNeedsPaddingBox(deferred) || e.relativeAbsChildNeedsPaddingBox(children) {
-			paddingBoxCB = true
-		}
-	}
+	// CSS 2.1 10.1: any positioned, transformed or contained box is the
+	// containing block for absolute descendants, measured at its padding box.
+	paddingBoxCB := establishesAbsCBPtr(sty)
 
 	if paddingBoxCB {
 		// A positioned or transformed element uses its padding box as the
@@ -460,7 +462,13 @@ func (e *engine) flowAbsCBPtr(
 		absOriginY -= e.scalePt(sty.PaddingTop)
 		absCBW = contentW + e.scalePt(sty.PaddingLeft) + e.scalePt(sty.PaddingRight)
 
-		return absCBX, absCBW, absOriginY, false
+		return absCBX, absCBW, absOriginY, false, nil
+	}
+
+	// A static wrapper between the positioned ancestor and the child: the
+	// containing block is the nearest positioned ancestor's padding box.
+	if frame := e.nearestAbsCB(); frame != nil {
+		return frame.x, frame.w, frame.originY, false, frame
 	}
 
 	// CSS 2.1 §10.1: with no positioned ancestor, absolute descendants anchor
@@ -471,41 +479,10 @@ func (e *engine) flowAbsCBPtr(
 			width = contentW
 		}
 
-		return 0, width, 0, true
+		return 0, width, 0, true, nil
 	}
 
-	return absCBX, absCBW, absOriginY, false
-}
-
-// deferredNeedsPaddingBox reports whether the deferred out-of-flow children
-// already force a relative parent's padding box as their containing block.
-// It scans only the deferred list (typically a handful of overlays) so the
-// common absolute-overlay case skips the full children re-walk in
-// relativeAbsChildNeedsPaddingBox. The condition mirrors that helper exactly.
-func (e *engine) deferredNeedsPaddingBox(deferred []*html.Node) bool {
-	for _, child := range deferred {
-		childStyle := e.stylePtr(child)
-		if childStyle.Position == positionAbsolute &&
-			(!childStyle.positioning().BottomAuto || (childStyle.Height < 0 && childStyle.HeightPercent < 0)) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// relativeAbsChildNeedsPaddingBox reports whether a relative parent's
-// containing block must be its padding box for the given absolute children.
-func (e *engine) relativeAbsChildNeedsPaddingBox(children []*html.Node) bool {
-	for _, child := range children {
-		childStyle := e.stylePtr(child)
-		if childStyle.Position == positionAbsolute &&
-			(!childStyle.positioning().BottomAuto || (childStyle.Height < 0 && childStyle.HeightPercent < 0)) {
-			return true
-		}
-	}
-
-	return false
+	return absCBX, absCBW, absOriginY, false, nil
 }
 
 // absAnchorsToICB reports whether parent's absolute descendants have no
@@ -513,7 +490,7 @@ func (e *engine) relativeAbsChildNeedsPaddingBox(children []*html.Node) bool {
 // the parent is the root body and neither it nor any ancestor is positioned,
 // transformed, or a containment box.
 func (e *engine) absAnchorsToICB(parent *box) bool {
-	if parent == nil || parent.node == nil || parent.node.Name != htmlBodyName {
+	if parent == nil || parent.node == nil {
 		return false
 	}
 
@@ -590,6 +567,9 @@ func (e *engine) flushDeferredFlowChildren(
 		e.absCBHeights = make(map[*html.Node]float64, len(deferred))
 	}
 
+	staticSet := e.absStaticSet
+	sx, sy := e.absStaticX, e.absStaticY
+
 	for _, target := range deferred {
 		e.absCBHeights[target] = cbHeight
 	}
@@ -601,7 +581,14 @@ func (e *engine) flushDeferredFlowChildren(
 	}
 
 	for _, target := range deferred {
+		e.absStaticX, e.absStaticY, e.absStaticSet = sx, sy, staticSet
+		if staticY, ok := e.absStaticYs[target]; ok && staticSet {
+			e.absStaticY = staticY
+			delete(e.absStaticYs, target)
+		}
+
 		ab := e.build(target, absCBW, absCBX, absOriginY)
+		e.absStaticSet = false
 
 		if ab != nil && parent != nil {
 			parent.children = append(parent.children, ab)
@@ -633,6 +620,7 @@ func (e *engine) flowOneChild(
 		// Defer out-of-flow boxes so they paint above in-flow content
 		// (absolute overlays sit on top of later siblings' text).
 		deferred = append(deferred, node)
+		e.recordAbsStaticY(node, posY+curY)
 		idx++
 	case isFlowFloat(node, cst):
 		curY = floats.clearFloats(cst.positioning().Clear, posY, curY)
@@ -940,7 +928,7 @@ func (e *engine) layoutBlockChild(
 		return curY, 0, nil
 	}
 
-	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW)
+	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW, node, posY)
 }
 
 // finishBlockChild returns the flow position after a built block child. A
@@ -950,14 +938,34 @@ func (e *engine) layoutBlockChild(
 func (e *engine) finishBlockChild(
 	cblock *box, cstate *ResolvedStyle, floats *floatState,
 	entryCurY, prevBottom, curY, contentX, contentW float64,
+	node *html.Node, posY float64,
 ) (float64, float64, *box) {
 	if exclusionApplies(cstate) && floats != nil {
-		floats.placeExclusion(cblock, cstate.positioning().WrapFlow, contentX, contentW)
+		floats.placeExclusion(
+			cblock, cstate.positioning().WrapFlow, contentX, contentW,
+			e.scalePt(cstate.MarginLeft), e.scalePt(cstate.MarginRight), e.scalePt(cstate.MarginBottom),
+		)
 
 		return entryCurY, prevBottom, cblock
 	}
 
-	return curY + cblock.height, e.scalePt(cstate.MarginBottom), cblock
+	stepAdvance := e.applyBlockStep(cblock, cstate)
+
+	// box-snap (box_snap_apply.go): shift the whole box so its
+	// snapped anchor lands on the direct parent grid. Zero when
+	// box-snap is unset or none, so flow is untouched then.
+	if shift := e.boxSnapShift(node, cstate, cblock, posY); shift > 0 {
+		cblock.y += shift
+		e.shiftBoxOps(cblock, 0, shift)
+
+		if cblock.firstBaseline > 0 {
+			cblock.firstBaseline += shift
+		}
+
+		stepAdvance += shift
+	}
+
+	return curY + cblock.height + stepAdvance, e.scalePt(cstate.MarginBottom), cblock
 }
 
 // cullOffscreenBlock reports whether a block child can be skipped under opt-in
@@ -1227,14 +1235,18 @@ func (e *engine) endMeasureFloats() {
 	e.savedBFCFloats = nil
 }
 
-// emitListMarker paints the list marker for an <li>.
+// emitListMarker paints the list marker for an <li> or display:list-item.
 // list-style-image, when it resolves, replaces the type glyph. Missing images
 // fall back to list-style-type. list-style-position:inside places the marker
-// at contentX (start of the first line box). outside and empty hang in the
-// gutter at contentX - gap - marker width.
-func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, contentX, baseline float64) {
+// at the inline-start edge; outside hangs in the gutter on the marker-side
+// edge (left for LTR, right for RTL; match-parent uses the parent's direction).
+func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, boxNode *box, contentX float64) {
+	baseline := boxNode.firstBaseline
+	_, contentW := e.contentBox(boxNode.x, boxNode.w, style)
+	rtl := e.listMarkerRTL(node, style)
+
 	size := e.scalePt(style.FontSize)
-	if e.emitListStyleImageMarker(style, contentX, baseline, size) {
+	if e.emitListStyleImageMarker(style, contentX, contentW, baseline, size, rtl) {
 		return
 	}
 
@@ -1251,19 +1263,9 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, contentX,
 
 	text := markerText(node, typ)
 
-	minW := 0.0
+	minW := e.listMarkerTextWidth(face, text, size)
 
-	if face != nil {
-		for _, r := range text {
-			minW += face.AdvanceInPoints(r, size)
-		}
-	}
-
-	if minW <= 0 {
-		minW = size * float64(len([]rune(text))) * markerHalfWidth
-	}
-
-	posX := listMarkerX(style.content().ListStylePosition, contentX, size, minW)
+	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, minW, rtl)
 
 	e.add(Op{
 		Kind: OpBullet, X: posX, Y: baseline, Text: text, Font: face, Size: size,
@@ -1272,16 +1274,112 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, contentX,
 	})
 }
 
+// listMarkerRTL reports whether a list item's marker sits on the right side
+// (RTL inline-start). Per CSS Lists 3, marker-side: match-parent follows the
+// parent element's direction; match-self (initial) follows the list item's own
+// direction.
+func (e *engine) listMarkerRTL(node *html.Node, style *ResolvedStyle) bool {
+	if style == nil {
+		return false
+	}
+
+	if style.declared().MarkerSide == "match-parent" && node != nil && node.Parent != nil {
+		if parentStyle := e.styles[node.Parent]; parentStyle != nil {
+			return parentStyle.positioning().Direction == cssDirectionRTL
+		}
+	}
+
+	return style.positioning().Direction == cssDirectionRTL
+}
+
+// listMarkerTextWidth is the advance of a type marker's text in points.
+func (e *engine) listMarkerTextWidth(face *pdf.Font, text string, size float64) float64 {
+	width := 0.0
+
+	if face != nil {
+		for _, r := range text {
+			width += face.AdvanceInPoints(r, size)
+		}
+	}
+
+	if width <= 0 {
+		width = size * float64(len([]rune(text))) * markerHalfWidth
+	}
+
+	return width
+}
+
+// insideMarkerIndent is how far the first line of a list item moves right so
+// its text starts after a list-style-position:inside marker: the marker
+// width plus the same gap an outside marker keeps from the text. It is zero
+// for outside markers, for no marker, and for anything but an <li>.
+func (e *engine) insideMarkerIndent(boxNode *box) float64 {
+	// firstBaseline is set once the first line is emitted, so a later segment
+	// of the same item (after a <br>) is not indented again.
+	if boxNode == nil || boxNode.node == nil || boxNode.node.Name != "li" || boxNode.style == nil ||
+		boxNode.firstBaseline > 0 {
+		return 0
+	}
+
+	style := boxNode.style
+	if style.content().ListStylePosition != listPosInside {
+		return 0
+	}
+
+	size := e.scalePt(style.FontSize)
+
+	width := 0.0
+
+	if raw := strings.TrimSpace(style.content().ListStyleImage); isGradientFunc(raw) {
+		width = size * listGradientMarkerEm
+	} else if style.content().ListStyleImage != "" {
+		if src := listStyleImageSrc(style.content().ListStyleImage); src != "" {
+			if ref := e.resolveImage(src); ref != nil && ref.data != nil {
+				width = e.scalePt(pxToPt(float64(ref.w)))
+				if width <= 0 {
+					width = size
+				}
+			}
+		}
+	}
+
+	if width == 0 {
+		typ := style.content().ListStyleType
+		if typ == "" {
+			typ = listStyleDisc
+		}
+
+		if typ == cssDisplayNone {
+			return 0
+		}
+
+		width = e.listMarkerTextWidth(e.faceFor(style), markerText(boxNode.node, typ), size)
+	}
+
+	return width + size*markerGapEm
+}
+
+// listGradientMarkerEm is the edge of a gradient list marker, in ems: a little
+// under the cap height.
+const listGradientMarkerEm = 0.7
+
+// markerGapEm is the gap between a list marker and its text, in ems.
+const markerGapEm = 0.35
+
 // emitListStyleImageMarker paints a list-style-image via resolveImage. false
 // means the type marker should be used instead (no image, or fetch failed).
 func (e *engine) emitListStyleImageMarker(
-	style *ResolvedStyle, contentX, baseline, size float64,
+	style *ResolvedStyle, contentX, contentW, baseline, size float64, rtl bool,
 ) bool {
 	if style.content().ListStyleImage == "" {
 		return false
 	}
 
-	src := backgroundImageSrc(style.content().ListStyleImage)
+	if raw := strings.TrimSpace(style.content().ListStyleImage); isGradientFunc(raw) {
+		return e.emitListStyleGradientMarker(style, raw, contentX, contentW, baseline, size, rtl)
+	}
+
+	src := listStyleImageSrc(style.content().ListStyleImage)
 	if src == "" {
 		return false
 	}
@@ -1302,7 +1400,7 @@ func (e *engine) emitListStyleImageMarker(
 		imgH = size
 	}
 
-	posX := listMarkerX(style.content().ListStylePosition, contentX, size, imgW)
+	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, imgW, rtl)
 
 	e.add((Op{
 		Kind:   OpImage,
@@ -1316,14 +1414,50 @@ func (e *engine) emitListStyleImageMarker(
 	return true
 }
 
-// listMarkerX is the left edge of a list marker of width markerW. inside sits
-// at the content edge; outside hangs in the gutter, clamped at 0.
-func listMarkerX(position string, contentX, emSize, markerW float64) float64 {
+// emitListStyleGradientMarker paints a gradient list-style-image as a square
+// marker one em wide, the size a gradient has no intrinsic dimensions to give.
+func (e *engine) emitListStyleGradientMarker(
+	style *ResolvedStyle, raw string, contentX, contentW, baseline, size float64, rtl bool,
+) bool {
+	edge := size * listGradientMarkerEm
+	pxEdge := edge / pxToPt(1)
+
+	data, imgW, imgH, ok := renderGradientPNG(raw, pxEdge, pxEdge, style.Color)
+	if !ok || data == nil {
+		return false
+	}
+
+	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, edge, rtl)
+
+	e.add((Op{
+		Kind: OpImage,
+		X:    posX,
+		Y:    baseline - edge,
+		W:    edge,
+		H:    edge,
+	}).withImage(data, imgW, imgH, ""))
+
+	return true
+}
+
+// listMarkerX is the left edge of a list marker of width markerW.
+// For LTR (rtl == false), inside sits at contentX and outside hangs in the
+// left gutter, clamped at 0. For RTL (rtl == true), inside sits at the right
+// content edge and outside hangs in the right gutter.
+func listMarkerX(position string, contentX, contentW, emSize, markerW float64, rtl bool) float64 {
+	if rtl {
+		if position == listPosInside {
+			return contentX + contentW - markerW
+		}
+
+		return contentX + contentW + emSize*markerGapEm
+	}
+
 	if position == listPosInside {
 		return contentX
 	}
 
-	posX := contentX - emSize*0.35 - markerW
+	posX := contentX - emSize*markerGapEm - markerW
 	if posX < 0 {
 		return 0
 	}
@@ -1780,4 +1914,31 @@ func collapseMargins(acc, boxN float64) float64 {
 	}
 
 	return boxN
+}
+
+// recordAbsStaticY remembers where an out-of-flow child would have sat in
+// flow (the running block offset when it was met), so an auto top/bottom keeps
+// that static position once the containing block moves to the padding box.
+func (e *engine) recordAbsStaticY(node *html.Node, curY float64) {
+	if e.absStaticYs == nil {
+		e.absStaticYs = make(map[*html.Node]float64)
+	}
+
+	e.absStaticYs[node] = curY
+}
+
+// listStyleImageSrc returns the image target of a stored list-style-image. The
+// cascade keeps the bare url() target, so a data: URI still holds its comma
+// and must not go through the comma-splitting layer parser.
+func listStyleImageSrc(stored string) string {
+	trimmed := strings.TrimSpace(stored)
+	if trimmed == "" || strings.Contains(strings.ToLower(trimmed), backgroundURLPrefix) {
+		return backgroundImageSrc(stored)
+	}
+
+	if strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		return trimmed
+	}
+
+	return backgroundImageSrc(stored)
 }

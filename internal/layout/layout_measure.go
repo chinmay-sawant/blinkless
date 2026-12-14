@@ -72,11 +72,77 @@ func (e *engine) measureCellMinMax(node *html.Node, style *ResolvedStyle) (float
 	minW := cellMeas.longestWord + chrome
 	maxW := cellMeas.maxW + chrome
 
+	if minIntrinsicZeroesContent(style) {
+		minW = chrome
+	}
+
 	if maxW < minW {
 		maxW = minW
 	}
 
 	return minW, maxW
+}
+
+// minIntrinsicZeroesContent reports whether CSS Sizing 4 min-intrinsic-sizing
+// compresses the box's physical-width min-content contribution to zero:
+// zero-if-scroll on an X-axis scroll container (OverflowX, which already holds
+// overflow-inline in horizontal and overflow-block in vertical), or
+// zero-if-extrinsic on a box with an absolute extrinsic Width or MaxWidth.
+func minIntrinsicZeroesContent(style *ResolvedStyle) bool {
+	if style == nil || style.Display == cssDisplayInline {
+		return false
+	}
+
+	val := style.declared().MinIntrinsicSizing
+	if val == "" || val == "legacy" {
+		return false
+	}
+
+	for _, tok := range strings.Fields(val) {
+		switch tok {
+		case "zero-if-scroll":
+			if flexAutoMinSizeIsZero(style.geometry().OverflowX) ||
+				(style.geometry().OverflowX == "" && style.geometry().OverflowY == "" && flexAutoMinSizeIsZero(style.Overflow)) {
+				return true
+			}
+		case "zero-if-extrinsic":
+			if style.Width >= 0 || style.geometry().MaxWidth >= 0 || style.containment().ContainIntrinsicWidth >= 0 {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+// minIntrinsicZeroesHeight reports whether min-intrinsic-sizing compresses the
+// box's physical-height min-content contribution to zero (OverflowY for
+// zero-if-scroll; Height or MaxHeight for zero-if-extrinsic).
+func minIntrinsicZeroesHeight(style *ResolvedStyle) bool {
+	if style == nil || style.Display == cssDisplayInline {
+		return false
+	}
+
+	val := style.declared().MinIntrinsicSizing
+	if val == "" || val == "legacy" {
+		return false
+	}
+
+	for _, tok := range strings.Fields(val) {
+		switch tok {
+		case "zero-if-scroll":
+			if flexAutoMinSizeIsZero(style.geometry().OverflowY) ||
+				(style.geometry().OverflowX == "" && style.geometry().OverflowY == "" && flexAutoMinSizeIsZero(style.Overflow)) {
+				return true
+			}
+		case "zero-if-extrinsic":
+			if style.Height >= 0 || style.geometry().MaxHeight >= 0 || style.containment().ContainIntrinsicHeight >= 0 {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // cellMeasure accumulates min/max-content width contributions while walking a
@@ -314,6 +380,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		return
 	}
 
+	if nodeN != m.root && minIntrinsicZeroesContent(childCS) {
+		m.measureCompressedMinIntrinsic(nodeN, childCS, nowrap)
+
+		return
+	}
+
 	if m.measureSpecifiedInlineBlock(childCS) {
 		return
 	}
@@ -327,7 +399,46 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 
 		return
 	}
+	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline || childCS.Display == "inline-block") {
+		// Horizontal margins, padding and borders of an inline element add to
+		// the line it sits on, so a shrink-to-fit parent is wide enough.
+		eng := m.engine
+		m.lineW += eng.scalePt(childCS.MarginLeft) + eng.scalePt(childCS.PaddingLeft) +
+			eng.scalePt(childCS.borders().BorderLeft.Width)
+		m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+		m.lineW += eng.scalePt(childCS.MarginRight) + eng.scalePt(childCS.PaddingRight) +
+			eng.scalePt(childCS.borders().BorderRight.Width)
+
+		return
+	}
+
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+}
+
+func (m *cellMeasure) measureCompressedMinIntrinsic(nodeN *html.Node, childCS *ResolvedStyle, nowrap bool) {
+	eng := m.engine
+	chrome := eng.scalePt(childCS.PaddingLeft) + eng.scalePt(childCS.PaddingRight) +
+		eng.scalePt(childCS.borders().BorderLeft.Width) + eng.scalePt(childCS.borders().BorderRight.Width)
+
+	width := chrome
+	if childCS.Width >= 0 {
+		width = eng.flexBoxSized(childCS, eng.scalePt(childCS.Width), chrome)
+	}
+	if childCS.geometry().MinWidthSet && childCS.geometry().MinWidthPercent < 0 && childCS.geometry().MinWidth > 0 {
+		if floor := eng.flexBoxSized(childCS, eng.scalePt(childCS.geometry().MinWidth), chrome); width < floor {
+			width = floor
+		}
+	}
+	width += eng.scalePt(childCS.MarginLeft) + eng.scalePt(childCS.MarginRight)
+
+	blockish := isCellBlockish(childCS.Display)
+	saved := m.longestWord
+	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+	if width > saved {
+		m.longestWord = width
+	} else {
+		m.longestWord = saved
+	}
 }
 
 // measureSpecifiedInlineBlock treats a definite-width inline-block as one

@@ -125,10 +125,11 @@ func (e *engine) addGridRun(segs []GridSeg) {
 		ID: e.nextOpID, Kind: OpGridRun,
 		X: minX, Y: minY, W: maxX - minX, H: maxY - minY,
 		R: segs[0].R, G: segs[0].G, B: segs[0].B, Width: segs[0].Width,
-		Grid:       &GridRun{Segs: slices.Clone(segs)},
-		ZIndex:     e.zIndex,
-		ZIndexSet:  e.zIndexSet,
-		Positioned: e.positioned,
+		Grid:          &GridRun{Segs: slices.Clone(segs)},
+		ZIndex:        clampInt32(e.zIndex),
+		ZIndexSet:     e.zIndexSet,
+		Positioned:    e.positioned,
+		PositionedSeq: clampInt32(e.posSeq),
 	}).withBlendMode(blend)
 	gridOp.bindEmptyExtra()
 	gridOp.setBlendGroup(e.blendGroup)

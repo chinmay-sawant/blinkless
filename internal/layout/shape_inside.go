@@ -204,3 +204,35 @@ func intersectSpans(x1, w1, x2, w2 float64) (float64, float64) {
 
 	return start, end - start
 }
+
+// insideFitMaxSteps bounds how many probes insideFitLine makes down the shape.
+const insideFitMaxSteps = 400
+
+// insideFitLine moves an empty line down a shape-inside contour until an item
+// of width adv fits. A line that starts above or beside the contour has no
+// room (a zero-width span), and the top of a circle is only a few pixels wide,
+// so the item belongs on a lower line where the shape is wider. It must not
+// be cut apart or set outside the shape. The inset the caller already applied
+// (text-indent, inline padding) is kept. ok is false when no line down the
+// contour is wide enough; the caller then keeps the line it has.
+func (e *engine) insideFitLine(
+	floats *floatState, inside *shapeExclusion, contentX, contentW, lineX, lineW, lineY, adv, step float64,
+) (float64, float64, float64, bool) {
+	if inside == nil || step <= 0 {
+		return lineY, lineX, lineW, false
+	}
+
+	boundsX, boundsW := e.lineBounds(floats, inside, contentX, contentW, lineY)
+	insetLeft, insetTotal := lineX-boundsX, boundsW-lineW
+
+	for i := 1; i <= insideFitMaxSteps; i++ {
+		y := lineY + float64(i)*step
+
+		x, w := e.lineBounds(floats, inside, contentX, contentW, y)
+		if x2, w2 := x+insetLeft, w-insetTotal; w2 >= adv-1e-6 {
+			return y, x2, w2, true
+		}
+	}
+
+	return lineY, lineX, lineW, false
+}

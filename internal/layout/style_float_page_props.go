@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/css"
@@ -33,8 +34,9 @@ const (
 // invalid declaration leaves no key, which reads as the initial. The style
 // store interns the CustomProps map without regenerating style_intern_gen.go.
 const (
-	footnoteDisplayCustomKey = "__footnote_display"
-	footnotePolicyCustomKey  = "__footnote_policy"
+	footnoteDisplayCustomKey   = "__footnote_display"
+	footnotePolicyCustomKey    = "__footnote_policy"
+	floatOffsetInlineCustomKey = "__float_offset_inline"
 )
 
 // applyFloatPageProps owns float-offset, float-reference and the GCPM
@@ -46,9 +48,14 @@ func applyFloatPageProps(
 
 	switch prop {
 	case "float-offset":
-		if pt, pct, ok := parseFloatOffset(value, fsize, ctx); ok {
-			style.editPositioning().FloatOffset = pt
-			style.editPositioning().FloatOffsetPercent = pct
+		if inPt, inPct, hasInline, blkPt, blkPct, ok := parseFloatOffsetPair(value, fsize, ctx); ok {
+			style.editPositioning().FloatOffset = blkPt
+			style.editPositioning().FloatOffsetPercent = blkPct
+			if hasInline {
+				setFloatOffsetInlineCustom(style, inPt, inPct)
+			} else {
+				forgetInheritedFloatOffsetInline(style)
+			}
 		}
 	case "float-reference":
 		if ref, ok := parseFloatReference(value); ok {
@@ -120,6 +127,89 @@ func ensureFootnoteMap(style *ResolvedStyle) {
 	}
 }
 
+// parseFloatOffsetPair accepts either one <length-percentage> (block-axis
+// nudge, matching legacy behavior) or two <length-percentage> values
+// (<inline-offset> <block-offset>, per CSS Page Floats 3 / GCPM).
+func parseFloatOffsetPair(raw string, fsize float64, ctx *styleContext) (float64, float64, bool, float64, float64, bool) {
+	fields := strings.Fields(strings.TrimSpace(raw))
+	switch len(fields) {
+	case 1:
+		blkPt, blkPct, ok := parseFloatOffset(fields[0], fsize, ctx)
+		return 0, -1, false, blkPt, blkPct, ok
+	case 2:
+		inPt, inPct, ok1 := parseFloatOffset(fields[0], fsize, ctx)
+		blkPt, blkPct, ok2 := parseFloatOffset(fields[1], fsize, ctx)
+		if !ok1 || !ok2 {
+			return 0, -1, false, 0, -1, false
+		}
+		return inPt, inPct, true, blkPt, blkPct, true
+	default:
+		return 0, -1, false, 0, -1, false
+	}
+}
+
+func setFloatOffsetInlineCustom(style *ResolvedStyle, pt, pct float64) {
+	var encoded string
+	if pct >= 0 {
+		encoded = "%" + strconv.FormatFloat(pct, 'f', 6, 64)
+	} else {
+		encoded = "p" + strconv.FormatFloat(pt, 'f', 6, 64)
+	}
+
+	cloned := make(map[string]string, len(style.CustomProps)+1)
+	for k, v := range style.CustomProps {
+		cloned[k] = v
+	}
+	cloned[floatOffsetInlineCustomKey] = encoded
+	style.CustomProps = cloned
+}
+
+// forgetInheritedFloatOffsetInline drops __float_offset_inline copied from
+// the parent by mergeCustomProps; float-offset does not inherit.
+func forgetInheritedFloatOffsetInline(style *ResolvedStyle) {
+	if style == nil || style.CustomProps == nil {
+		return
+	}
+	if _, ok := style.CustomProps[floatOffsetInlineCustomKey]; !ok {
+		return
+	}
+	if len(style.CustomProps) == 1 {
+		style.CustomProps = nil
+		return
+	}
+	cloned := make(map[string]string, len(style.CustomProps)-1)
+	for k, v := range style.CustomProps {
+		if k != floatOffsetInlineCustomKey {
+			cloned[k] = v
+		}
+	}
+	style.CustomProps = cloned
+}
+
+func resolveFloatOffsetInline(e *engine, fbox *box, sty ResolvedStyle) float64 {
+	if sty.CustomProps == nil {
+		return 0
+	}
+	raw := sty.CustomProps[floatOffsetInlineCustomKey]
+	if len(raw) < 2 {
+		return 0
+	}
+	v, err := strconv.ParseFloat(raw[1:], 64)
+	if err != nil {
+		return 0
+	}
+	var dx float64
+	if raw[0] == '%' {
+		dx = fbox.w * v / 100
+	} else {
+		dx = e.scalePt(v)
+	}
+	if sty.Float == floatRight {
+		dx = -dx
+	}
+	return dx
+}
+
 func parseFloatOffset(raw string, fsize float64, ctx *styleContext) (float64, float64, bool) {
 	value := normalizeCSSValue(raw)
 	if value == "" {
@@ -155,12 +245,14 @@ func parseFloatReference(raw string) (string, bool) {
 }
 
 // nudgeFloatOffset shifts a just-built float box by float-offset along the
-// block axis (positive moves down). Percent resolves against the float's own
-// border-box height (lite). Extracted so placeFloat stays a thin caller.
+// inline and block axes. Percent resolves against the float's own border-box
+// width/height (lite). Extracted so placeFloat stays a thin caller.
 func nudgeFloatOffset(e *engine, fbox *box, sty ResolvedStyle) {
 	if fbox == nil {
 		return
 	}
+
+	dx := resolveFloatOffsetInline(e, fbox, sty)
 
 	var dy float64
 
@@ -169,16 +261,15 @@ func nudgeFloatOffset(e *engine, fbox *box, sty ResolvedStyle) {
 		dy = fbox.height * sty.positioning().FloatOffsetPercent / 100
 	case sty.positioning().FloatOffset != 0:
 		dy = e.scalePt(sty.positioning().FloatOffset)
-	default:
+	}
+
+	if dx == 0 && dy == 0 {
 		return
 	}
 
-	if dy == 0 {
-		return
-	}
-
+	fbox.x += dx
 	fbox.y += dy
-	e.shiftBoxOps(fbox, 0, dy)
+	e.shiftBoxOps(fbox, dx, dy)
 }
 
 // floatReferenceBox returns the containing block used to place a float.

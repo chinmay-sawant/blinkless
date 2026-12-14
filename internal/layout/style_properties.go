@@ -115,7 +115,7 @@ func setPositionKeyword(style *ResolvedStyle, value string) {
 
 func setFloatKeyword(style *ResolvedStyle, value string) {
 	switch value {
-	case floatLeft, floatRight, cssDisplayNone:
+	case floatLeft, floatRight, cssDisplayNone, footnoteFloatValue:
 		style.Float = value
 	}
 }
@@ -204,6 +204,9 @@ func setOpacityValue(style *ResolvedStyle, value string) {
 }
 
 func setFilterValue(style *ResolvedStyle, value string) {
+	if !validFilterListValue(value) {
+		return
+	}
 	style.editEffects().Filter = value
 	if v, ok := parseFilterOpacity(value); ok {
 		style.Opacity *= v
@@ -225,19 +228,27 @@ func applyPositionGroup(
 		return true
 	}
 
+	if applyAnchorInset(style, prop, value) {
+		return true
+	}
+
 	switch prop {
 	case cssVerticalAlignTop:
 		positioning := style.editPositioning()
-		positioning.Top, positioning.TopAuto = marginLenAuto(value, fsize, ctx.viewportH)
+		positioning.AnchorTop = ""
+		setInsetSide(positioning, posSideTop, value, fsize, ctx.viewportH)
 	case floatRight:
 		positioning := style.editPositioning()
-		positioning.Right, positioning.RightAuto = marginLenAuto(value, fsize, ctx.viewportW)
+		positioning.AnchorRight = ""
+		setInsetSide(positioning, posSideRight, value, fsize, ctx.viewportW)
 	case cssVerticalAlignBottom:
 		positioning := style.editPositioning()
-		positioning.Bottom, positioning.BottomAuto = marginLenAuto(value, fsize, ctx.viewportH)
+		positioning.AnchorBottom = ""
+		setInsetSide(positioning, posSideBottom, value, fsize, ctx.viewportH)
 	case floatLeft:
 		positioning := style.editPositioning()
-		positioning.Left, positioning.LeftAuto = marginLenAuto(value, fsize, ctx.viewportW)
+		positioning.AnchorLeft = ""
+		setInsetSide(positioning, posSideLeft, value, fsize, ctx.viewportW)
 	default:
 		return false
 	}
@@ -590,6 +601,12 @@ func applyBoxMainSizeProps(style *ResolvedStyle, prop, value string, fsize float
 
 func setWidthValue(style *ResolvedStyle, value string, fsize float64, ctx *styleContext) bool {
 	value = strings.TrimSpace(value)
+	if applyAnchorSize(style, "width", value) {
+		return true
+	}
+	if style.positioning().AnchorWidth != "" {
+		style.editPositioning().AnchorWidth = ""
+	}
 	if value == "max-content" {
 		style.Width = widthMaxContent
 		style.WidthPercent = -1
@@ -656,6 +673,12 @@ func calcFlexWidth(value string, fsize float64) (float64, float64, bool) {
 }
 
 func setHeightValue(style *ResolvedStyle, value string, fsize float64, ctx *styleContext) bool {
+	if applyAnchorSize(style, "height", value) {
+		return true
+	}
+	if style.positioning().AnchorHeight != "" {
+		style.editPositioning().AnchorHeight = ""
+	}
 	if value == overflowAuto {
 		style.Height = -1
 		style.HeightPercent = -1
@@ -909,28 +932,32 @@ func assignLogicalInset(style *ResolvedStyle, prop, value string, fsize, viewpor
 		start, end, parsed := logicalPair(value)
 		if parsed {
 			positioning := style.editPositioning()
-			positioning.Top, positioning.TopAuto = marginLenAuto(start, fsize, viewportH)
-			positioning.Bottom, positioning.BottomAuto = marginLenAuto(end, fsize, viewportH)
+			setInsetSide(positioning, posSideTop, start, fsize, viewportH)
+			setInsetSide(positioning, posSideBottom, end, fsize, viewportH)
 		}
 	case cssPropInsetInline:
 		start, end, parsed := logicalPair(value)
 		if parsed {
 			positioning := style.editPositioning()
-			positioning.Left, positioning.LeftAuto = marginLenAuto(start, fsize, viewportW)
-			positioning.Right, positioning.RightAuto = marginLenAuto(end, fsize, viewportW)
+			if positioning.Direction == cssDirectionRTL {
+				start, end = end, start
+			}
+
+			setInsetSide(positioning, posSideLeft, start, fsize, viewportW)
+			setInsetSide(positioning, posSideRight, end, fsize, viewportW)
 		}
 	case cssPropInsetBlockStart:
 		positioning := style.editPositioning()
-		positioning.Top, positioning.TopAuto = marginLenAuto(value, fsize, viewportH)
+		setInsetSide(positioning, posSideTop, value, fsize, viewportH)
 	case cssPropInsetBlockEnd:
 		positioning := style.editPositioning()
-		positioning.Bottom, positioning.BottomAuto = marginLenAuto(value, fsize, viewportH)
+		setInsetSide(positioning, posSideBottom, value, fsize, viewportH)
 	case cssPropInsetInlineStart:
 		positioning := style.editPositioning()
-		positioning.Left, positioning.LeftAuto = marginLenAuto(value, fsize, viewportW)
+		setInsetSide(positioning, inlineInsetSide(positioning, false), value, fsize, viewportW)
 	case cssPropInsetInlineEnd:
 		positioning := style.editPositioning()
-		positioning.Right, positioning.RightAuto = marginLenAuto(value, fsize, viewportW)
+		setInsetSide(positioning, inlineInsetSide(positioning, true), value, fsize, viewportW)
 	}
 }
 
@@ -954,10 +981,10 @@ func applyInsetShorthand(style *ResolvedStyle, value string, fsize, viewportW, v
 	}
 
 	positioning := style.editPositioning()
-	positioning.Top, positioning.TopAuto = marginLenAuto(top, fsize, viewportH)
-	positioning.Right, positioning.RightAuto = marginLenAuto(right, fsize, viewportW)
-	positioning.Bottom, positioning.BottomAuto = marginLenAuto(bottom, fsize, viewportH)
-	positioning.Left, positioning.LeftAuto = marginLenAuto(left, fsize, viewportW)
+	setInsetSide(positioning, posSideTop, top, fsize, viewportH)
+	setInsetSide(positioning, posSideRight, right, fsize, viewportW)
+	setInsetSide(positioning, posSideBottom, bottom, fsize, viewportH)
+	setInsetSide(positioning, posSideLeft, left, fsize, viewportW)
 }
 
 func logicalPair(value string) (string, string, bool) {
@@ -1026,7 +1053,7 @@ func applyBorderGroup(
 		"border-inline-width", "border-inline-start-width", "border-inline-end-width",
 		"border-inline-style", "border-inline-start-style", "border-inline-end-style",
 		"border-inline-color", "border-inline-start-color", "border-inline-end-color":
-		return false // logical border expanded in cascade (style_cascade.go:expandLogicalBorder)
+		return applyLogicalBorderProps(style, prop, value, fsize)
 	case "border-image", "border-image-source", "border-image-slice",
 		"border-image-width", "border-image-outset", "border-image-repeat":
 		return applyBorderImageProps(style, prop, value)
@@ -1324,18 +1351,18 @@ func applyColorBackgroundProps(style *ResolvedStyle, prop, value string) bool {
 	case "background-image":
 		applyBackgroundImageValue(style, value)
 	case "background-position":
-		parts := strings.Fields(strings.TrimSpace(value))
-		if len(parts) >= 2 {
-			style.editBackground().BackgroundPosX = parts[0]
-			style.editBackground().BackgroundPosY = parts[1]
-		} else if len(parts) == 1 {
-			style.editBackground().BackgroundPosX = parts[0]
-			style.editBackground().BackgroundPosY = "center"
+		if x, y, ok := ParseBackgroundPosition(value); ok {
+			style.editBackground().BackgroundPosX = x
+			style.editBackground().BackgroundPosY = y
 		}
-	case "background-position-x", "background-position-inline":
+	case "background-position-x":
 		style.editBackground().BackgroundPosX = strings.TrimSpace(value)
-	case "background-position-y", "background-position-block":
+	case "background-position-inline":
+		style.editBackground().BackgroundPosX = logicalBackgroundPosition(value, "left", "right")
+	case "background-position-y":
 		style.editBackground().BackgroundPosY = strings.TrimSpace(value)
+	case "background-position-block":
+		style.editBackground().BackgroundPosY = logicalBackgroundPosition(value, "top", "bottom")
 	case "background-size":
 		style.editBackground().BackgroundSize = strings.TrimSpace(value)
 	case "background-repeat":
@@ -1576,22 +1603,50 @@ func setWordBreakValue(style *ResolvedStyle, value string) {
 }
 
 func applyTextDecorationProps(style *ResolvedStyle, prop, value string, parent *ResolvedStyle, hasParent bool) bool {
-	switch prop {
-	case "text-decoration":
-		switch value {
-		case cssTextDecorationUnderline:
-			style.editInlineText().TextDecoration = cssTextDecorationUnderline
-		case cssTextDecorationLineThrough:
-			style.editInlineText().TextDecoration = cssTextDecorationLineThrough
-		case cssDisplayNone:
-			style.editInlineText().TextDecoration = cssDisplayNone
-		case inheritKeyword:
-			if hasParent && parent != nil {
-				style.editInlineText().TextDecoration = parent.inlineText().TextDecoration
-			}
-		}
-	default:
+	if prop != "text-decoration" {
 		return false
+	}
+
+	if strings.EqualFold(strings.TrimSpace(value), inheritKeyword) {
+		if hasParent && parent != nil {
+			style.editInlineText().TextDecoration = parent.inlineText().TextDecoration
+			style.editInlineText().TextDecorationLine = parent.inlineText().TextDecorationLine
+		}
+
+		return true
+	}
+
+	parts, ok := parseTextDecorationShorthandTokens(value, style.FontSize, style.Color)
+	if !ok {
+		return true
+	}
+
+	// The shorthand resets every longhand it does not carry.
+	inline := style.editInlineText()
+	inline.TextDecorationStyle = ""
+	inline.TextDecorationColorSet = false
+	inline.TextDecorationThickness = 0
+
+	if len(parts.lines) > 0 {
+		setTextDecorationLine(style, strings.Join(parts.lines, " "))
+	} else {
+		inline.TextDecorationLine = cssDisplayNone
+		inline.TextDecoration = cssDisplayNone
+	}
+
+	if parts.style != "" {
+		setTextDecorationStyle(style, parts.style)
+	}
+
+	if parts.hasColor {
+		if color, parsed := parseUsedColor(parts.color, style.Color); parsed {
+			style.editInlineText().TextDecorationColor = color
+			style.editInlineText().TextDecorationColorSet = true
+		}
+	}
+
+	if parts.thickness != "" {
+		setTextDecorationThickness(style, parts.thickness, style.FontSize)
 	}
 
 	return true
@@ -1688,16 +1743,28 @@ func applyTableProps(style *ResolvedStyle, prop, value string, fsize, viewportW 
 	return true
 }
 
-func applyBorderSpacingValue(style *ResolvedStyle, value string, fsize, viewportW float64) {
+func applyBorderSpacingValue(style *ResolvedStyle, value string, fsize, _ float64) {
 	fields := strings.Fields(strings.TrimSpace(value))
-	if len(fields) >= twoTokens {
-		style.editFragmentation().BorderSpacing = marginLen(fields[0], fsize, viewportW)
-		style.editFragmentation().BorderSpacingV = marginLen(fields[1], fsize, viewportW)
-	} else if len(fields) == 1 {
-		sp := marginLen(fields[0], fsize, viewportW)
-		style.editFragmentation().BorderSpacing = sp
-		style.editFragmentation().BorderSpacingV = sp
+	if len(fields) == 0 || len(fields) > twoTokens {
+		return
 	}
+
+	h, okH := plainLength(fields[0], fsize, 0)
+	if !okH || h < 0 || strings.HasSuffix(fields[0], "%") {
+		return
+	}
+
+	v := h
+	if len(fields) == twoTokens {
+		var okV bool
+		v, okV = plainLength(fields[1], fsize, 0)
+		if !okV || v < 0 || strings.HasSuffix(fields[1], "%") {
+			return
+		}
+	}
+
+	style.editFragmentation().BorderSpacing = h
+	style.editFragmentation().BorderSpacingV = v
 }
 
 func applyCaptionSideValue(style *ResolvedStyle, value string) {
@@ -1940,3 +2007,20 @@ func parseOrphansWidowsInt(value string) (int, bool) {
 
 // parseColumnsShorthand parses CSS columns: [ <column-width> || <column-count> ].
 // Both longhands reset to auto before applying tokens (CSS Cascading).
+
+// logicalBackgroundPosition maps the start and end keywords of
+// background-position-inline and background-position-block onto the physical
+// edge names the background painter reads. The painter swaps the two axes in a
+// vertical writing mode, so the mapping assumes horizontal left-to-right flow.
+func logicalBackgroundPosition(value, start, end string) string {
+	trimmed := strings.TrimSpace(value)
+
+	switch strings.ToLower(trimmed) {
+	case "start":
+		return start
+	case "end":
+		return end
+	}
+
+	return trimmed
+}

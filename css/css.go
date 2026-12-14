@@ -31,14 +31,16 @@ var _ = pubstate.RegisterStyled(func(doc any) (pubstate.Styled, bool) {
 	}
 
 	return pubstate.Styled{
-		Root:     styled.root,
-		Mode:     styled.root.Mode,
-		Sheets:   styled.sheets,
-		Registry: styled.registry,
-		Media:    styled.media,
-		WidthPx:  styled.widthPx,
-		HeightPx: styled.heightPx,
-		State:    styled.state,
+		Root:             styled.root,
+		Mode:             styled.root.Mode,
+		Sheets:           styled.sheets,
+		Registry:         styled.registry,
+		Media:            styled.media,
+		WidthPx:          styled.widthPx,
+		HeightPx:         styled.heightPx,
+		ViewportWidthPt:  styled.viewportWidthPt,
+		ViewportHeightPt: styled.viewportHeightPt,
+		State:            styled.state,
 	}, true
 })
 
@@ -55,7 +57,11 @@ type Document struct {
 	media    string
 	widthPx  int
 	heightPx int
-	state    icss.MatchState
+	// viewportWidthPt and viewportHeightPt carry Options.ViewportWidthPt and
+	// Options.ViewportHeightPt.
+	viewportWidthPt  float64
+	viewportHeightPt float64
+	state            icss.MatchState
 	// extra keeps the caller's sheets so Relayout can re-append them without
 	// re-parsing.
 	extra []*Sheet
@@ -83,8 +89,15 @@ type Document struct {
 type Options struct {
 	WidthPx  int
 	HeightPx int
-	Media    string
-	Extra    []*Sheet
+	// ViewportWidthPt and ViewportHeightPt, when positive, are the exact
+	// viewport in points. They override the point size WidthPx and HeightPx
+	// imply (px * 0.75), so a paper size such as A4 (595.28pt) is not
+	// rounded to whole CSS pixels. WidthPx and HeightPx stay the integer
+	// pixel size used elsewhere.
+	ViewportWidthPt  float64
+	ViewportHeightPt float64
+	Media            string
+	Extra            []*Sheet
 	// Focus, Hover, and Active carry the ids of the focused, hovered, and
 	// pressed elements for the stateful pseudo-classes. Empty means none.
 	Focus  string
@@ -107,6 +120,10 @@ type Options struct {
 	// FontPaths names directories or .ttf/.otf files to index into the base
 	// font registry before @font-face rules are merged.
 	FontPaths []string
+	// PageBoxViewport, when non-nil, resolves inline @page rules into the
+	// printable content box (in points) before evaluating <link media> and
+	// @import media queries.
+	PageBoxViewport func(rules []PageRule) (widthPt, heightPt float64)
 }
 
 // Parse parses one stylesheet.
@@ -167,17 +184,19 @@ func Apply(ctx context.Context, doc *html.Document, opts Options) (*Document, er
 	}
 
 	return &Document{
-		root:     root,
-		sheets:   sheets,
-		registry: registry,
-		media:    kind,
-		widthPx:  opts.WidthPx,
-		heightPx: opts.HeightPx,
-		state:    icss.MatchState{Focus: opts.Focus, Hover: opts.Hover, Active: opts.Active},
-		extra:    opts.Extra,
-		cache:    cache,
-		version:  root.SheetVersion(),
-		states:   new(statePseudoMemo),
+		root:             root,
+		sheets:           sheets,
+		registry:         registry,
+		media:            kind,
+		widthPx:          opts.WidthPx,
+		heightPx:         opts.HeightPx,
+		viewportWidthPt:  opts.ViewportWidthPt,
+		viewportHeightPt: opts.ViewportHeightPt,
+		state:            icss.MatchState{Focus: opts.Focus, Hover: opts.Hover, Active: opts.Active},
+		extra:            opts.Extra,
+		cache:            cache,
+		version:          root.SheetVersion(),
+		states:           new(statePseudoMemo),
 
 		restrictNetwork: opts.RestrictNetwork,
 		baseURL:         opts.BaseURL,
@@ -258,12 +277,22 @@ func collect(
 
 		resources = prepare.NewResourceContext(loader, base, page)
 	}
+	var pageBoxVP func([]*icss.Stylesheet) (float64, float64)
+	// The closure captures only the callback. Capturing opts itself would
+	// move the whole options struct to the heap on every call, including the
+	// common one where no callback is set.
+	if resolveBox := opts.PageBoxViewport; resolveBox != nil {
+		pageBoxVP = func(inline []*icss.Stylesheet) (float64, float64) {
+			return resolveBox(pageRulesFromSheets(inline))
+		}
+	}
+
 	sheetOpts := prepare.SheetOptions{
-		ViewportW:       float64(opts.WidthPx) * cssPxToPt,
-		ViewportH:       float64(opts.HeightPx) * cssPxToPt,
+		ViewportW:       viewportPt(opts.ViewportWidthPt, opts.WidthPx),
+		ViewportH:       viewportPt(opts.ViewportHeightPt, opts.HeightPx),
 		MediaType:       kind,
 		ObjectIndex:     0,
-		PageBoxViewport: nil,
+		PageBoxViewport: pageBoxVP,
 		Cache:           cache,
 	}
 
@@ -308,4 +337,13 @@ func appendExtra(sheets []*icss.Stylesheet, extra []*Sheet) ([]*icss.Stylesheet,
 	}
 
 	return out, nil
+}
+
+// viewportPt returns the exact point size when set, else px converted to points.
+func viewportPt(exactPt float64, px int) float64 {
+	if exactPt > 0 {
+		return exactPt
+	}
+
+	return float64(px) * cssPxToPt
 }

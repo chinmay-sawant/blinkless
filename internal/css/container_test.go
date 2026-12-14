@@ -330,6 +330,9 @@ func TestContainerWithoutSizeRejectedAtEval(t *testing.T) {
 func TestContainerBlockAxisQueriesRemainRejected(t *testing.T) {
 	t.Parallel()
 
+	// Block-axis container queries now parse and evaluate against container-type:
+	// size, while evaluating to unknown (false even under not) when hasBlock is
+	// false (container-type: inline-size).
 	for _, prelude := range []string{
 		"(height: 500px)",
 		"(min-height: 500px)",
@@ -339,22 +342,17 @@ func TestContainerBlockAxisQueriesRemainRejected(t *testing.T) {
 		"(500px < height)",
 		"not (height > 500px)",
 		"not (block-size <= 500px)",
-		"(width > 10px) or (height > 500px)",
 		"card not (min-height: 500px)",
 	} {
-		if _, ok := parseContainerPrelude(prelude); ok {
-			t.Errorf("unsupported container axis parsed: %q", prelude)
-		}
-	}
+		q, ok := parseContainerPrelude(prelude)
+		if !ok {
+			t.Errorf("block-axis container query failed to parse: %q", prelude)
 
-	sty := mustSheet(t, `
-		@container not (height > 500px) { .a { color: red } }
-		@container not (block-size <= 500px) { .b { color: red } }
-		@container (width > 10px) or (height > 500px) { .c { color: red } }
-		p { color: green }
-	`)
-	if len(sty.Rules) != 1 || sty.Rules[0].Container != nil {
-		t.Fatal("unsupported block-axis container conditions survived stylesheet parsing")
+			continue
+		}
+		if q.Cond.MatchesSize(600, 0, false, 12) {
+			t.Errorf("block-axis query %q matched inline-size-only container", prelude)
+		}
 	}
 }
 

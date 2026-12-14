@@ -64,7 +64,9 @@ html, body { margin: 0; padding: 0; }
 
 	got := builder.String()
 
-	if strings.Count(got, "\u201c") != 2 || strings.Count(got, "\u201d") != 2 {
+	// The outer pair is curly double quotes; the nested pair is single.
+	if strings.Count(got, "\u201c") != 1 || strings.Count(got, "\u201d") != 1 ||
+		strings.Count(got, "\u2018") != 1 || strings.Count(got, "\u2019") != 1 {
 		t.Fatalf("quote glyphs unbalanced: %q", got)
 	}
 

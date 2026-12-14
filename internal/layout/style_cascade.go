@@ -354,7 +354,7 @@ func (ctx *styleContext) containerGateMatches(node *html.Node, runic *css.Rule) 
 
 	info, ok := findSizeContainer(node, runic.Container.Name, ctx.containers)
 
-	return ok && runic.Container.Cond.Matches(info.inlineSize, info.fontSize)
+	return ok && runic.Container.Cond.MatchesSize(info.inlineSize, info.blockSize, info.hasBlock, info.fontSize)
 }
 
 // cascadeWinHint is the initial capacity for cascade winner maps. Most elements
@@ -498,9 +498,19 @@ func cascadeRawWithInline(
 		}
 	}
 
+	var inlineDecls []css.Declaration
+	if styleAttr := strings.TrimSpace(inlineStyle); styleAttr != "" {
+		inlineDecls = cachedInlineDecls(styleAttr)
+	}
+
+	var losers layerLosers
+	if cascadeHitsHaveRevertLayer(hits) || cascadeHasRevertLayer(inlineDecls) {
+		losers = make(layerLosers)
+	}
+
 	// UA sheet (lowest priority; specificity 0, order -1)
-	for _, d := range uaRules(node.Name) {
-		applyCascadeWin(wins, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
+	for _, d := range uaRulesForNode(node) {
+		applyCascadeWinWithLosers(wins, losers, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
 	}
 
 	// author sheets in source order (shared matchedRules walk)
@@ -510,23 +520,21 @@ func cascadeRawWithInline(
 				continue
 			}
 
-			applyCascadeDeclaration(wins, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.order, hit.layer, d.Important)
+			applyCascadeDeclarationWithLosers(wins, losers, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.order, hit.layer, d.Important)
 		}
 	}
 
 	// inline style attribute: outranks all normal declarations and all sheet
-	// important declarations (spec 1<<maxIntShift). Elements without a style
-	// attribute skip the inline parse entirely; repeated identical attributes
-	// share one interned parse (see cachedInlineDecls).
-	if styleAttr := strings.TrimSpace(inlineStyle); styleAttr != "" {
-		for _, d := range cachedInlineDecls(styleAttr) {
-			if !supportedDeclaration(d.Prop, d.Value) {
-				continue
-			}
-
-			applyCascadeDeclaration(wins, d.Prop, d.Value, inlineStylePriority, 0, 0, inlineStylePriority, 0, d.Important)
+	// important declarations (spec 1<<maxIntShift).
+	for _, d := range inlineDecls {
+		if !supportedDeclaration(d.Prop, d.Value) {
+			continue
 		}
+
+		applyCascadeDeclarationWithLosers(wins, losers, d.Prop, d.Value, inlineStylePriority, 0, 0, inlineStylePriority, 0, d.Important)
 	}
+
+	applyRevertLayerRollback(wins, losers)
 
 	if len(wins) == 0 {
 		if ctx != nil && ctx.cascadeProps != nil {
@@ -608,15 +616,34 @@ func applyCascadeDeclaration(
 	ids, classes, types, order, layer int,
 	important bool,
 ) {
+	applyCascadeDeclarationWithLosers(wins, nil, prop, value, ids, classes, types, order, layer, important)
+}
+
+func applyCascadeDeclarationWithLosers(
+	wins map[string]cascadeWin,
+	losers layerLosers,
+	prop, value string,
+	ids, classes, types, order, layer int,
+	important bool,
+) {
 	prop, value = remapVendorDeclaration(prop, value)
+
+	if prop == allProperty {
+		applyReset(wins, cascadeWin{
+			value: value, ids: ids, classes: classes, types: types,
+			order: order, layer: layer, important: important,
+		})
+
+		return
+	}
 
 	if prop == maskShorthandProperty && containsVarFunc(value) {
 		for _, longhand := range [...]string{
 			"mask-image", "mask-mode", "mask-position", "mask-size",
 			"mask-repeat", "mask-origin", "mask-clip", "mask-composite",
 		} {
-			applyCascadeWin(
-				wins, longhand, maskShorthandDeferredPrefix+value,
+			applyCascadeWinWithLosers(
+				wins, losers, longhand, maskShorthandDeferredPrefix+value,
 				ids, classes, types, order, layer, important,
 			)
 		}
@@ -630,12 +657,12 @@ func applyCascadeDeclaration(
 
 	if expanded, ok := expandShorthandDeclaration(prop, value); ok {
 		for _, item := range expanded {
-			applyCascadeDeclaration(wins, item.prop, item.val, ids, classes, types, order, layer, important)
+			applyCascadeDeclarationWithLosers(wins, losers, item.prop, item.val, ids, classes, types, order, layer, important)
 		}
 
 		// background-tbd also keeps its own key so Box.Declared reports it.
 		if prop == declPropBackgroundTbd {
-			applyCascadeWin(wins, prop, value, ids, classes, types, order, layer, important)
+			applyCascadeWinWithLosers(wins, losers, prop, value, ids, classes, types, order, layer, important)
 		}
 
 		return
@@ -643,16 +670,13 @@ func applyCascadeDeclaration(
 
 	values, ok := expandBoxShorthand(prop, value)
 	if !ok {
-		applyCascadeWin(wins, prop, value, ids, classes, types, order, layer, important)
+		applyCascadeWinWithLosers(wins, losers, prop, value, ids, classes, types, order, layer, important)
 
 		return
 	}
 
-	// The longhand names are static per shorthand; concatenating them here
-	// used to allocate a fresh property string for every side of every
-	// shorthand declaration (6.4 MB per 500-page conversion in the profile).
 	for idx, longhand := range boxShorthandLonghands(prop) {
-		applyCascadeWin(wins, longhand, values[idx], ids, classes, types, order, layer, important)
+		applyCascadeWinWithLosers(wins, losers, longhand, values[idx], ids, classes, types, order, layer, important)
 	}
 }
 
@@ -752,6 +776,14 @@ func boxShorthandLonghands(prop string) [4]string {
 		return [4]string{"padding-top", "padding-right", "padding-bottom", "padding-left"}
 	case borderProperty:
 		return [4]string{"border-top", "border-right", "border-bottom", "border-left"}
+	case insetKeyword:
+		return [4]string{"top", "right", "bottom", "left"}
+	case borderWidthKeyword:
+		return [4]string{propBorderTopWidth, propBorderRightWidth, propBorderBottomWidth, propBorderLeftWidth}
+	case borderStyleKeyword:
+		return [4]string{propBorderTopStyle, propBorderRightStyle, propBorderBottomStyle, propBorderLeftStyle}
+	case borderColorKeyword:
+		return [4]string{propBorderTopColor, propBorderRightColor, propBorderBottomColor, propBorderLeftColor}
 	default:
 		return [4]string{}
 	}
@@ -983,6 +1015,11 @@ func expandLogicalMarginPadding(prop, value string) ([]logicalPropDecl, bool) {
 
 func expandLogicalInset(prop, value string) ([]logicalPropDecl, bool) {
 	switch prop {
+	case cssPropInsetInline, cssPropInsetInlineStart, cssPropInsetInlineEnd:
+		// The inline sides swap in a right-to-left box, and the direction is
+		// only known in the resolved-style pass (applyLogicalInset), like the
+		// logical margin and padding sides.
+		return nil, false
 	case cssPropInsetBlock:
 		start, end, ok := logicalPair(value)
 		if !ok {
@@ -990,87 +1027,33 @@ func expandLogicalInset(prop, value string) ([]logicalPropDecl, bool) {
 		}
 
 		return []logicalPropDecl{{"top", start}, {"bottom", end}}, true
-	case cssPropInsetInline:
-		start, end, ok := logicalPair(value)
-		if !ok {
-			return nil, false
-		}
-
-		return []logicalPropDecl{{"left", start}, {"right", end}}, true
 	case cssPropInsetBlockStart:
 		return []logicalPropDecl{{"top", value}}, true
 	case cssPropInsetBlockEnd:
 		return []logicalPropDecl{{"bottom", value}}, true
-	case cssPropInsetInlineStart:
-		return []logicalPropDecl{{"left", value}}, true
-	case cssPropInsetInlineEnd:
-		return []logicalPropDecl{{"right", value}}, true
 	default:
 		return nil, false
 	}
 }
 
-func expandLogicalBorder(prop, value string) ([]logicalPropDecl, bool) {
-	switch prop {
-	case cssPropBorderBlock:
-		return []logicalPropDecl{{"border-top", value}, {"border-bottom", value}}, true
-	case cssPropBorderInline:
-		return []logicalPropDecl{{"border-left", value}, {"border-right", value}}, true
-	case cssPropBorderBlockStart:
-		return []logicalPropDecl{{"border-top", value}}, true
-	case cssPropBorderBlockEnd:
-		return []logicalPropDecl{{"border-bottom", value}}, true
-	case cssPropBorderInlineStart:
-		return []logicalPropDecl{{"border-left", value}}, true
-	case cssPropBorderInlineEnd:
-		return []logicalPropDecl{{"border-right", value}}, true
-	case cssPropBorderBlockColor:
-		return []logicalPropDecl{{propBorderTopColor, value}, {propBorderBottomColor, value}}, true
-	case cssPropBorderInlineColor:
-		return []logicalPropDecl{{propBorderLeftColor, value}, {propBorderRightColor, value}}, true
-	case cssPropBorderBlockStartColor:
-		return []logicalPropDecl{{propBorderTopColor, value}}, true
-	case cssPropBorderBlockEndColor:
-		return []logicalPropDecl{{propBorderBottomColor, value}}, true
-	case cssPropBorderInlineStartColor:
-		return []logicalPropDecl{{propBorderLeftColor, value}}, true
-	case cssPropBorderInlineEndColor:
-		return []logicalPropDecl{{propBorderRightColor, value}}, true
-	case cssPropBorderBlockStyle:
-		return []logicalPropDecl{{propBorderTopStyle, value}, {propBorderBottomStyle, value}}, true
-	case cssPropBorderInlineStyle:
-		return []logicalPropDecl{{propBorderLeftStyle, value}, {propBorderRightStyle, value}}, true
-	case cssPropBorderBlockStartStyle:
-		return []logicalPropDecl{{propBorderTopStyle, value}}, true
-	case cssPropBorderBlockEndStyle:
-		return []logicalPropDecl{{propBorderBottomStyle, value}}, true
-	case cssPropBorderInlineStartStyle:
-		return []logicalPropDecl{{propBorderLeftStyle, value}}, true
-	case cssPropBorderInlineEndStyle:
-		return []logicalPropDecl{{propBorderRightStyle, value}}, true
-	case cssPropBorderBlockWidth:
-		return []logicalPropDecl{{propBorderTopWidth, value}, {propBorderBottomWidth, value}}, true
-	case cssPropBorderInlineWidth:
-		return []logicalPropDecl{{propBorderLeftWidth, value}, {propBorderRightWidth, value}}, true
-	case cssPropBorderBlockStartWidth:
-		return []logicalPropDecl{{propBorderTopWidth, value}}, true
-	case cssPropBorderBlockEndWidth:
-		return []logicalPropDecl{{propBorderBottomWidth, value}}, true
-	case cssPropBorderInlineStartWidth:
-		return []logicalPropDecl{{propBorderLeftWidth, value}}, true
-	case cssPropBorderInlineEndWidth:
-		return []logicalPropDecl{{propBorderRightWidth, value}}, true
-	default:
-		return nil, false
-	}
+func expandLogicalBorder(_, _ string) ([]logicalPropDecl, bool) {
+	// Logical sides depend on direction and writing mode, known only in the
+	// resolved-style pass. Keep declarations raw for applyLogicalBorderProps
+	// instead of freezing them to horizontal-ltr physical sides here,
+	// mirroring margin and padding.
+	return nil, false
 }
 
 func expandBoxShorthand(prop, value string) ([4]string, bool) {
 	var values [4]string
 
 	switch prop {
-	case marginProperty, paddingProperty:
-		// 1–4 space-separated sides (CSS box shorthand).
+	case marginProperty, paddingProperty, insetKeyword,
+		borderWidthKeyword, borderStyleKeyword, borderColorKeyword:
+		// 1–4 space-separated sides (CSS box shorthand). inset joins them so
+		// it competes with top/right/bottom/left in source order, and the
+		// border-width, -style and -color groups compete per side with the
+		// side longhands.
 	case borderProperty:
 		// border: <width> <style> <color> applies the same value to every side.
 		// Expand so it competes with border-top/right/bottom/left longhands
@@ -1109,53 +1092,63 @@ func applyCascadeWin(
 	wins map[string]cascadeWin,
 	prop, value string, ids, classes, types, order, layer int, important bool,
 ) {
+	applyCascadeWinWithLosers(wins, nil, prop, value, ids, classes, types, order, layer, important)
+}
+
+func applyCascadeWinWithLosers(
+	wins map[string]cascadeWin,
+	losers layerLosers,
+	prop, value string, ids, classes, types, order, layer int, important bool,
+) {
+	candidate := cascadeWin{
+		value: value, ids: ids, classes: classes, types: types,
+		order: order, layer: layer, important: important,
+	}
+
+	if losers != nil {
+		recordLoser(losers, prop, candidate)
+	}
+
+	if reset, hasReset := wins[allProperty]; hasReset && resetsProperty(prop) && !candidate.beats(reset) {
+		if !(reset.value == resetRevertLayer && candidate.layer != reset.layer) {
+			return
+		}
+	}
+
 	// prop is already lowercase: sheet and inline declarations are folded by
 	// css.parseDeclarations and the UA table is hard-coded lowercase.
 	cur, ok := wins[prop]
-	if !ok {
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: important,
-		}
-
+	if ok && !cascadeCandidateBeats(cur, ids, classes, types, order, layer, important) {
 		return
 	}
 
+	// An invalid declaration is dropped when the sheet is parsed, so it must
+	// not displace a winner. See cascadeCandidateValid.
+	if ok && !cascadeCandidateValid(prop, cur.value, value) {
+		return
+	}
+
+	wins[prop] = candidate
+}
+
+// cascadeCandidateBeats reports whether a declaration with the given rank
+// outranks the current winner: importance first, then layer, then
+// specificity and source order.
+func cascadeCandidateBeats(
+	cur cascadeWin, ids, classes, types, order, layer int, important bool,
+) bool {
 	// !important is a higher cascade layer than normal (any origin here).
 	if important != cur.important {
-		if !important {
-			return
-		}
-
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: true,
-		}
-
-		return
+		return important
 	}
 
 	// Layer order: unlayered (0) beats every ranked layer; among ranked
 	// layers, the later-declared (higher rank) beats the earlier.
 	if layer != cur.layer {
-		if !layerBeats(layer, cur.layer) {
-			return
-		}
-
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: important,
-		}
-
-		return
+		return layerBeats(layer, cur.layer)
 	}
 
-	if specificityBeats([4]int{cur.ids, cur.classes, cur.types, 0}, ids, classes, types, order, cur.order) {
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: important,
-		}
-	}
+	return specificityBeats([4]int{cur.ids, cur.classes, cur.types, 0}, ids, classes, types, order, cur.order)
 }
 
 // layerBeats reports whether the candidate @layer rank outranks the current
@@ -1370,6 +1363,7 @@ func applyRestProps(
 	for _, prop := range rest {
 		applyStyleProp(style, prop, raw[prop], fsize, ctx, parent, hasParent)
 	}
+
 }
 
 // sortRestLonghandProps insertion-sorts property names into the byte order

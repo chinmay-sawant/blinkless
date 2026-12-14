@@ -52,7 +52,7 @@ func applyAdvancedProps(style *ResolvedStyle, prop, value string, fsize float64)
 	switch prop {
 	// Wave B: Text Truncation, Clamping, Margins
 	case "text-overflow":
-		if val == "clip" || val == "ellipsis" {
+		if val == "clip" || val == "ellipsis" || val == textOverflowFadeKeyword {
 			style.editInlineText().TextOverflow = val
 			return true
 		}
@@ -179,25 +179,75 @@ func applyAdvancedProps(style *ResolvedStyle, prop, value string, fsize float64)
 				style.editContainment().OverflowClipMarginBottom = vals[2]
 				style.editContainment().OverflowClipMarginLeft = vals[3]
 			}
-		case "overflow-clip-margin-inline":
-			style.editContainment().OverflowClipMarginLeft = vals[0]
-			style.editContainment().OverflowClipMarginRight = vals[0]
-		case "overflow-clip-margin-inline-start":
-			style.editContainment().OverflowClipMarginLeft = vals[0]
-		case "overflow-clip-margin-inline-end":
-			style.editContainment().OverflowClipMarginRight = vals[0]
-		case "overflow-clip-margin-block":
-			style.editContainment().OverflowClipMarginTop = vals[0]
-			style.editContainment().OverflowClipMarginBottom = vals[0]
-		case "overflow-clip-margin-block-start":
-			style.editContainment().OverflowClipMarginTop = vals[0]
-		case "overflow-clip-margin-block-end":
-			style.editContainment().OverflowClipMarginBottom = vals[0]
+		case "overflow-clip-margin-inline", "overflow-clip-margin-inline-start", "overflow-clip-margin-inline-end",
+			"overflow-clip-margin-block", "overflow-clip-margin-block-start", "overflow-clip-margin-block-end":
+			applyLogicalOverflowClipMargin(style, prop, vals)
 		}
 		return true
 	}
 
 	return false
+}
+
+func setOverflowClipMarginSide(style *ResolvedStyle, side string, v float64) {
+	switch side {
+	case "top":
+		style.editContainment().OverflowClipMarginTop = v
+	case "right":
+		style.editContainment().OverflowClipMarginRight = v
+	case "bottom":
+		style.editContainment().OverflowClipMarginBottom = v
+	case "left":
+		style.editContainment().OverflowClipMarginLeft = v
+	}
+}
+
+func applyLogicalOverflowClipMargin(style *ResolvedStyle, prop string, vals []float64) {
+	wm := style.positioning().WritingMode
+	rtl := style.positioning().Direction == cssDirectionRTL
+
+	bStart, bEnd := "top", "bottom"
+	iStart, iEnd := "left", "right"
+	if rtl {
+		iStart, iEnd = "right", "left"
+	}
+
+	switch wm {
+	case "vertical-rl", "sideways-rl":
+		bStart, bEnd = "right", "left"
+		iStart, iEnd = "top", "bottom"
+		if rtl {
+			iStart, iEnd = "bottom", "top"
+		}
+	case "vertical-lr", "sideways-lr":
+		bStart, bEnd = "left", "right"
+		iStart, iEnd = "top", "bottom"
+		if rtl {
+			iStart, iEnd = "bottom", "top"
+		}
+	}
+
+	second := vals[0]
+	if len(vals) >= 2 {
+		second = vals[1]
+	}
+
+	switch prop {
+	case "overflow-clip-margin-inline":
+		setOverflowClipMarginSide(style, iStart, vals[0])
+		setOverflowClipMarginSide(style, iEnd, second)
+	case "overflow-clip-margin-inline-start":
+		setOverflowClipMarginSide(style, iStart, vals[0])
+	case "overflow-clip-margin-inline-end":
+		setOverflowClipMarginSide(style, iEnd, vals[0])
+	case "overflow-clip-margin-block":
+		setOverflowClipMarginSide(style, bStart, vals[0])
+		setOverflowClipMarginSide(style, bEnd, second)
+	case "overflow-clip-margin-block-start":
+		setOverflowClipMarginSide(style, bStart, vals[0])
+	case "overflow-clip-margin-block-end":
+		setOverflowClipMarginSide(style, bEnd, vals[0])
+	}
 }
 
 func parseAdvancedLength(val string, fsize float64) float64 {

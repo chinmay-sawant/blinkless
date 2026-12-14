@@ -117,9 +117,17 @@ type Options struct {
 	// takes precedence over Images.
 	ImagesContext func(ctx context.Context, src string) ([]byte, error)
 	Images        func(src string) ([]byte, error)
-	Background    bool    // paint background colors
-	DebugBoxes    bool    // outline every box for test/golden output
-	Zoom          float64 // zoom factor; style lengths are scaled by it (any positive value, < 1 shrinks)
+	Background    bool // paint background colors
+	// PaginatedPDF marks a paginating PDF backend. It culls
+	// backface-visibility:hidden faces under print media too (Chrome print
+	// keeps them) and hides anchor-valid boxes whose named anchor is missing.
+	PaginatedPDF bool
+	DebugBoxes   bool // outline every box for test/golden output
+	// NormalLineHeightRatio, when positive, makes line-height:normal resolve
+	// to ratio * font-size instead of the face's rounded hhea metrics. Zero
+	// keeps the browser-style face metrics.
+	NormalLineHeightRatio float64
+	Zoom                  float64 // zoom factor; style lengths are scaled by it (any positive value, < 1 shrinks)
 	// ForcedColorsActive is the document-wide forced-colors mode switch
 	// (Windows high-contrast / prefers forced palette). When true, paint maps
 	// forced-color-adjust:auto elements to the system color while :none keeps
@@ -689,7 +697,12 @@ type Op struct {
 	// prependChrome shifts op indices (0 = not sticky).
 	StickyID int
 	// ZIndex paints later (higher) above earlier ops when non-zero or set.
-	ZIndex int
+	ZIndex int32
+	// PositionedSeq numbers the innermost positioned element that emitted the
+	// op, in document order. Positioned ops in one z-index band paint element
+	// by element in this order, so a positioned child paints after its
+	// positioned parent's static content.
+	PositionedSeq int32
 	// RotateDeg rotates the glyph around its baseline origin. Independent of
 	// CSS transform CTM (which wraps the whole op via Xform).
 	RotateDeg float32
@@ -960,6 +973,28 @@ type engine struct {
 	// absCBHeights carries the containing-block height to deferred absolute
 	// children after their in-flow parent has finished determining its size.
 	absCBHeights map[*html.Node]float64
+
+	// absStatic* is the static position (the parent's content origin) for the
+	// next out-of-flow build; buildOutOfFlow consumes it when offsets are auto.
+	absStaticX, absStaticY float64
+	absStaticSet           bool
+	// zItemOK marks the next pushZ box as a flex or grid item, so z-index
+	// applies to it even when it is static. pushZ consumes it.
+	// stackCtxs / nextStackCtx stamp each op with its innermost stacking
+	// context so nested contexts paint as a unit (see stack_ctx.go).
+	stackCtxs    []stackCtxFrame
+	nextStackCtx int32
+	zItemOK      bool
+	// posSeq stamps ops with the innermost positioned element; posSeqNext
+	// numbers them in document order, posSeqStep apart (0 means
+	// posSeqStride, see blend_group_scope.go).
+	posSeq, posSeqNext, posSeqStep int
+	// absCBStack holds the padding boxes of the open containing-block
+	// ancestors (abs_cb_frame.go). absCBHeightUnknown marks the next
+	// out-of-flow build as one whose containing-block height is still auto.
+	absCBStack         []absCBFrame
+	absCBHeightUnknown bool
+	absStaticYs        map[*html.Node]float64
 	// initialCBHeight is Options.Height while that viewport is the percentage
 	// basis for the root element. flowCB carries it without heap allocation.
 	initialCBHeight float64
@@ -1089,6 +1124,7 @@ func (e *engine) releaseScratch() {
 	e.bfcPool = nil
 	e.savedBFCFloats = nil
 	e.absCBHeights = nil
+	e.absStaticYs = nil
 
 	for _, items := range e.inlineItemPool {
 		putGlobalInlineItems(items)
@@ -1222,6 +1258,21 @@ type chromeEntry struct {
 	b   *box
 }
 
+// clampInt32 bounds v to the int32 range the display list carries for
+// z-index and positioned-sequence stamps. A parsed z-index can exceed
+// int32; the painted order only needs the clamped extreme.
+func clampInt32(v int) int32 {
+	if v > math.MaxInt32 {
+		return math.MaxInt32
+	}
+
+	if v < math.MinInt32 {
+		return math.MinInt32
+	}
+
+	return int32(v)
+}
+
 func (e *engine) add(paintOp Op) {
 	if e.checkContext() || e.noEmit {
 		return
@@ -1234,9 +1285,11 @@ func (e *engine) add(paintOp Op) {
 
 	if !e.noEmit {
 		paintOp.bindEmptyExtra()
-		paintOp.ZIndex = e.zIndex
+		paintOp.ZIndex = clampInt32(e.zIndex)
 		paintOp.ZIndexSet = e.zIndexSet
 		paintOp.Positioned = e.positioned
+		paintOp.PositionedSeq = clampInt32(e.posSeq)
+		paintOp.stampStackCtx(e)
 
 		if e.blendGroup != nil {
 			// Group members carry the group pointer, not the inherited blend
@@ -1273,53 +1326,13 @@ func (e *engine) checkContext() bool {
 	return false
 }
 
-// blendScope captures the state pushZ overrides for one element so popZ can
-// restore it and close the element's group.
-type blendScope struct {
-	prevZ          int
-	prevZSet       bool
-	prevPositioned bool
-	prevBlendMode  string
-	prevGroup      *BlendGroup
-	prevGroupOwner *ResolvedStyle
-	// beginMark is the op index of this element's begin marker, -1 when the
-	// element creates no group.
-	beginMark int
-}
-
-// pushZ enters one element's stacking and compositing scope, emitting the
-// group begin marker when masking, blending, isolation, or backdrop filtering creates a group.
-// style is the element's resolved style; pushZ reads it without copying the
-// record, and owner is the same pointer that identifies the element.
-func (e *engine) pushZ(style *ResolvedStyle, owner *ResolvedStyle) blendScope {
-	prev := blendScope{
-		prevZ:          e.zIndex,
-		prevZSet:       e.zIndexSet,
-		prevPositioned: e.positioned,
-		prevBlendMode:  e.blendMode,
-		prevGroup:      e.blendGroup,
-		prevGroupOwner: e.blendGroupOwner,
-		beginMark:      -1,
-	}
-	if style.Position == positionAbsolute || style.Position == positionFixed {
-		e.positioned = true
-	}
-
-	e.enterStackingContext(style, initiatesBlendGroup(style))
-	e.enterBlendIsolation(style, owner)
-
-	if e.blendGroup != prev.prevGroup {
-		prev.beginMark = e.addGroupMark(e.blendGroup, groupMarkBegin)
-	}
-
-	return prev
-}
-
 // enterStackingContext applies CSS stacking-context creation: an explicit
 // z-index wins, otherwise transform, opacity, masking, blending, or isolation
 // reset the level to zero.
-func (e *engine) enterStackingContext(style *ResolvedStyle, createsGroupContext bool) {
-	if style.positioning().ZIndexSet {
+// zApplies is false for a static box that is not a flex or grid item: CSS
+// ignores z-index there.
+func (e *engine) enterStackingContext(style *ResolvedStyle, createsGroupContext, zApplies bool) {
+	if style.positioning().ZIndexSet && zApplies {
 		e.zIndex = style.positioning().ZIndex
 		e.zIndexSet = true
 	} else if !e.zIndexSet && (style.effects().HasTransform || style.Opacity < 1 || createsGroupContext) {
@@ -1361,76 +1374,13 @@ func (e *engine) enterBlendIsolation(style *ResolvedStyle, owner *ResolvedStyle)
 		e.attachMaskDescriptors(e.blendGroup, style)
 	}
 
+	if clipPathGroupRequested(style) {
+		e.blendGroup.Mask = clipPathMaskDescriptor()
+	}
+
 	e.blendGroupOwner = owner
 
 	e.applyBlendMode(style, mode)
-}
-
-// addGroupMark appends a begin/end boundary op for group and returns its op
-// index, or -1 when emission is suppressed.
-func (e *engine) addGroupMark(group *BlendGroup, mark uint8) int {
-	if group == nil || e.checkContext() || e.noEmit {
-		return -1
-	}
-
-	e.nextOpID++
-
-	markOp := Op{
-		ID:         e.nextOpID,
-		Kind:       OpUnknown,
-		ZIndex:     e.zIndex,
-		ZIndexSet:  e.zIndexSet,
-		Positioned: e.positioned,
-	}
-	markOp.setGroupMark(group, mark)
-	e.ops = append(e.ops, markOp)
-
-	return len(e.ops) - 1
-}
-
-// patchGroupMark stamps the owning element's geometry onto a boundary marker.
-// Flow scans (table sliver repair, row tops, page buckets) read op Y, so a
-// zero-height marker at the canvas origin would move unrelated boxes.
-func (e *engine) patchGroupMark(idx int, posX, posY, width, height float64) {
-	if idx < 0 || idx >= len(e.ops) {
-		return
-	}
-
-	e.ops[idx].X = posX
-	e.ops[idx].Y = posY
-	e.ops[idx].W = width
-	e.ops[idx].H = height
-}
-
-// popZ restores the scope pushZ saved. When the element created a group, the
-// end marker is emitted here so the markers stay balanced even when the
-// subtree build emitted no paint operations.
-func (e *engine) popZ(scope blendScope, boxNode *box) {
-	// A mask-border frame raster is composed here, while the element's box
-	// size and its group are both known, so repeat/round/space can tile
-	// against the real destination box.
-	if boxNode != nil {
-		e.composeMaskBorderOnGroup(e.blendGroup, boxNode)
-	}
-
-	if scope.beginMark >= 0 {
-		if boxNode != nil {
-			e.patchGroupMark(scope.beginMark, boxNode.x, boxNode.y, boxNode.w, boxNode.height)
-		}
-
-		endMark := e.addGroupMark(e.blendGroup, groupMarkEnd)
-
-		if boxNode != nil {
-			e.patchGroupMark(endMark, boxNode.x, boxNode.y, boxNode.w, boxNode.height)
-		}
-	}
-
-	e.zIndex = scope.prevZ
-	e.zIndexSet = scope.prevZSet
-	e.positioned = scope.prevPositioned
-	e.blendMode = scope.prevBlendMode
-	e.blendGroup = scope.prevGroup
-	e.blendGroupOwner = scope.prevGroupOwner
 }
 
 // Layout renders the document into a display list.
@@ -1943,7 +1893,10 @@ type box struct {
 	// outline ops are emitted so paint-time ownership checks need no engine
 	// scale (opOwnedBy).
 	outlineInflate float64
-	kind           boxKind
+	// relDX and relDY are the position:relative shift applyRelativeOffset
+	// applied to this box (scaled points).
+	relDX, relDY float64
+	kind         boxKind
 	// packed flags — keep together to avoid padding.
 	hasInk          bool // cell has non-whitespace ink (see nodeHasTableInk)
 	sticky          bool
@@ -1951,10 +1904,20 @@ type box struct {
 	stickyRightSet  bool
 	stickyBottomSet bool
 	stickyLeftSet   bool
+	// posSeqBase and posSeq are the positioned numbering this box got in the
+	// full layout: the counter before it and its own number (0 when it is not
+	// positioned). A standalone relayout reuses them so the ops it splices in
+	// sort against the untouched ops with the same numbers. posSeqSet is
+	// false for a box no full layout has numbered.
+	posSeqBase, posSeq int32
+	posSeqSet          bool
 	// opStart/opEnd bound the inclusive range of e.ops indices that this
 	// box's subtree emitted. opEnd < opStart means the box emitted nothing
 	// (e.g. boxes built during a noEmit measure pass).
 	opStart, opEnd int
+	// indentSpent is set once the block's first line has taken text-indent, so
+	// a later inline run (after a <br> split) does not indent again.
+	indentSpent bool
 	// deferredChrome holds the box's deferred chrome op slice (plus any rare
 	// extra slices) so shiftBoxOps can translate subtree chrome in O(subtree)
 	// without scanning the global engine.deferredChrome list.
@@ -1998,6 +1961,9 @@ type box struct {
 	// it so the margin and padding it reports match the geometry.
 	spacing       *ResolvedStyle
 	firstBaseline float64
+	// lastBaseline is the baseline of the last line the box emitted; a flex
+	// row aligns on it when the item sets baseline-source: last.
+	lastBaseline float64
 	// table cells
 	col, span int
 	row       int // owning table row index, set once at placement
@@ -2067,6 +2033,7 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 		e.beginMeasureFloats()
 	}
 
+	e.zItemOK = e.parentIsFlexOrGrid(node)
 	scope := e.pushZ(sty, sty)
 	// Ancestor transforms only (own transform does not change this box's CB).
 	underXformCB := e.transformCBDepth > 0
@@ -2081,7 +2048,7 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 
 	if boxNode != nil {
 		boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
-		e.finishBuiltBox(boxNode, sty, underXformCB)
+		e.finishBuiltBox(boxNode, sty, availW, underXformCB)
 	}
 
 	if e.maxRotatedRunW < previousRotatedRunW {
@@ -2106,13 +2073,10 @@ func (e *engine) buildDisplayBox(
 ) *box {
 	var boxNode *box
 
-	switch node.Name {
-	case cssTagImg:
-		boxNode = e.buildImage(node, *sty, posX, posY, true)
-	case cssTagSVG:
-		boxNode = e.buildInlineSVG(node, *sty, posX, posY, true)
-	case "hr":
-		boxNode = e.buildHR(node, *sty, availW, posX, posY)
+	// An absolute or fixed replaced element is placed by buildOutOfFlow, which
+	// builds the replaced box and then moves it to its offsets.
+	if !isOutOfFlowNode(node, sty) {
+		boxNode = e.buildReplacedBox(node, sty, availW, posX, posY)
 	}
 	// Out-of-flow positioning wraps the display type so fixed/absolute flex
 	// and grid containers still get the right formatting context.
@@ -2135,9 +2099,9 @@ func (e *engine) buildDisplayBox(
 
 // finishBuiltBox applies position post-processing to a built box: relative
 // offset, sticky tagging, and the viewport-fixed op stamp.
-func (e *engine) finishBuiltBox(boxNode *box, sty *ResolvedStyle, underXformCB bool) {
+func (e *engine) finishBuiltBox(boxNode *box, sty *ResolvedStyle, availW float64, underXformCB bool) {
 	if sty.Position == positionRelative {
-		e.applyRelativeOffset(boxNode)
+		e.applyRelativeOffset(boxNode, availW)
 	}
 
 	if sty.Position == positionSticky {
@@ -2226,6 +2190,10 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 		curY = applyCheckboxAutoSize(e, *style, boxNode, curY)
 	}
 
+	if fieldW, ok := e.fieldSizingContentWidth(node, style); ok {
+		boxNode.w = fieldW
+	}
+
 	previousCB, _ := e.setFlowCB(style)
 	// The synthetic document box has an auto height, so setFlowCB drops the
 	// viewport. The html element's containing block is that viewport.
@@ -2261,7 +2229,6 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 
 	boxNode.height = e.applyHeightConstraintsWithCB(heightStyle,
 		e.borderBoxBottom(heightStyle, curY), e.containingBlockHeight())
-	applyElementZoomBorderBox(boxNode, style)
 	e.paintWidgetControl(node, style, boxNode, widget, chkWidget, posY)
 
 	e.paintPositionedPseudo(node, style, boxNode, pseudoBefore)
@@ -2296,8 +2263,8 @@ func (e *engine) finishBlockWritingAndMarker(
 	}
 
 	// list marker (outside the principal box content — in the marker area)
-	if node.Name == "li" && boxNode.firstBaseline > 0 {
-		e.emitListMarker(node, style, contentX, boxNode.firstBaseline)
+	if (node.Name == "li" || style.Display == displayListItem) && boxNode.firstBaseline > 0 {
+		e.emitListMarker(node, style, boxNode, contentX)
 	}
 
 	return curY
@@ -2615,6 +2582,13 @@ func resolveUsedHeight(sty *ResolvedStyle, cbH float64, engN *engine) (float64, 
 // (caller passes viewportFixed=false). Fixed ops are marked by build().
 func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, y float64, viewportFixed bool) *box {
 	cbX, cbY, cbW := x, y, availW
+	staticX, staticY := x, y
+
+	if e.absStaticSet {
+		staticX, staticY = e.absStaticX, e.absStaticY
+		e.absStaticSet = false
+	}
+
 	if viewportFixed {
 		cbX, cbY = 0, 0
 
@@ -2628,6 +2602,15 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	chromeFrom := len(e.deferredChrome)
 
 	cbH := e.absCBHeights[node]
+	heightKnown := !e.absCBHeightUnknown
+	e.absCBHeightUnknown = false
+
+	if viewportFixed {
+		cbH, heightKnown = e.opts.Height, true
+	}
+
+	// Percentage offsets resolve against the containing-block padding box.
+	sty = e.styleWithResolvedInsets(sty, cbW, cbH, heightKnown)
 
 	// CSS 2.1 §10.6.4: an absolutely positioned box with auto height and
 	// both top and bottom set stretches to fill the containing block (see
@@ -2642,21 +2625,32 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 
 	buildW := e.absoluteBuildWidth(node, sty, cbW)
 
-	boxNode := e.buildInFlowDisplay(node, sty, buildW, cbX, cbY)
+	boxNode := e.buildReplacedBox(node, sty, buildW, cbX, cbY)
+	if boxNode == nil {
+		boxNode = e.buildInFlowDisplay(node, sty, buildW, cbX, cbY)
+	}
+
 	if boxNode == nil {
 		return nil
 	}
 
 	boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
 
-	absX := cbX
-	if !sty.positioning().LeftAuto {
+	absX := staticX
+	if viewportFixed {
+		absX = cbX
+	}
+
+	// Over-constrained (both set): left wins in ltr, right wins in rtl.
+	rtlRight := sty.positioning().Direction == cssDirectionRTL && !sty.positioning().RightAuto
+
+	if !sty.positioning().LeftAuto && !rtlRight {
 		absX = cbX + e.scalePt(sty.positioning().Left)
 	} else if !sty.positioning().RightAuto {
 		absX = cbX + cbW - boxNode.w - e.scalePt(sty.positioning().Right)
 	}
 
-	absY := e.resolveAbsY(sty, boxNode, cbY, viewportFixed, cbH)
+	absY := e.resolveAbsY(sty, boxNode, cbY, staticY, viewportFixed, cbH)
 
 	dx, dy := absX-boxNode.x, absY-boxNode.y
 	boxNode.x, boxNode.y = absX, absY
@@ -2734,13 +2728,17 @@ func (e *engine) absoluteBuildWidth(node *html.Node, sty *ResolvedStyle, cbW flo
 // resolveAbsY places the out-of-flow box vertically: top wins, then bottom
 // (fixed resolves against the viewport bottom; absolute uses the containing
 // block's bottom when its deferred height is known).
-func (e *engine) resolveAbsY(sty *ResolvedStyle, boxNode *box, cbY float64, viewportFixed bool, cbH float64) float64 {
+func (e *engine) resolveAbsY(sty *ResolvedStyle, boxNode *box, cbY, staticY float64, viewportFixed bool, cbH float64) float64 {
 	if !sty.positioning().TopAuto {
 		return cbY + e.scalePt(sty.positioning().Top)
 	}
 
 	if sty.positioning().BottomAuto {
-		return cbY
+		if viewportFixed {
+			return cbY
+		}
+
+		return staticY
 	}
 
 	if viewportFixed {

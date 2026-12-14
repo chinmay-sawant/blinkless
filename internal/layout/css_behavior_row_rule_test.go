@@ -236,8 +236,8 @@ func TestBehaviorRowRuleVisibilityAround(t *testing.T) {
 		t.Fatalf("between lines = %d, want 1", len(between))
 	}
 
-	if len(around) != 3 {
-		t.Fatalf("around lines = %d, want the gap plus the two content edges", len(around))
+	if len(around) != 1 {
+		t.Fatalf("around lines = %d, want the single gap line (outer edges never paint)", len(around))
 	}
 }
 
@@ -372,4 +372,31 @@ func columnRuleIndex(res *Result) int {
 	}
 
 	return -1
+}
+
+// TestBehaviorRowRuleVisibilityEmptyMiddleRow: with the middle row
+// empty, between paints no row lines (every gap touches the empty
+// row) while around and all paint both gap lines.
+func TestBehaviorRowRuleVisibilityEmptyMiddleRow(t *testing.T) {
+	t.Parallel()
+
+	doc := func(vis string) string {
+		return `<html style="margin:0"><body style="margin:0">` +
+			`<div id="g" style="display:grid;width:100px;grid-template-columns:100px;` +
+			`grid-template-rows:50px 50px 50px;row-gap:20px;row-rule:3px solid #c00;` +
+			`row-rule-visibility-items:` + vis + `">` +
+			`<div id="a" style="grid-row:1;height:50px"></div>` +
+			`<div id="b" style="grid-row:3;height:50px"></div>` +
+			`</div></body></html>`
+	}
+
+	if got := rowRuleRedStrokes(layoutHTML(t, doc("between")), pxToPt(3)); len(got) != 0 {
+		t.Errorf("between lines = %d, want 0", len(got))
+	}
+
+	for _, vis := range []string{"around", "all"} {
+		if got := rowRuleRedStrokes(layoutHTML(t, doc(vis)), pxToPt(3)); len(got) != 2 {
+			t.Errorf("%s lines = %d, want 2", vis, len(got))
+		}
+	}
 }

@@ -63,6 +63,11 @@ type MaskBorder struct {
 	// Mode is "alpha" or "luminance". It is stored, not baked into
 	// ImageBytes; only the first-wave SVG mask preprocessing bakes a mode.
 	Mode string
+
+	// sliceSpec keeps the raw mask-border-slice text for a gradient source.
+	// A gradient has no intrinsic size, so its slice resolves against the
+	// border-box once the box is known (composeMaskBorderOnGroup).
+	sliceSpec string
 }
 
 // normalizeWebkitMaskBoxImageAlias maps the six -webkit-mask-box-image*
@@ -150,9 +155,10 @@ func (e *engine) maskBorderDescriptor(style *ResolvedStyle) *MaskBorder {
 		Width:       thick,
 	}
 	descriptor.Slice, descriptor.SliceFill = maskBorderUsedSlice(style.effects().MaskBorderSlice, layer)
+	descriptor.sliceSpec = style.effects().MaskBorderSlice
 	descriptor.Outset = borderImageOutset(
 		parseBorderImageDimensionFour(style.effects().MaskBorderOutset, style.FontSize),
-		thick,
+		thick, borderWidthsOf(style),
 	)
 
 	return descriptor
@@ -375,17 +381,17 @@ func maskBorderDeclarationAccepted(prop, value string) (bool, bool) {
 }
 
 // maskBorderSourceValueAccepted mirrors the descriptor reader: none, a url(),
-// or an image-set() whose chosen candidate is a url(). Gradients are rejected
-// until the mask-source ledger accepts them, so a gradient cannot replace an
-// earlier resolvable source.
+// a CSS gradient, or an image-set() whose chosen candidate is a url(). A
+// gradient has no bytes at descriptor time; maskBorderWithGradient rasterizes
+// it once the border-box size is known.
 func maskBorderSourceValueAccepted(value string) bool {
 	trimmed := strings.TrimSpace(value)
 	if strings.EqualFold(trimmed, cssDisplayNone) {
 		return true
 	}
 
-	if isGradientFunc(trimmed) {
-		return false
+	if isGradientFunc(strings.ToLower(trimmed)) {
+		return true
 	}
 
 	if chosen, ok := maskImageSetChoice(trimmed); ok {

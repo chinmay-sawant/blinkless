@@ -174,7 +174,7 @@ func (s *inlineStream) segmentFrom(prefix []inlineItem) []inlineItem {
 func (e *engine) packInlineLineStream(
 	stream *inlineStream, line []inlineItem, prevAvoidInside bool,
 	lineX, lineW, leftY, contentX, contentW float64,
-	floats *floatState, inside *shapeExclusion, allowHyphen bool,
+	floats *floatState, inside *shapeExclusion, allowHyphen, limitLast bool,
 ) ([]inlineItem, float64, float64, float64) {
 	lineAdv := 0.0
 	prevAvoid := prevAvoidInside
@@ -197,7 +197,28 @@ func (e *engine) packInlineLineStream(
 			}
 		}
 
-		if allowHyphen {
+		// shape-inside: an item the line is too narrow for (or a line that sits
+		// outside the contour) moves down to a line where the shape is wide
+		// enough, instead of being cut in two or set outside the shape.
+		if inside != nil && lineAdv == 0 && item.marginL+item.w+item.marginR > lineW+1e-6 {
+			if nY, nX, nW, ok := e.insideFitLine(
+				floats, inside, contentX, contentW, lineX, lineW, leftY,
+				item.marginL+item.w+item.marginR, maxY(item.h/8, 0.5),
+			); ok {
+				leftY, lineX, lineW = nY, nX, nW
+				remain = lineW
+			}
+		}
+
+		canHyphen := allowHyphen
+		if canHyphen && limitLast {
+			_, nextW := e.lineBounds(floats, inside, contentX, contentW, leftY+maxY(item.h, 1))
+			if stream.tailFits(nextW+1e-6, 0) {
+				canHyphen = false
+			}
+		}
+
+		if canHyphen {
 			if parts := e.maybeSplitHyphen(*item, remain, lineW); len(parts) > 1 {
 				stream.replaceFront(parts)
 				item = stream.peek()
@@ -212,6 +233,18 @@ func (e *engine) packInlineLineStream(
 
 		adv := item.marginL + item.w + item.marginR
 		if lineAdv > 0 && lineAdv+adv > lineW+1e-6 {
+			// Hanging-punctuation force-end (text_lines_tail.go): the
+			// trailing mark may hang outside the line, so its advance does
+			// not force this item to wrap. Allow-end gets no packing credit.
+			if stream.forceEndCredit(e, lineAdv, adv, lineW) > 0 {
+				popped := stream.pop()
+				line = append(line, popped)
+				prevAvoid = popped.avoidInside
+				lineAdv += adv
+
+				continue
+			}
+
 			if len(line) > 0 && e.wrapBreakGluesPair(line[len(line)-1], *item, adv) {
 				popped := stream.pop()
 				line = append(line, popped)
@@ -221,7 +254,7 @@ func (e *engine) packInlineLineStream(
 				continue
 			}
 
-			if allowHyphen {
+			if canHyphen {
 				if parts := e.maybeSplitHyphen(*item, remain, lineW); len(parts) > 1 {
 					stream.replaceFront(parts)
 					item = stream.peek()
@@ -351,6 +384,13 @@ func (e *engine) preferFloatClearForTailStream(
 	}
 
 	if rem > contentW+1 {
+		return lineY, false
+	}
+
+	// Only drop an orphan tail below a float once at least two lines have
+	// already wrapped beside it; on short floats (or line 2 of any float),
+	// keep wrapping beside the float instead of leaving an empty vertical gap.
+	if lineY-floats.activeTop(lineY) < estLH*2-floatClearEpsilon {
 		return lineY, false
 	}
 

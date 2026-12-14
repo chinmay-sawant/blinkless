@@ -141,7 +141,9 @@ func expandGapRuleDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 	case "rule-break":
 		return duplicateGapLonghand(value, rowRuleBreakAccepted, "column-rule-break", "row-rule-break")
 	case "rule-visibility-items":
-		return aliasGapLonghand(value, rowRuleVisibilityAccepted, "row-rule-visibility-items")
+		return duplicateGapLonghand(
+			value, rowRuleVisibilityAccepted, "column-rule-visibility-items", "row-rule-visibility-items",
+		)
 	case "row-rule-inset-cap":
 		return expandInsetPair(value, "row-rule-inset-cap-start", "row-rule-inset-cap-end")
 	case "row-rule-inset-junction":
@@ -296,14 +298,6 @@ func duplicateGapLonghand(
 		{prop: columnProp, val: value},
 		{prop: rowProp, val: value},
 	}, true
-}
-
-func aliasGapLonghand(value string, accept func(string) bool, prop string) ([]logicalPropDecl, bool) {
-	if !accept(value) {
-		return nil, false
-	}
-
-	return []logicalPropDecl{{prop: prop, val: strings.TrimSpace(value)}}, true
 }
 
 func expandInsetPair(value, startProp, endProp string) ([]logicalPropDecl, bool) {

@@ -497,6 +497,10 @@ func relayoutStripIDs(ops []Op) []Op {
 
 	for index := range out {
 		out[index].ID = 0
+		// A standalone subtree build numbers its positioned elements from
+		// its own counter, so the sequence differs from a full layout while
+		// the relative order of the patched ops stays the same.
+		out[index].PositionedSeq = 0
 	}
 
 	return out

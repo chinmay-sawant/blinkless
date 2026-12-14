@@ -217,3 +217,62 @@ func textOpsContain(res *Result, needle string) bool {
 
 	return false
 }
+
+func TestHyphenateLimitLastBlocksPenultimateBreak(t *testing.T) {
+	t.Parallel()
+
+	doc := func(limit, hyphens, text string) *Result {
+		return layoutHTML(t, `<html><body style="margin:0">`+
+			`<div style="width:86px;padding:4px 6px;border:1px solid #94a3b8;box-sizing:border-box;`+
+			`font-size:8.5pt;line-height:1.25;hyphens:`+hyphens+`;hyphenate-limit-last:`+limit+`;">`+
+			text+`</div></body></html>`)
+	}
+
+	allow := doc("none", "manual", "A deter\u00ADmination")
+	block := doc("always", "manual", "A deter\u00ADmination")
+
+	if !textOpsContain(allow, "-") {
+		t.Fatalf("hyphenate-limit-last:none should break at soft hyphen, got %v", opsOfKind(allow, OpText))
+	}
+
+	if textOpsContain(block, "-") {
+		t.Fatalf("hyphenate-limit-last:always should suppress hyphenation before last line, got %v", opsOfKind(block, OpText))
+	}
+
+	if !textOpsContain(block, "determination") {
+		t.Fatalf("hyphenate-limit-last:always should keep whole word on last line, got %v", opsOfKind(block, OpText))
+	}
+
+	autoAllow := doc("none", "auto", "A determination")
+	autoBlock := doc("always", "auto", "A determination")
+
+	if !textOpsContain(autoAllow, "-") {
+		t.Fatalf("hyphens:auto with hyphenate-limit-last:none should hyphenate, got %v", opsOfKind(autoAllow, OpText))
+	}
+
+	if textOpsContain(autoBlock, "-") {
+		t.Fatalf("hyphens:auto with hyphenate-limit-last:always should suppress penultimate hyphenation, got %v", opsOfKind(autoBlock, OpText))
+	}
+}
+
+func TestHyphenateLimitZoneRejectsLargeSlack(t *testing.T) {
+	t.Parallel()
+
+	doc := func(zone string) *Result {
+		return layoutHTML(t, `<html><body style="margin:0">`+
+			`<div style="width:94px;padding:4px 6px;border:1px solid #94a3b8;box-sizing:border-box;`+
+			`font-size:8.5pt;line-height:1.25;hyphens:manual;hyphenate-limit-zone:`+zone+`;">`+
+			"An extra\u00ADordinary word.</div></body></html>")
+	}
+
+	zeroZone := doc("0%")
+	fivePct := doc("5%")
+
+	if !textOpsContain(zeroZone, "extra-") {
+		t.Fatalf("hyphenate-limit-zone:0%% should allow soft hyphen break, got %v", opsOfKind(zeroZone, OpText))
+	}
+
+	if textOpsContain(fivePct, "extra-") {
+		t.Fatalf("hyphenate-limit-zone:5%% should reject soft hyphen break leaving large slack, got %v", opsOfKind(fivePct, OpText))
+	}
+}

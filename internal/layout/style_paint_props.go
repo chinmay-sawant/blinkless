@@ -502,10 +502,6 @@ func setStringSetCustom(style *ResolvedStyle, value string) {
 
 	used, ok := canonicalStringSet(value)
 	if !ok {
-		if style.CustomProps != nil {
-			delete(style.CustomProps, stringSetCustomKey)
-		}
-
 		return
 	}
 
@@ -655,6 +651,12 @@ func ensureGeneratedMap(style *ResolvedStyle) {
 func applyListStyleImageValue(style *ResolvedStyle, value string) {
 	if url, ok := firstCSSUrl(value); ok {
 		style.editContent().ListStyleImage = url
+
+		return
+	}
+
+	if trimmed := strings.TrimSpace(value); isGradientFunc(trimmed) {
+		style.editContent().ListStyleImage = trimmed
 
 		return
 	}

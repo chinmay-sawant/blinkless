@@ -44,6 +44,11 @@ type floatState struct {
 	// instead of the rectangular leftEdge/rightEdge for that side.
 	leftShape  *shapeExclusion
 	rightShape *shapeExclusion
+	// band is the height of the line being placed. A shape-outside contour is
+	// sampled across it, so a line that starts above a circle's widest point
+	// does not run into the part of the curve that bulges out below its top.
+	// 0 samples the line top only.
+	band float64
 }
 
 func newFloatState(contentX, contentW float64) floatState {
@@ -161,6 +166,8 @@ func (f *floatState) placeRight(fbox *box, bottom, margL float64) {
 	f.hasRight = true
 }
 
+const floatEdgeEpsilon = 1e-6
+
 // exclusion returns the in-flow content origin and width at canvas y = y+cy
 // after subtracting active float intrusion from the caller's content box
 // (contentX/contentW). Float edges are canvas-absolute. When a side has a
@@ -170,9 +177,9 @@ func (f *floatState) exclusion(contentX, contentW, y, cy float64) (float64, floa
 	outX, outW := contentX, contentW
 	top := y + cy
 
-	if f.hasLeft && f.leftBottom > top {
+	if f.hasLeft && f.leftBottom > top+floatEdgeEpsilon {
 		if f.leftShape != nil {
-			if edge, ok := f.leftShape.rightEdgeAt(top); ok && edge > outX {
+			if edge, ok := f.leftShape.bandRightEdge(top, f.band); ok && edge > outX {
 				outW -= edge - outX
 				outX = edge
 			}
@@ -182,10 +189,10 @@ func (f *floatState) exclusion(contentX, contentW, y, cy float64) (float64, floa
 		}
 	}
 
-	if f.hasRight && f.rightBottom > top {
+	if f.hasRight && f.rightBottom > top+floatEdgeEpsilon {
 		limit := f.rightEdge
 		if f.rightShape != nil {
-			if edge, ok := f.rightShape.leftEdgeAt(top); ok {
+			if edge, ok := f.rightShape.bandLeftEdge(top, f.band); ok {
 				limit = edge
 			} else {
 				limit = contentX + contentW // no intrusion at this y
@@ -202,6 +209,20 @@ func (f *floatState) exclusion(contentX, contentW, y, cy float64) (float64, floa
 	}
 
 	return outX, outW
+}
+
+// activeTop returns the highest top edge among floats still active at top.
+func (f *floatState) activeTop(top float64) float64 {
+	res := top
+	if f.hasLeft && f.leftBottom > top+floatEdgeEpsilon && f.leftTop < res {
+		res = f.leftTop
+	}
+
+	if f.hasRight && f.rightBottom > top+floatEdgeEpsilon && f.rightTop < res {
+		res = f.rightTop
+	}
+
+	return res
 }
 
 // clearY returns the canvas Y just past any float that still shortens the

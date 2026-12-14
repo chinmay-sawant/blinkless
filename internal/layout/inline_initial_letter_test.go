@@ -238,51 +238,67 @@ func TestInitialLetterAlignHangingShiftsY(t *testing.T) {
 	}
 }
 
-func TestInitialLetterWrapNoneDoesNotExclude(t *testing.T) {
+// Every initial-letter-wrap keyword excludes beside the letter without
+// letting body text print on top of the letter, and the four keywords
+// (none, first, all, grid) produce distinct CSS Inline 3 wrap geometry.
+func TestInitialLetterWrapKeywordsDiverge(t *testing.T) {
 	t.Parallel()
 
-	noneRes := layoutDropCap(t, "initial-letter-wrap: none;")
-	firstRes := layoutDropCap(t, "initial-letter-wrap: first;")
-	allRes := layoutDropCap(t, "initial-letter-wrap: all;")
+	noneRes := layoutDropCap(t, "margin-right: 6pt;\n  initial-letter-wrap: none;")
+	firstRes := layoutDropCap(t, "margin-right: 6pt;\n  initial-letter-wrap: first;")
+	allRes := layoutDropCap(t, "margin-right: 6pt;\n  initial-letter-wrap: all;")
+	gridRes := layoutDropCap(t, "margin-right: 6pt;\n  initial-letter-wrap: grid;")
 
 	noneLetter, noneBody := collectDropCapHits(t, noneRes)
 	firstLetter, firstBody := collectDropCapHits(t, firstRes)
 	allLetter, allBody := collectDropCapHits(t, allRes)
+	gridLetter, gridBody := collectDropCapHits(t, gridRes)
 
-	noneX := noneBody[0].x
-	firstX := firstBody[0].x
-	allX := allBody[0].x
-
-	if noneX > noneLetter.x+2 {
-		t.Fatalf("wrap:none first body x=%.1f is beside letter x=%.1f; none must not exclude",
-			noneX, noneLetter.x)
+	// None of the wrap modes may overlap the drop cap.
+	for name, tc := range map[string]struct {
+		letter initialLetterHit
+		body   []initialLetterHit
+	}{
+		"none":  {noneLetter, noneBody},
+		"first": {firstLetter, firstBody},
+		"all":   {allLetter, allBody},
+		"grid":  {gridLetter, gridBody},
+	} {
+		if tc.body[0].x <= tc.letter.x+2 {
+			t.Errorf("wrap:%s first body x=%.1f is not right of letter x=%.1f", name, tc.body[0].x, tc.letter.x)
+		}
 	}
 
-	if allX <= allLetter.x+2 {
-		t.Fatalf("wrap:all first body x=%.1f not to the right of letter x=%.1f", allX, allLetter.x)
+	// wrap:first pulls line 1 inward to the glyph ink edge (closer than none's
+	// margin box), while line 2+ stays at the margin box matching none.
+	if firstBody[0].x >= noneBody[0].x-1 {
+		t.Errorf("wrap:first line-1 x=%.2f should tuck closer than wrap:none x=%.2f",
+			firstBody[0].x, noneBody[0].x)
 	}
 
-	if firstX <= firstLetter.x+2 {
-		t.Fatalf("wrap:first first body x=%.1f not to the right of letter x=%.1f",
-			firstX, firstLetter.x)
-	}
-
+	noneLater := laterLineX(noneBody, noneBody[0].y)
 	firstLater := laterLineX(firstBody, firstBody[0].y)
 	allLater := laterLineX(allBody, allBody[0].y)
 
-	if firstLater < 0 || allLater < 0 {
-		t.Fatalf("need a later body line; first later=%.1f all later=%.1f firstHits=%v allHits=%v",
-			firstLater, allLater, firstBody, allBody)
+	if noneLater < 0 || firstLater < 0 || allLater < 0 {
+		t.Fatalf("expected wrapped later lines; none=%.2f first=%.2f all=%.2f", noneLater, firstLater, allLater)
 	}
 
-	if firstLater > firstLetter.x+2 {
-		t.Fatalf("wrap:first later-line x=%.1f still excluded (letter x=%.1f); first is first line only",
-			firstLater, firstLetter.x)
+	if diff := firstLater - noneLater; diff < -0.5 || diff > 0.5 {
+		t.Errorf("wrap:first later-line x=%.2f should match wrap:none margin box x=%.2f", firstLater, noneLater)
 	}
 
-	if allLater <= allLetter.x+2 {
-		t.Fatalf("wrap:all later-line x=%.1f not excluded (letter x=%.1f); all covers overlapping lines",
-			allLater, allLetter.x)
+	// wrap:all follows the glyph contour on every line; for capital T the
+	// lower stem is much narrower than the top crossbar.
+	if allLater >= noneLater-2 {
+		t.Errorf("wrap:all later-line x=%.2f should hug T's stem closer than wrap:none x=%.2f",
+			allLater, noneLater)
+	}
+
+	// wrap:grid rounds the rectangular exclusion up to a 1em grid multiple, so
+	// it is at least as wide as none.
+	if gridBody[0].x+0.01 < noneBody[0].x {
+		t.Errorf("wrap:grid x=%.2f should be >= wrap:none x=%.2f", gridBody[0].x, noneBody[0].x)
 	}
 }
 

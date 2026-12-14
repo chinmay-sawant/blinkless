@@ -1,21 +1,39 @@
 package layout
 
-// initial-letter drop-cap lite (CSS Inline 3).
+import (
+	"math"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// initial-letter drop-cap (CSS Inline 3).
 //
 // Authoring rule: put initial-letter on a real leading element (e.g.
 // <span class="drop">T</span>ext...). The CSS selector parser rejects
 // :first-letter, so the engine does not synthesize a first-letter box.
 //
 // Model: the sized letter is taken out of the inline stream and painted at
-// the content origin. initial-letter-wrap chooses the rectangular exclusion:
-// none = no side wrap, first = first line only, all/grid = every overlapping
-// sink line. initial-letter-align picks the vertical metric (alphabetic,
-// hanging, leading, ideographic). Both require initial-letter: N on the
-// same element; :first-letter is not synthesized.
+// the content origin. Body text wraps beside it across the sink lines
+// according to initial-letter-wrap:
+//   - none: rectangular margin box of the initial letter
+//   - first: first line hugs the glyph ink contour (when body text does not
+//     start with whitespace); remaining sink lines clear the margin box
+//   - all / <length-percentage>: every sink line hugs the glyph ink contour
+//     plus margin-right (or the given length/percentage)
+//   - grid: rectangular exclusion snapped up to a multiple of the body 1em grid
+//
+// initial-letter-align picks the vertical metric (alphabetic, hanging,
+// leading, ideographic). It needs initial-letter: N on the same element;
+// :first-letter is not synthesized.
 
-// initialLetterCapRatio is the synthesized Latin cap-height fraction of the
-// sized letter box. Alphabetic hanging uses this as the ascent.
-const initialLetterCapRatio = 0.8
+// A body line puts its cap top initialLetterCapTop of a line below the line
+// top and its cap height spans initialLetterBodyCap of a line. The drop cap's
+// cap top lines up with the first, and its baseline with the Nth line's.
+const (
+	initialLetterCapTop  = 0.2
+	initialLetterBodyCap = 0.6
+)
 
 // prepareInitialLetter extracts and sizes a leading initial-letter run.
 // Returns (letter items, remaining items, ok).
@@ -75,11 +93,13 @@ func (e *engine) sizeInitialLetterRun(letter []inlineItem, blockStyle, letterSty
 		size = 1
 	}
 
-	// Cap-height ≈ 0.7em; size N lines → font-size ≈ N * lineH / 0.7.
+	// Cap-height ≈ 0.7em. The cap runs from the first line's cap top to the
+	// Nth line's baseline, so size N is (N-1) lines plus a body cap height
+	// (initialLetterBodyCap of a line), not N whole lines.
 	const capRatio = 0.7
 
 	targetH := size * parentLH
-	newFont := targetH / capRatio / e.scale
+	newFont := ((size-1)*parentLH + initialLetterBodyCap*parentLH) / capRatio / e.scale
 
 	if newFont < letterStyle.FontSize {
 		newFont = letterStyle.FontSize * size
@@ -162,39 +182,27 @@ func initialLetterAlignOffset(align string, letterH, parentLH float64) float64 {
 	}
 }
 
-// initialLetterExclusionHeight is the rectangular wrap band. none is 0 (no
-// side wrap); first is one line; all/grid and stored <length> cover the sink.
+// initialLetterExclusionHeight is the vertical span of the drop-cap exclusion:
+// the sink lines it covers.
 func initialLetterExclusionHeight(sty *ResolvedStyle, parentLH float64) float64 {
 	if sty == nil || parentLH <= 0 {
 		return 0
 	}
 
-	wrap := sty.inlineText().InitialLetterWrap
-	if wrap == "" {
-		wrap = initialLetterWrapNone
+	sink := initialLetterSinkLines(sty)
+	if sink < 1 {
+		sink = 1
 	}
 
-	switch wrap {
-	case initialLetterWrapNone:
-		return 0
-	case initialLetterWrapFirst:
-		return parentLH
-	default:
-		// all, grid, and stored <length-percentage>: rectangular sink band.
-		sink := initialLetterSinkLines(sty)
-		if sink < 1 {
-			sink = 1
-		}
-
-		return float64(sink) * parentLH
-	}
+	return float64(sink) * parentLH
 }
 
 // placeInitialLetter paints the sized letter at the content origin using the
-// chosen align metric, then records a rectangular left exclusion whose height
-// follows initial-letter-wrap (none/first/all).
+// chosen align metric, then records a left exclusion shaped according to
+// initial-letter-wrap (none / first / all / grid / <length-percentage>).
 func (e *engine) placeInitialLetter(
-	boxNode *box, letter []inlineItem, contentX, lineY, parentLH float64, floats *floatState,
+	boxNode *box, blockStyle *ResolvedStyle, letter, rest []inlineItem,
+	contentX, lineY, parentLH float64, floats *floatState,
 ) float64 {
 	if len(letter) == 0 {
 		return 0
@@ -208,7 +216,7 @@ func (e *engine) placeInitialLetter(
 	}
 
 	if parentLH <= 0 {
-		parentLH = e.surroundingLineHeight(nil, sty) * e.scale
+		parentLH = e.surroundingLineHeight(blockStyle, sty) * e.scale
 	}
 
 	align := initialLetterAlignAlpha
@@ -217,10 +225,17 @@ func (e *engine) placeInitialLetter(
 	}
 
 	letterTop := lineY + initialLetterAlignOffset(align, letter[0].h, parentLH)
-	ascent := letter[0].h * initialLetterCapRatio
+	sinkLines := sty.inlineText().InitialLetterSize
+	if sinkLines < 1 {
+		sinkLines = 1
+	}
+
+	ascent := (initialLetterCapTop + (sinkLines - 1) + initialLetterBodyCap) * parentLH
 	baseline := letterTop + ascent
 
 	leftX := contentX
+	glyphOriginX := contentX + letter[0].marginL
+
 	for i := range letter {
 		leftX += letter[i].marginL
 		e.emitLineItems(boxNode, letter[i:i+1], leftX, baseline, parentLH, letterTop, 0)
@@ -229,11 +244,191 @@ func (e *engine) placeInitialLetter(
 
 	bandH := initialLetterExclusionHeight(sty, parentLH)
 	if floats != nil && bandH > 0 && letterW > 0 {
+		exclusionW, shape := e.initialLetterWrapExclusion(
+			blockStyle, sty, letter, rest, contentX, glyphOriginX, lineY, baseline, letterW, bandH, parentLH,
+		)
 		fbox := &box{
-			x: contentX, y: lineY, w: letterW, height: bandH,
+			x: contentX, y: lineY, w: exclusionW, height: bandH,
 		}
-		floats.place(floatLeft, fbox, 0, 0, nil)
+		floats.place(floatLeft, fbox, 0, 0, shape)
 	}
 
 	return letterW
+}
+
+const initialLetterContourRows = 48
+
+// initialLetterWrapExclusion resolves initial-letter-wrap into either a
+// rectangular exclusion width (none / grid) or a per-scanline contour mask
+// (first / all / <length-percentage>).
+func (e *engine) initialLetterWrapExclusion(
+	blockStyle, sty *ResolvedStyle, letter, rest []inlineItem,
+	contentX, glyphOriginX, lineY, baseline, letterW, bandH, parentLH float64,
+) (float64, *shapeExclusion) {
+	wrap := initialLetterWrapNone
+	if sty != nil && sty.inlineText().InitialLetterWrap != "" {
+		wrap = sty.inlineText().InitialLetterWrap
+	}
+
+	switch wrap {
+	case initialLetterWrapNone:
+		return letterW, nil
+	case initialLetterWrapGrid:
+		step := e.initialLetterGridStep(blockStyle, sty)
+		if step > 0 {
+			return math.Ceil(letterW/step) * step, nil
+		}
+
+		return letterW, nil
+	case initialLetterWrapFirst:
+		if initialLetterRestStartsWithSpace(rest) {
+			return letterW, nil
+		}
+
+		shape := e.initialLetterContourShape(
+			sty, letter, contentX, glyphOriginX, lineY, baseline, letterW, bandH, parentLH, true, 0,
+		)
+
+		return letterW, shape
+	case initialLetterWrapAll:
+		marginR := letter[len(letter)-1].marginR
+		shape := e.initialLetterContourShape(
+			sty, letter, contentX, glyphOriginX, lineY, baseline, letterW, bandH, parentLH, false, marginR,
+		)
+
+		return letterW, shape
+	default:
+		// <length-percentage>: contour expanded by the specified distance.
+		extra := letter[len(letter)-1].marginR
+		if dist, ok := resolveShapeLength(wrap, letterW, sty.FontSize, e.scale); ok && dist >= 0 {
+			extra = dist
+		}
+
+		shape := e.initialLetterContourShape(
+			sty, letter, contentX, glyphOriginX, lineY, baseline, letterW, bandH, parentLH, false, extra,
+		)
+
+		return letterW, shape
+	}
+}
+
+func (e *engine) initialLetterGridStep(blockStyle, letterStyle *ResolvedStyle) float64 {
+	if blockStyle != nil && blockStyle.FontSize > 0 {
+		return blockStyle.FontSize * e.scale
+	}
+
+	if letterStyle != nil && letterStyle.FontSize > 0 {
+		return letterStyle.FontSize * e.scale
+	}
+
+	return 0
+}
+
+func initialLetterRestStartsWithSpace(rest []inlineItem) bool {
+	for i := range rest {
+		it := rest[i]
+		if it.forceBreak || it.img || it.blockBox != nil || it.text == "" {
+			continue
+		}
+
+		r, _ := utf8.DecodeRuneInString(it.text)
+
+		return unicode.IsSpace(r)
+	}
+
+	return false
+}
+
+func (e *engine) initialLetterContourShape(
+	sty *ResolvedStyle, letter []inlineItem,
+	contentX, glyphOriginX, lineY, baseline, letterW, bandH, parentLH float64,
+	firstLineOnly bool, extraGap float64,
+) *shapeExclusion {
+	if sty == nil || len(letter) == 0 || bandH <= 0 {
+		return nil
+	}
+
+	txt := strings.TrimSpace(transformInlineText(letter[len(letter)-1].text, sty.inlineText().TextTransform))
+	if txt == "" {
+		return nil
+	}
+
+	lastRune, _ := utf8.DecodeLastRuneInString(txt)
+	if lastRune == utf8.RuneError {
+		return nil
+	}
+
+	primary := e.faceFor(sty)
+	if primary == nil {
+		primary = e.font
+	}
+
+	if primary == nil {
+		return nil
+	}
+
+	sizePt := usedFontSize(sty, primary) * e.scale
+	profile, hit := primary.GlyphRightProfile(
+		lastRune, sizePt, initialLetterContourRows, baseline-lineY, bandH,
+	)
+
+	if len(profile) == 0 {
+		return nil
+	}
+
+	// Find the fallback ink right edge within line 1 so scanlines above cap-top
+	// on line 1 still clear the letter's upper ink rather than collapsing to 0.
+	firstLineCutoff := lineY + parentLH*1.05
+	firstLineMax := 0.0
+	anyHit := false
+
+	for i := range initialLetterContourRows {
+		if !hit[i] {
+			continue
+		}
+
+		anyHit = true
+		y := lineY + (float64(i)+0.5)/float64(initialLetterContourRows)*bandH
+
+		if y <= firstLineCutoff && profile[i] > firstLineMax {
+			firstLineMax = profile[i]
+		}
+	}
+
+	if !anyHit {
+		return nil
+	}
+
+	rows := make([]shapeMaskRow, initialLetterContourRows)
+	marginBoxRight := contentX + letterW
+
+	for i := range initialLetterContourRows {
+		y := lineY + (float64(i)+0.5)/float64(initialLetterContourRows)*bandH
+
+		if firstLineOnly {
+			if y <= firstLineCutoff {
+				edge := glyphOriginX + firstLineMax
+				if hit[i] {
+					edge = glyphOriginX + profile[i]
+				}
+
+				rows[i] = shapeMaskRow{left: contentX, right: edge, ok: true}
+			} else {
+				rows[i] = shapeMaskRow{left: contentX, right: marginBoxRight, ok: true}
+			}
+
+			continue
+		}
+
+		if hit[i] {
+			rows[i] = shapeMaskRow{left: contentX, right: glyphOriginX + profile[i] + extraGap, ok: true}
+		}
+	}
+
+	return &shapeExclusion{
+		kind: shapeKindMask,
+		y0:   lineY,
+		y1:   lineY + bandH,
+		rows: rows,
+	}
 }

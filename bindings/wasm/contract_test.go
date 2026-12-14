@@ -496,7 +496,7 @@ func assertOpPaintState(t *testing.T, got *drawOpJSON, op *layout.DisplayOp) {
 
 	if got.IsJPEG != op.IsJPEG || got.IsBackground != op.IsBackground || got.Fixed != op.Fixed ||
 		got.Pinned != op.Pinned || got.Positioned != op.Positioned || got.StickyID != op.StickyID ||
-		got.ZIndex != op.ZIndex || got.ZIndexSet != op.ZIndexSet {
+		got.ZIndex != int(op.ZIndex) || got.ZIndexSet != op.ZIndexSet {
 		t.Fatalf("op %d paint layer mismatch: %+v", op.ID, *got)
 	}
 }

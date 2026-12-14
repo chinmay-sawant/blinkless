@@ -67,7 +67,12 @@ type inlineItem struct {
 	thumbImg          bool // img inside a collapsed wiki figure; outer frame owns L/R/T
 	chrome            bool // text belongs to an inline element with its own decoration
 	decorID           int  // owning inline element for box-decoration-break; 0 paints alone
-	noSplit           bool // vertical writing-mode run must remain one rotated line
+	// Slice chrome (inline_slice_chrome.go): cutStart and cutEnd mark an item
+	// that is not its element's first or last, noLeft and noRight are those
+	// cuts as physical edges, and edgesCut records that the width was reduced.
+	sliceChrome, cutStart, cutEnd bool
+	noLeft, noRight, edgesCut     bool
+	noSplit                       bool // vertical writing-mode run must remain one rotated line
 	// Wrap-break flags (css-text-4 lite, wrap_break.go): the first/last item
 	// of an element with wrap-before/after: avoid carry the boundary flags,
 	// and every item of a wrap-inside: avoid group that fits one line carries
@@ -127,6 +132,7 @@ func (e *engine) collectAndPrepareInlineItems(
 	}
 
 	items = e.applyWhiteSpaceTrim(items, blockStyle)
+	markSliceChrome(items)
 
 	return items
 }
@@ -338,6 +344,15 @@ func (e *engine) layoutInlineFloatsGeneric(
 		blockStyle = boxNode.style
 	}
 
+	// Sample a shape-outside contour across the line height, not just at the
+	// line top (float.go band).
+	if floats != nil && blockStyle != nil && (floats.leftShape != nil || floats.rightShape != nil) {
+		prevBand := floats.band
+		floats.band = e.lineHeightOf(blockStyle) * e.scale
+
+		defer func() { floats.band = prevBand }()
+	}
+
 	items := e.collectAndPrepareInlineItems(nodes, contentW, blockStyle)
 	defer e.releaseInlineItems(items)
 
@@ -370,13 +385,16 @@ func (e *engine) layoutInlineFloatsGeneric(
 	// Drop-cap: size leading initial-letter run, paint it, exclude beside it.
 	var localFloats floatState
 	if letter, rest, hasIL := e.prepareInitialLetter(items, blockStyle); hasIL {
+		parentLH := e.surroundingLineHeight(blockStyle, letter[0].style) * e.scale
 		if floats == nil {
 			localFloats = newFloatState(contentX, contentW)
+			localFloats.band = parentLH
 			floats = &localFloats
+		} else if floats.band <= 0 {
+			floats.band = parentLH
 		}
 
-		parentLH := e.surroundingLineHeight(blockStyle, letter[0].style) * e.scale
-		e.placeInitialLetter(boxNode, letter, contentX, leftY, parentLH, floats)
+		e.placeInitialLetter(boxNode, blockStyle, letter, rest, contentX, leftY, parentLH, floats)
 		items = rest
 		if len(items) == 0 {
 			sink := initialLetterSinkLines(letter[0].style)
@@ -429,13 +447,19 @@ func (e *engine) layoutInlineFloatsGeneric(
 	for stream.more() {
 		lineX, lineW := e.lineBounds(floats, inside, contentX, contentW, leftY)
 
-		if isFirstItem && boxNode != nil && boxNode.style != nil && boxNode.style.inlineText().TextIndent != 0 {
-			indent := e.scalePt(boxNode.style.inlineText().TextIndent)
-			lineX += indent
-			lineW -= indent
+		if isFirstItem && boxNode != nil && boxNode.style != nil {
+			indent := e.insideMarkerIndent(boxNode)
+			if boxNode.style.inlineText().TextIndent != 0 && !boxNode.indentSpent {
+				indent += e.scalePt(boxNode.style.inlineText().TextIndent)
+			}
 
-			if lineW < 0 {
-				lineW = 0
+			if indent != 0 {
+				lineX += indent
+				lineW -= indent
+
+				if lineW < 0 {
+					lineW = 0
+				}
 			}
 		}
 
@@ -499,10 +523,15 @@ func (e *engine) layoutInlineFloatsGeneric(
 		lastLikely := stream.tailFits(breakW+1e-6, negBound)
 
 		blockHyphen := true
+		limitLast := false
 
 		if blockStyle != nil {
 			if hyphenateLimitLastBlocks(blockStyle, lastLikely) {
 				blockHyphen = false
+			}
+
+			if hyphenateLimitLastBlocks(blockStyle, true) {
+				limitLast = true
 			}
 
 			if blockStyle.inlineText().HyphenateLimitLines >= 0 &&
@@ -513,7 +542,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		line = line[:0]
 		packedLine, packedX, packedW, packedY := e.packInlineLineStream(
-			&stream, line, prevAvoidInside, lineX, breakW, leftY, contentX, contentW, floats, inside, blockHyphen,
+			&stream, line, prevAvoidInside, lineX, breakW, leftY, contentX, contentW, floats, inside, blockHyphen, limitLast,
 		)
 		line = packedLine
 		leftY = packedY
@@ -558,7 +587,8 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		if clampLimit > 0 && clampLimit == explicitClamp && lineCount >= clampLimit && stream.more() {
 			if marker := blockEllipsisMarker(boxNode.style); len(line) > 0 && line[len(line)-1].text != "" && marker != "" {
-				line[len(line)-1].text += marker
+				// A space left by wrapping would sit between the last word and the marker.
+				line[len(line)-1].text = strings.TrimRight(line[len(line)-1].text, " ") + marker
 			}
 		}
 
@@ -569,6 +599,10 @@ func (e *engine) layoutInlineFloatsGeneric(
 		}
 
 		leftY += e.emitLine(boxNode, line, 0, len(line), lineW, lineX, leftY, lastLine, firstLine)
+
+		if boxNode != nil {
+			boxNode.indentSpent = true
+		}
 
 		if clampLimit > 0 && lineCount >= clampLimit {
 			break
@@ -777,6 +811,13 @@ func (e *engine) breakOverflowItem(
 		return nil
 	}
 
+	// overflow-wrap:normal never breaks inside a word. A token with URL-style
+	// punctuation still splits at those points, which are real break
+	// opportunities (after "/", "?", "&" and the like).
+	if pol == breakNormal && !hasURLSoftBreak(item.text) && !hasCJKBreakRune(item.text) {
+		return nil
+	}
+
 	firstRoom, restRoom, ok := breakRooms(remainW, fullLineW, restLineW, item.marginL, item.marginR, aloneOnLine)
 	if !ok {
 		return nil
@@ -875,6 +916,8 @@ func (e *engine) chunkParts(item inlineItem, chunks []string) []inlineItem {
 		out = append(out, part)
 	}
 
+	markSplitEdges(out)
+
 	return out
 }
 
@@ -943,6 +986,11 @@ func (e *engine) splitTextToWidth(
 			if soft := lastSoftBreak(runes[:node], mode); soft > 0 {
 				node = soft
 			}
+
+			// line-break strict/loose/normal/auto (text_lines_tail.go):
+			// keep the chunk end off a forbidden break. The grapheme path
+			// (softBreakNone) is break-all/anywhere and stays unconditional.
+			node = lineBreakAdjustChunk(style, runes, node)
 		}
 
 		chunks = append(chunks, string(runes[:node]))
@@ -997,6 +1045,30 @@ func lastSoftBreak(runes []rune, mode softBreakMode) int {
 	return 0
 }
 
+// hasURLSoftBreak reports whether s holds a rune that is a break opportunity
+// in the emergency URL mode.
+// hasCJKBreakRune reports ideographs, kana or Hangul, which have a break
+// opportunity between each character even under word-break:normal.
+func hasCJKBreakRune(s string) bool {
+	for _, r := range s {
+		if r >= 0x3040 && r <= 0x9fff || r >= 0xac00 && r <= 0xd7a3 || r >= 0xff00 && r <= 0xffef {
+			return true
+		}
+	}
+
+	return false
+}
+
+func hasURLSoftBreak(s string) bool {
+	for _, r := range s {
+		if isSoftWrapRune(r, softBreakURL) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func isSoftWrapRune(r rune, mode softBreakMode) bool {
 	switch r {
 	case '/', '\\', '?', '&', '=', '%', '#', ':', ';', ',', '+', '~', '@',
@@ -1040,6 +1112,10 @@ func (e *engine) emitLine(
 	// trim trailing whitespace of the last run
 	e.trimTrailingSpace(line)
 
+	if !firstLine {
+		e.trimLeadingSpace(line)
+	}
+
 	var blockStyle *ResolvedStyle
 	if boxNode != nil {
 		blockStyle = boxNode.style
@@ -1062,8 +1138,6 @@ func (e *engine) emitLine(
 		textAlign = blockStyle.inlineText().TextAlignLast
 	}
 
-	textAlign = resolveTextGroupAlign(blockStyle, textAlign)
-
 	// text-justify:none disables justification even when text-align asks for
 	// it (Chrome 143 justifies nothing and start-aligns the line).
 	if textAlign == cssTextAlignJustify && textJustifyMode(blockStyle) == textJustifyNone {
@@ -1081,6 +1155,8 @@ func (e *engine) emitLine(
 		blockStyle.positioning().WritingMode == writingModeVerticalRL && textAlign != cssTextAlignJustify {
 		textAlign = floatRight
 	}
+
+	e.cutSliceEdges(line)
 
 	// Coalesce adjacent same-style text runs into one op so text and image
 	// paint advances match layout (avoids word-by-word gaps). Skip when
@@ -1115,7 +1191,18 @@ func (e *engine) emitLine(
 		trimLead = e.textSpacingTrimLeading(line[0].style, line[0].text)
 	}
 
-	alignW := totalW - hang - trimLead
+	hangTrail := 0.0
+	trimTrail := 0.0
+
+	if len(line) > 0 {
+		last := &line[len(line)-1]
+		if last.style != nil && last.text != "" && !last.img && last.blockBox == nil {
+			hangTrail = e.hangingPunctuationTrailingWidth(last.style, last.text, lastLine)
+			trimTrail = e.textSpacingTrimTrailing(last.style, last.text)
+		}
+	}
+
+	alignW := totalW - hang - trimLead - hangTrail - trimTrail
 	if alignW < 0 {
 		alignW = 0
 	}
@@ -1127,6 +1214,10 @@ func (e *engine) emitLine(
 
 	if boxNode != nil && boxNode.firstBaseline == 0 {
 		boxNode.firstBaseline = baseline
+	}
+
+	if boxNode != nil {
+		boxNode.lastBaseline = baseline
 	}
 
 	return lineH
@@ -1163,6 +1254,8 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 			blendScope = e.pushInlineBlend(item.style)
 		}
 
+		opsBefore := len(e.ops)
+
 		switch {
 		case item.blockBox != nil:
 			leftX = e.emitInlineBlock(
@@ -1182,7 +1275,11 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 				paintBaseline = e.rubyAnnotBaseline(item, lineY, lineH)
 			}
 
-			leftX = e.emitInlineText(item, leftX, paintBaseline, justifyGap, idx < len(line)-1, &und)
+			leftX = e.emitInlineText(boxNode, item, leftX, paintBaseline, justifyGap, idx < len(line)-1, &und)
+		}
+
+		if item.blockBox == nil {
+			e.shiftInlineRelative(item.style, opsBefore, item.img)
 		}
 
 		if pushedBlend {
@@ -1383,6 +1480,28 @@ func (e *engine) trimTrailingSpace(line []inlineItem) {
 	}
 }
 
+// trimLeadingSpace drops collapsible spaces a wrap left at the start of a
+// continuation line, e.g. the space between an inline <code> and the text
+// after it when the break falls right behind the <code>. Preserved
+// whitespace (pre, pre-wrap) keeps them.
+func (e *engine) trimLeadingSpace(line []inlineItem) {
+	if len(line) == 0 || line[0].img {
+		return
+	}
+
+	first := &line[0]
+	if first.style == nil || first.style.WhiteSpace == cssWhiteSpacePre || first.style.WhiteSpace == cssWhiteSpacePreWrap {
+		return
+	}
+
+	trimmed := strings.TrimLeft(first.text, " ")
+	if trimmed != first.text {
+		spaceCount := len(first.text) - len(trimmed)
+		first.text = trimmed
+		first.w -= float64(spaceCount) * e.measureRuneFace(' ', first.style)
+	}
+}
+
 // lineMetrics returns the height of a line and the Y of its baseline.
 // block + trimStart/trimEnd apply CSS text-box-trim / text-box-edge on the
 // first and last line of a block container.
@@ -1511,8 +1630,17 @@ func (e *engine) strutMetrics(block *ResolvedStyle, trimStart, trimEnd bool) (fl
 func (e *engine) atomicInlineAlign(item *inlineItem) (float64, float64) {
 	if item.style != nil {
 		switch item.style.inlineText().VerticalAlign {
-		case cssVerticalAlignTop, cssVerticalAlignMiddle, cssVerticalAlignBottom:
+		case cssVerticalAlignTop, cssVerticalAlignBottom:
 			return item.marginT + item.h + item.marginB, 0
+		case cssVerticalAlignMiddle:
+			marginBoxH := item.marginT + item.h + item.marginB
+			halfX := e.scalePt(item.style.FontSize) * 0.25
+			ascent := marginBoxH/2 + halfX
+			descent := marginBoxH/2 - halfX
+			if descent < 0 {
+				descent = 0
+			}
+			return ascent, descent
 		}
 	}
 

@@ -30,9 +30,9 @@ import (
 // out anywhere in the document are visible and shifted boxes carry their
 // backgrounds and borders. Maps are built locally per pass; no engine fields.
 //
-// Non-goal, scrollport: this tree has no scroll offset, so
-// position-visibility anchor-visible is stored and treated exactly like
-// anchor-valid on this canvas until a scroll offset exists.
+// position-visibility anchor-visible hides the box when its anchor is
+// missing (here) or sits on a different printed page (ExtractAnchorVisible
+// exports the pairs; the paginating backend decides after page assignment).
 
 const (
 	anchorNameProp         = "anchor-name"
@@ -832,13 +832,21 @@ func findTargetAnchor(
 	name := strings.TrimSpace(target.style.positioning().PositionAnchor)
 
 	if isAnchorDashedIdent(name) {
-		candidates := inScopeAnchorBoxes(anchorMap[name], target.node, name, styles)
+		candidates := withoutBox(inScopeAnchorBoxes(anchorMap[name], target.node, name, styles), target)
 		if len(candidates) == 0 {
 			return nil
 		}
 
 		if box := nearestAncestorAnchorBox(candidates, target.node); box != nil {
 			return box
+		}
+
+		// Several elements can share a name: the last one that comes before
+		// the target in tree order wins; with none before it, the last overall.
+		for idx := len(candidates) - 1; idx >= 0; idx-- {
+			if nodePrecedes(candidates[idx].node, target.node) {
+				return candidates[idx]
+			}
 		}
 
 		return candidates[len(candidates)-1]
@@ -853,7 +861,7 @@ func findTargetAnchor(
 	count := 0
 
 	for anchorName, boxes := range anchorMap {
-		for _, b := range inScopeAnchorBoxes(boxes, target.node, anchorName, styles) {
+		for _, b := range withoutBox(inScopeAnchorBoxes(boxes, target.node, anchorName, styles), target) {
 			count++
 
 			single = b
@@ -865,6 +873,28 @@ func findTargetAnchor(
 	}
 
 	return single
+}
+
+// withoutBox drops one box from a candidate list: a box never anchors itself.
+func withoutBox(boxes []*box, drop *box) []*box {
+	for i, b := range boxes {
+		if b != drop {
+			continue
+		}
+
+		out := make([]*box, 0, len(boxes)-1)
+		out = append(out, boxes[:i]...)
+
+		for _, rest := range boxes[i+1:] {
+			if rest != drop {
+				out = append(out, rest)
+			}
+		}
+
+		return out
+	}
+
+	return boxes
 }
 
 // inScopeAnchorBoxes keeps only boxes whose anchor name is visible to target.
@@ -1126,9 +1156,41 @@ func collectAnchorCandidates(
 		})
 	}
 
-	add(sty.positioning().PositionArea, true, false, false)
+	addInsets := func(in anchorInsets, isBase bool) {
+		if anchor == nil || target == nil {
+			return
+		}
+
+		x, y, rx0, ry0, rx1, ry1, ok := anchorInsetGeometryWithCB(
+			in, anchor, target, cbX, cbY, cbW, cbH, target.x, target.y, sty.FontSize, 1,
+		)
+		if !ok {
+			return
+		}
+
+		cands = append(cands, anchorCandidate{
+			area:   "insets",
+			isBase: isBase,
+			x:      x, y: y,
+			cbW: max(0, rx1-rx0), cbH: max(0, ry1-ry0),
+			rx0: rx0, ry0: ry0, rx1: rx1, ry1: ry1,
+		})
+	}
+
+	baseInsets := styleAnchorInsets(sty)
+	if baseInsets.any() {
+		addInsets(baseInsets, true)
+	} else {
+		add(sty.positioning().PositionArea, true, false, false)
+	}
 
 	for _, entry := range sty.positioning().PositionTryFallbacks {
+		if in, ok := resolveAnchorInsetFallback(entry, baseInsets, sheets); ok {
+			addInsets(in, false)
+
+			continue
+		}
+
 		area, ok, flipV, flipH := resolveAnchorFallbackItem(entry, sty.positioning().PositionArea, sheets)
 		if !ok {
 			continue
@@ -1305,9 +1367,6 @@ func (e *engine) resolveAnchorPositions(root *box) {
 	}
 
 	anchorMap := buildAnchorMap(root, e.styles)
-	if len(anchorMap) == 0 {
-		return
-	}
 
 	hidden := map[*box]struct{}{}
 
@@ -1364,6 +1423,16 @@ func (e *engine) placeAnchorTarget(target *box, anchorMap map[string][]*box, cb 
 
 	anchor := findTargetAnchor(target, anchorMap, e.styles)
 	if anchor == nil {
+		// anchor-valid and anchor-visible need a resolvable anchor: a named
+		// anchor that does not exist hides the box.
+		vis := sty.positioning().PositionVisibility
+		if e.opts.PaginatedPDF && isAnchorDashedIdent(strings.TrimSpace(sty.positioning().PositionAnchor)) &&
+			(positionVisibilityHas(vis, "anchor-valid") || positionVisibilityHas(vis, "anchor-visible")) {
+			hideAnchorBox(e, target)
+
+			return true
+		}
+
 		return false
 	}
 
@@ -1374,6 +1443,7 @@ func (e *engine) placeAnchorTarget(target *box, anchorMap map[string][]*box, cb 
 	}
 
 	cbX, cbY, cbW, cbH := anchorCBRect(target, cb, viewportW, viewportH)
+	e.applyAnchorSizes(target, anchor, cbW, cbH)
 
 	cands := collectAnchorCandidates(sty, anchor, target, cbX, cbY, cbW, cbH, e.opts.Sheets)
 	if len(cands) == 0 {
@@ -1997,4 +2067,53 @@ func (s *ResolvedStyle) PositionTryFallbacks() []string {
 // PositionArea returns the used position-area value.
 func (s *ResolvedStyle) PositionArea() string {
 	return s.positioning().PositionArea
+}
+
+// nodePrecedes reports whether a comes before b in tree order. A node that is
+// an ancestor of the other counts as coming first.
+func nodePrecedes(a, b *html.Node) bool {
+	if a == nil || b == nil || a == b {
+		return false
+	}
+
+	chain := func(n *html.Node) []*html.Node {
+		var out []*html.Node
+		for cur := n; cur != nil; cur = cur.Parent {
+			out = append(out, cur)
+		}
+
+		return out
+	}
+
+	pa, pb := chain(a), chain(b)
+	i, j := len(pa)-1, len(pb)-1
+
+	for i >= 0 && j >= 0 && pa[i] == pb[j] {
+		i--
+		j--
+	}
+
+	if i < 0 {
+		return true
+	}
+
+	if j < 0 {
+		return false
+	}
+
+	parent := pa[i].Parent
+	if parent == nil {
+		return false
+	}
+
+	for _, child := range parent.Children {
+		switch child {
+		case pa[i]:
+			return true
+		case pb[j]:
+			return false
+		}
+	}
+
+	return false
 }

@@ -101,8 +101,15 @@ func (e *engine) fontCapHeightFace(face *pdf.Font, size float64) float64 {
 	return float64(capHeight) * size / float64(face.UnitsPerEm())
 }
 
-// fontExHeightFace approximates x-height when the face has no OS/2 xHeight.
+// fontExHeightFace returns the face's OS/2 x-height at size, and approximates
+// it from the cap height when the face has none.
 func (e *engine) fontExHeightFace(face *pdf.Font, size float64) float64 {
+	if face != nil && face.UnitsPerEm() > 0 {
+		if xHeight := face.XHeight(); xHeight > 0 {
+			return float64(xHeight) * size / float64(face.UnitsPerEm())
+		}
+	}
+
 	capHeight := e.fontCapHeightFace(face, size)
 	if capHeight > 0 {
 		return capHeight * textBoxCapRatio

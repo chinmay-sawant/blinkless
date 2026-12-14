@@ -17,18 +17,105 @@ type emulateClipScan struct {
 	id       string
 	clipRule canvas.FillRule
 	combined *canvas.Path
+	obb      bool
+	matrix   canvas.Matrix
+}
+
+// emulateClip is one collected <clipPath>: its settled outline, whether the
+// outline is in objectBoundingBox units, and the element's own transform.
+type emulateClip struct {
+	path   *canvas.Path
+	obb    bool
+	matrix canvas.Matrix
+}
+
+// forShape returns the clip outline in the user space of a shape whose
+// untransformed bounds are box. A bounding-box clip is first scaled onto the
+// box; the clipPath transform then applies on top, as the spec orders them.
+func (c *emulateClip) forShape(box canvas.Rect) *canvas.Path {
+	path := c.path
+
+	if c.obb {
+		width, height := box.X1-box.X0, box.Y1-box.Y0
+		if width <= 0 || height <= 0 {
+			return nil
+		}
+
+		path = path.Copy().Transform(canvas.Identity.Translate(box.X0, box.Y0).Scale(width, height))
+	}
+
+	if c.matrix != canvas.Identity {
+		path = path.Copy().Transform(c.matrix)
+	}
+
+	return path
+}
+
+// emulateParseTransform reads the SVG transform list the clip scan needs.
+func emulateParseTransform(raw string) canvas.Matrix {
+	matrix := canvas.Identity
+
+	rest := strings.TrimSpace(raw)
+	for rest != "" {
+		open := strings.IndexByte(rest, '(')
+		closing := strings.IndexByte(rest, ')')
+
+		if open < 0 || closing < open {
+			break
+		}
+
+		fn := strings.ToLower(strings.TrimSpace(strings.Trim(rest[:open], ", ")))
+		args := strings.FieldsFunc(rest[open+1:closing], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+		vals := make([]float64, 0, len(args))
+
+		for _, arg := range args {
+			if v, err := strconv.ParseFloat(arg, 64); err == nil {
+				vals = append(vals, v)
+			}
+		}
+
+		rest = strings.TrimSpace(rest[closing+1:])
+
+		switch {
+		case fn == "translate" && (len(vals) == 1 || len(vals) == 2):
+			matrix = matrix.Translate(vals[0], emulateAt(vals, 1))
+		case fn == "scale" && (len(vals) == 1 || len(vals) == 2):
+			sy := vals[0]
+			if len(vals) == 2 {
+				sy = vals[1]
+			}
+
+			matrix = matrix.Scale(vals[0], sy)
+		case fn == "rotate" && len(vals) == 1:
+			matrix = matrix.Rotate(vals[0])
+		case fn == "rotate" && len(vals) == 3:
+			matrix = matrix.RotateAbout(vals[0], vals[1], vals[2])
+		case fn == "matrix" && len(vals) == 6:
+			matrix = matrix.Mul(canvas.Matrix{{vals[0], vals[2], vals[4]}, {vals[1], vals[3], vals[5]}})
+		}
+	}
+
+	return matrix
+}
+
+func emulateAt(vals []float64, index int) float64 {
+	if index < len(vals) {
+		return vals[index]
+	}
+
+	return 0
 }
 
 func emulateMayCollectClips(data []byte) bool {
 	return bytesContainsFold(data, []byte("clippath"))
 }
 
-func emulateCollectClips(data []byte) map[string]*canvas.Path {
+func emulateCollectClips(data []byte) map[string]*emulateClip {
 	if !emulateMayCollectClips(data) {
 		return nil
 	}
 
-	clips := map[string]*canvas.Path{}
+	clips := map[string]*emulateClip{}
 
 	var scan emulateClipScan
 
@@ -57,7 +144,7 @@ func emulateCollectClips(data []byte) map[string]*canvas.Path {
 		if bytes.HasPrefix(data[start:], []byte("</")) {
 			if scan.open && strings.EqualFold(strings.TrimSpace(string(data[start+2:end])), "clippath") {
 				if scan.id != "" && scan.combined != nil && !scan.combined.Empty() {
-					clips[scan.id] = scan.combined
+					clips[scan.id] = &emulateClip{path: scan.combined, obb: scan.obb, matrix: scan.matrix}
 				}
 
 				scan = emulateClipScan{}
@@ -81,6 +168,8 @@ func (s *emulateClipScan) element(name string, attrs []emulateAttr, selfClose bo
 		s.id = index["id"]
 		s.clipRule = emulateClipRuleOf(index, canvas.NonZero)
 		s.combined = nil
+		s.obb = strings.EqualFold(strings.TrimSpace(index["clippathunits"]), "objectBoundingBox")
+		s.matrix = emulateParseTransform(index["transform"])
 	case s.open && emulateIsShape(name):
 		index := emulateAttrMap(attrs)
 		rule := emulateClipRuleOf(index, s.clipRule)
@@ -141,7 +230,7 @@ func emulateClipPathRef(index map[string]string) (string, bool) {
 // emulateClippedShape intersects a leaf shape with its referenced <clipPath>
 // and emits a settled <path d="..."/> with clip-path removed.
 func emulateClippedShape(
-	name string, attrs []emulateAttr, index map[string]string, clips map[string]*canvas.Path,
+	name string, attrs []emulateAttr, index map[string]string, clips map[string]*emulateClip,
 ) (string, bool) {
 	if len(clips) == 0 {
 		return "", false
@@ -152,14 +241,19 @@ func emulateClippedShape(
 		return "", false
 	}
 
-	clipPath, found := clips[id]
-	if !found || clipPath == nil || clipPath.Empty() {
+	clip, found := clips[id]
+	if !found || clip == nil || clip.path == nil || clip.path.Empty() {
 		return "", false
 	}
 
 	shape := emulateShapeToPath(name, index)
 	if shape == nil || shape.Empty() {
 		return "", false
+	}
+
+	clipPath := clip.forShape(shape.FastBounds())
+	if clipPath == nil || clipPath.Empty() {
+		return "", true
 	}
 
 	fillRule := canvas.NonZero

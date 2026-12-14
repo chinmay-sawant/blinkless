@@ -144,7 +144,7 @@ func singleTextRunNodes(node *html.Node) (*html.Node, *html.Node, bool) {
 		return node, nil, true
 	case html.ElementNode:
 		switch node.Name {
-		case cssTagBR, cssTagImg, cssTagSVG, rubyElementName:
+		case cssTagBR, cssTagImg, cssTagSVG, cssTagIframe, rubyElementName:
 			return nil, nil, false
 		}
 
@@ -187,6 +187,11 @@ func singleTextRunBlockGeometryOK(blockStyle, textStyle *ResolvedStyle) bool {
 	}
 
 	if blockStyle.inlineText().InitialLetterSize >= 1 || textStyle.inlineText().InitialLetterSize >= 1 {
+		return false
+	}
+
+	// An inside list marker indents the first line (see insideMarkerIndent).
+	if blockStyle.content().ListStylePosition == listPosInside {
 		return false
 	}
 

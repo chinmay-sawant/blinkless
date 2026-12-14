@@ -25,6 +25,8 @@ func normalizeSvgDeclared(prop, value string) (string, bool) {
 		return svgBaselineShift(text)
 	case declPropMarkerSide:
 		return svgMarkerSide(text)
+	case declPropTextAnchor:
+		return svgBakeTextAnchor(text)
 	}
 
 	return "", false

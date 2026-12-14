@@ -76,8 +76,25 @@ func parseShapeOutside(raw string) (string, bool) {
 		canonical, ok = canonicalShapeEllipse(args)
 	case "inset":
 		canonical, ok = canonicalShapeInset(args)
+	case "polygon":
+		canonical, ok = canonicalShapePolygon(args)
 	case "url":
-		canonical, ok = "url("+args+")", args != ""
+		// Preserve case inside url(...) so base64 data URIs stay valid.
+		canonical, ok = "", false
+		if origShape, _, origOK := splitShapeOutsideParts(strings.TrimSpace(raw)); origOK {
+			if _, origArgs, fOK := splitShapeFunction(origShape); fOK {
+				if trimmed := strings.TrimSpace(origArgs); trimmed != "" {
+					canonical, ok = "url("+trimmed+")", true
+				}
+			}
+		}
+		if !ok && args != "" {
+			canonical, ok = "url("+args+")", true
+		}
+	case "linear-gradient", "radial-gradient":
+		// A gradient is an image: its alpha is the shape (CSS Shapes 1,
+		// shape-image-threshold), read from the rendered gradient at layout.
+		canonical, ok = shape, gradientParses(shape)
 	default:
 		return "", false
 	}
@@ -91,6 +108,37 @@ func parseShapeOutside(raw string) (string, bool) {
 	}
 
 	return canonical, true
+}
+
+func canonicalShapePolygon(args string) (string, bool) {
+	parts := strings.Split(strings.TrimSpace(args), ",")
+	if len(parts) < 3 {
+		return "", false
+	}
+
+	start := 0
+	first := strings.TrimSpace(parts[0])
+	if first == "nonzero" || first == "evenodd" {
+		start = 1
+		if len(parts)-start < 3 {
+			return "", false
+		}
+	}
+
+	out := make([]string, 0, len(parts))
+	if start == 1 {
+		out = append(out, first)
+	}
+
+	for _, p := range parts[start:] {
+		coords := strings.Fields(strings.TrimSpace(p))
+		if len(coords) != 2 {
+			return "", false
+		}
+		out = append(out, coords[0]+" "+coords[1])
+	}
+
+	return "polygon(" + strings.Join(out, ", ") + ")", true
 }
 
 func splitShapeOutsideParts(value string) (string, string, bool) {

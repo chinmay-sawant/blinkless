@@ -1,12 +1,15 @@
 package layout
 
 import (
+	"math"
+
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
 // box-decoration-break for a wrapping inline on one canvas. Column and page
 // fragments are not sliced here. slice (the initial value, including an
-// empty field) keeps one background for the whole inline element. clone
+// empty field) keeps one background per line for the whole inline
+// element. clone
 // paints the background, padding, and border on each wrapped fragment.
 // applyAdvancedProps rejects any other token and leaves the previous value.
 
@@ -106,8 +109,10 @@ func (e *engine) markInlineChrome(node *html.Node, out *[]inlineItem, start int)
 }
 
 // paintInlineDecorationBreak paints one inline fragment's box. clone repeats
-// the full chrome. slice emits the background on the first fragment and
-// grows that one fill across later fragments of the same element.
+// the full chrome. slice emits the background on the first fragment of each
+// line and grows that one fill across later fragments on the same line;
+// a fragment on a new line starts a fresh fill instead of growing the
+// first into a union box that would rewind over preceding text.
 func (e *engine) paintInlineDecorationBreak(
 	item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64,
 ) {
@@ -121,13 +126,13 @@ func (e *engine) paintInlineDecorationBreak(
 		return
 	}
 
-	boxX, boxY, boxW, boxH := e.inlineDecorationBox(item.style, leftX, baseline, ascent, descent, contentWidth)
+	boxX, boxY, boxW, boxH := e.inlineDecorationBox(item, leftX, baseline, ascent, descent, contentWidth)
 	if boxW <= 0 || boxH <= 0 {
 		return
 	}
 
 	if e.expandInlineDecorationFill(item.decorID, boxX, boxY, boxW, boxH) {
-		e.paintInlineDecorationBorder(item.style, boxX, boxY, boxW, boxH)
+		e.paintInlineDecorationBorder(item, boxX, boxY, boxW, boxH)
 
 		return
 	}
@@ -135,8 +140,9 @@ func (e *engine) paintInlineDecorationBreak(
 	e.paintFirstInlineFragment(item, leftX, baseline, ascent, descent, contentWidth)
 }
 
-// paintFirstInlineFragment paints the first slice fragment of an element and
-// records its background fill as the one later fragments grow.
+// paintFirstInlineFragment paints the first slice fragment of an element
+// on its line and records its background fill as the one later fragments
+// on that line grow.
 func (e *engine) paintFirstInlineFragment(
 	item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64,
 ) {
@@ -150,15 +156,17 @@ func (e *engine) paintFirstInlineFragment(
 
 // inlineDecorationBox is the border box paintInlineChrome uses for one fragment.
 func (e *engine) inlineDecorationBox(
-	style *ResolvedStyle, leftX, baseline, ascent, descent, contentWidth float64,
+	item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64,
 ) (float64, float64, float64, float64) {
+	style := item.style
+	chromeL, chromeR := e.itemChromeLR(item)
 	top := e.inlineChromeTop(style)
 	bottom := e.inlineChromeBottom(style)
 	lineHeight := e.lineHeightOf(style) * e.scale
 	extra := (lineHeight - ascent - descent) / two
 	boxY := baseline - ascent - extra - top
 	boxH := ascent + extra + top + descent + extra + bottom
-	boxW := contentWidth + e.inlineChromeLeft(style) + e.inlineChromeRight(style)
+	boxW := contentWidth + chromeL + chromeR
 
 	return leftX, boxY, boxW, boxH
 }
@@ -172,6 +180,10 @@ func (e *engine) expandInlineDecorationFill(id int, boxX, boxY, boxW, boxH float
 	}
 
 	if state.fill < 0 || state.fill >= len(e.ops) || e.ops[state.fill].Kind != OpFillRect {
+		return false
+	}
+
+	if math.Abs(boxY-e.ops[state.fill].Y) > layoutCoordEpsilon {
 		return false
 	}
 
@@ -216,13 +228,16 @@ func growDecorFill(paintOp *Op, boxX, boxY, boxW, boxH float64) {
 }
 
 // paintInlineDecorationBorder paints the border of one slice fragment.
-// The background stays the single fill opened on the first fragment.
-func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, boxW, boxH float64) {
+// The background stays the fill opened on the first fragment of its line.
+func (e *engine) paintInlineDecorationBorder(item *inlineItem, boxX, boxY, boxW, boxH float64) {
+	style := item.style
 	if style == nil || !inlineHasBorder(style) {
 		return
 	}
 
 	radii, radiiY := usedBorderRadiiXY(style, boxW, boxH)
+	radii, radiiY = cutCornerRadii(radii, radiiY, item.noLeft, item.noRight)
+
 	if hasRoundedRadii(radii) && uniformRoundedBorder(style) {
 		side := style.borders().BorderTop
 		stroke := Op{
@@ -231,6 +246,7 @@ func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, b
 			Width: e.scalePt(borderPaint(side)), Radius: uniformRadius(radii),
 			RadiusTopLeft: radii[0], RadiusTopRight: radii[1],
 			RadiusBottomRight: radii[2], RadiusBottomLeft: radii[3],
+			StrokeMask: cutStrokeMask(item.noLeft, item.noRight),
 		}
 		stampOneOpRadiiY(&stroke, radiiY)
 		e.add(stroke)
@@ -238,7 +254,9 @@ func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, b
 		return
 	}
 
-	for _, paintOp := range e.borderOps(style, boxX, boxY, boxW, boxH) {
+	for _, paintOp := range e.appendBorderOpsSides(
+		nil, style, boxX, boxY, boxW, boxH, true, !item.noRight, true, !item.noLeft,
+	) {
 		e.add(paintOp)
 	}
 }

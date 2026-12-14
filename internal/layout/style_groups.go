@@ -441,6 +441,9 @@ type styleGeometry struct {
 	// Zoom is this element's CSS zoom factor. The initial value is 1.
 	// A zero value is read as 1 so a zero ResolvedStyle does not scale.
 	Zoom float64
+	// EffectiveZoom is Zoom times every ancestor's effective zoom. A zero
+	// value reads as 1.
+	EffectiveZoom float64
 }
 
 var initialStyleGeometry = styleGeometry{
@@ -454,6 +457,7 @@ var initialStyleGeometry = styleGeometry{
 	MaxHeight:        -1,
 	MaxHeightPercent: -1,
 	Zoom:             1,
+	EffectiveZoom:    1,
 	OverflowX:        "visible",
 	OverflowY:        "visible",
 }
@@ -704,8 +708,14 @@ type stylePositioning struct {
 	RightAuto  bool
 	BottomAuto bool
 	LeftAuto   bool
-	ZIndex     int
-	ZIndexSet  bool
+	// *Pct hold a pure percentage offset as a fraction (0.1 for 10%) when
+	// *IsPct is set; the matching point field is then 0. Layout resolves it
+	// against the containing block (width for left/right, height for
+	// top/bottom), which the cascade cannot know.
+	TopPct, RightPct, BottomPct, LeftPct         float64
+	TopIsPct, RightIsPct, BottomIsPct, LeftIsPct bool
+	ZIndex                                       int
+	ZIndexSet                                    bool
 	// WritingMode is CSS writing-mode ("horizontal-tb" | "vertical-rl" | "vertical-lr").
 	WritingMode string
 	// Direction is CSS direction ("ltr" | "rtl").
@@ -732,6 +742,15 @@ type stylePositioning struct {
 	// anchor-valid, anchor-visible, no-overflow. Empty behaves like
 	// anchor-valid (anchor-visible is identical until a scroll offset exists).
 	PositionVisibility string
+	// AnchorTop, AnchorRight, AnchorBottom and AnchorLeft hold the raw
+	// anchor(...) value of an inset property. The matching Auto flag stays
+	// true until the anchor pass places the box. Empty means a plain value.
+	AnchorTop    string
+	AnchorRight  string
+	AnchorBottom string
+	AnchorLeft   string
+	AnchorWidth  string
+	AnchorHeight string
 	// CSS Shapes (outside wrap) + page-float extras (87.6).
 	ShapeOutside       string  // "none" | circle()/ellipse()/inset() canonical
 	ShapeMargin        float64 // pt when ShapeMarginPercent < 0
@@ -793,6 +812,10 @@ type styleSvg struct {
 	ShapeRendering            string
 	ColorInterpolation        string
 	ColorInterpolationFilters string
+	// ColorInterpolationFiltersSet records that a rule declared the property on
+	// this element or an ancestor. The initial is linearRGB for the
+	// rasterizer, so only a declared sRGB is written onto the XML.
+	ColorInterpolationFiltersSet bool
 	// SVG geometry from CSS. Empty means unset. A stylesheet value is baked
 	// onto the attribute and replaces the presentation attribute.
 	SVGCx string

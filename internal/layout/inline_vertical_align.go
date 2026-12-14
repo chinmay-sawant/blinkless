@@ -30,7 +30,8 @@ func (e *engine) alignedInlineTop(item *inlineItem, lineY, lineH, baseline float
 	case cssVerticalAlignTop:
 		return lineY + item.marginT
 	case cssVerticalAlignMiddle:
-		return lineY + (lineH-marginBoxH)/2 + item.marginT
+		halfX := e.scalePt(item.style.FontSize) * 0.25
+		return baseline - halfX - marginBoxH/2 + item.marginT
 	case cssVerticalAlignBottom:
 		return lineY + lineH - item.h - item.marginB
 	default:
@@ -45,6 +46,42 @@ func (e *engine) alignedInlineTop(item *inlineItem, lineY, lineH, baseline float
 	}
 }
 
+// effectiveVerticalAlignShiftInBox resolves vertical-align, alignment-baseline,
+// and baseline-shift for an inline run inside boxNode. For an inline child
+// with alignment-baseline: hanging, CSS Inline Layout 3 aligns the child's
+// hanging baseline with the parent's hanging baseline (0.8 * ascent above
+// alphabetic): larger children hang down from the parent's hanging baseline,
+// smaller children rise to hang from it, and same-size children stay aligned
+// with neighboring text.
+func (e *engine) effectiveVerticalAlignShiftInBox(style *ResolvedStyle, boxNode *box) float64 {
+	if style == nil {
+		return 0
+	}
+
+	if boxNode != nil && boxNode.style != nil && boxNode.style != style {
+		it := style.inlineText()
+		va := strings.ToLower(strings.TrimSpace(it.VerticalAlign))
+		if va == "" || va == baselineName {
+			if strings.EqualFold(strings.TrimSpace(it.AlignmentBaseline), dominantBaselineHanging) {
+				const hangingAscentRatio = 0.8
+				parentAscent, _, _ := e.baselineFontMetrics(boxNode.style)
+				childAscent, _, _ := e.baselineFontMetrics(style)
+
+				return it.VerticalAlignShift + e.baselineShiftValue(style) +
+					hangingAscentRatio*(parentAscent-childAscent)
+			}
+		}
+	}
+
+	// baseline-shift applies to inline-level boxes and does not move direct
+	// text of a block container.
+	if boxNode != nil && boxNode.style == style {
+		return e.verticalAlignShiftBase(style)
+	}
+
+	return e.effectiveVerticalAlignShift(style)
+}
+
 // effectiveVerticalAlignShift maps vertical-align keywords and lengths to a
 // pt shift where positive raises. Handles sub/super and % of line-height
 // in addition to plain <length> stored in VerticalAlignShift.
@@ -52,6 +89,49 @@ func (e *engine) effectiveVerticalAlignShift(style *ResolvedStyle) float64 {
 	if style == nil {
 		return 0
 	}
+
+	return e.verticalAlignShiftBase(style) + e.baselineShiftValue(style)
+}
+
+// baselineShiftValue maps the baseline-shift property of an inline box to a pt
+// shift where positive raises: sub and super use the vertical-align ratios, a
+// percentage is of the line height, and a length is taken as written.
+func (e *engine) baselineShiftValue(style *ResolvedStyle) float64 {
+	// CSS Inline 3: baseline-shift applies to inline-level boxes, not block containers.
+	switch style.Display {
+	case displayBlock, displayFlex, displayGrid, displayTable, displayListItem, displayFlowRoot:
+		return 0
+	}
+
+	text := strings.ToLower(strings.TrimSpace(style.declared().BaselineShift))
+
+	switch text {
+	case "", baselineName:
+		return 0
+	case verticalAlignSub:
+		return style.FontSize * -verticalAlignSubRatio
+	case verticalAlignSuper:
+		return style.FontSize * verticalAlignSuperRatio
+	}
+
+	if strings.HasSuffix(text, "%") {
+		if percent, ok := parsePercent(text); ok {
+			return e.lineHeightOf(style) * percent / oneHundred
+		}
+
+		return 0
+	}
+
+	if length, ok := plainLength(text, style.FontSize, 0); ok {
+		return length
+	}
+
+	return 0
+}
+
+// verticalAlignShiftBase is the shift from vertical-align and
+// alignment-baseline alone.
+func (e *engine) verticalAlignShiftBase(style *ResolvedStyle) float64 {
 
 	it := style.inlineText()
 	va := it.VerticalAlign

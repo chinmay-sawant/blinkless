@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
@@ -60,7 +61,17 @@ func (e *engine) writeSVGPaintExtAttrs(
 			return
 		}
 
+		// A standalone stroke-image or fill-image XML attribute names the same
+		// paint as the CSS longhand when the stylesheet declares none.
+		if image == "" {
+			image = node.Attribute(attr + "-image")
+		}
+
 		value, alpha := svgPaintAttrAlpha(svgPaintFirst(image))
+		if gradient, ok := svgCSSGradientPaint(svgPaintFirst(image), st.Color); ok {
+			value, alpha = gradient, 1
+		}
+
 		if value == "" {
 			value, alpha = svgPaintAttrAlpha(svgPaintFirst(color))
 		}
@@ -90,6 +101,19 @@ func (e *engine) writeSVGPaintExtAttrs(
 
 	write("fill", declared.FillImage, declared.FillColor, st.svg().FillSet, st.svg().FillOpacity)
 	write("stroke", declared.StrokeImage, declared.StrokeColor, st.svg().StrokeSet, st.svg().StrokeOpacity)
+
+	// An inline style paint server, fill:url(#g) or stroke:url(#g), is not a
+	// color the cascade reads, so it is carried over from the style attribute.
+	for _, attr := range [2]string{"fill", "stroke"} {
+		if written.has(attr) {
+			continue
+		}
+
+		if ref := svgInlineURLPaint(decls.prop(attr)); ref != "" {
+			fmt.Fprintf(buf, ` %s="%s"`, attr, escapeXML(ref))
+			written.mark(attr)
+		}
+	}
 
 	if svgMarkedShape(node.Name) {
 		writeSVGPaintExtShaping(buf, declared, written)
@@ -158,4 +182,20 @@ func firstNonEmpty(values ...string) string {
 	}
 
 	return ""
+}
+
+// svgInlineURLPaint returns the url(#id) part of an inline style paint, with
+// any fallback color dropped, or "" when the value is not a local reference.
+func svgInlineURLPaint(value string) string {
+	value = strings.TrimSpace(value)
+	if !strings.HasPrefix(value, "url(#") {
+		return ""
+	}
+
+	end := strings.IndexByte(value, ')')
+	if end < 0 {
+		return ""
+	}
+
+	return value[:end+1]
 }

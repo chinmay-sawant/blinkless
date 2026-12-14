@@ -18,9 +18,11 @@ import (
 //
 // Covered: font-family, font-size, font-weight and font-style (own attributes,
 // inline style and ancestors), x, y, dx, dy, text-anchor, tspan runs with their
-// own position and fill, and baseline-shift. Not covered: textPath, vertical
-// writing modes, rotate, textLength, kerning and ligatures, and font settings
-// that arrive only through a <style> sheet. Those elements are left for the
+// own position and fill, and baseline-shift. Vertical writing modes stack
+// glyphs downward from the run's x and y (sideways or upright per
+// glyph-orientation-vertical). Not covered: textPath, rotate, textLength,
+// kerning and ligatures, and font settings that arrive only through a <style>
+// sheet. Those elements are left for the
 // strip pass, so they stay absent exactly as before.
 
 const (
@@ -43,6 +45,10 @@ type textProps struct {
 	italic   bool
 	anchor   string
 	vertical bool
+	// orient is the glyph-orientation-vertical or text-orientation value for
+	// vertical text: "" (auto), "upright" or "sideways".
+	orient           string
+	dominantBaseline string
 }
 
 // textRun is one stretch of text with the position and paint it carries.
@@ -188,6 +194,30 @@ func textPropsFrom(parent textProps, attrs map[string]string) textProps {
 			strings.HasPrefix(mode, "sideways")
 	}
 
+	if value := strings.ToLower(strings.TrimSpace(merged["glyph-orientation-vertical"])); value != "" {
+		switch value {
+		case "0", "0deg":
+			props.orient = orientUpright
+		case "90", "90deg":
+			props.orient = orientSideways
+		case "auto":
+			props.orient = ""
+		}
+	}
+
+	if value := strings.ToLower(strings.TrimSpace(merged["text-orientation"])); value != "" {
+		switch value {
+		case orientUpright, orientSideways:
+			props.orient = value
+		case "mixed":
+			props.orient = ""
+		}
+	}
+
+	if value := strings.ToLower(strings.TrimSpace(merged["dominant-baseline"])); value != "" {
+		props.dominantBaseline = value
+	}
+
 	return props
 }
 
@@ -288,10 +318,6 @@ func outlineTextElement(
 	attrs := emulateAttrMap(emulateParseAttrs(data, svgTagAttrsStart(data, start, end), end))
 	props := textPropsFrom(parent, attrs)
 
-	if props.vertical {
-		return 0, ""
-	}
-
 	runs, stop, ok := collectTextRuns(data, end+1, props, attrs)
 	if !ok {
 		return 0, ""
@@ -308,6 +334,10 @@ func outlineTextElement(
 		attrs = withoutURLPaint(attrs)
 	}
 
+	if textStrokeFirst(attrs) {
+		return stop, textPaintOrderGroups(attrs, body.String())
+	}
+
 	return stop, `<g` + groupAttributes(attrs) + `>` + body.String() + `</g>`
 }
 
@@ -320,7 +350,8 @@ func groupAttributes(attrs map[string]string) string {
 	for _, key := range sortedKeys(attrs) {
 		switch strings.ToLower(key) {
 		case "x", "y", "dx", "dy", "rotate", "textlength", "lengthadjust", "text-anchor", "font-family",
-			"font-size", "font-weight", "font-style", "style", "xml:space", "baseline-shift", "writing-mode",
+			"font-size", "font-weight", "font-style", "style", "xml:space", "baseline-shift",
+			"dominant-baseline", "writing-mode",
 			"fill-break", "stroke-break":
 			continue
 		}
@@ -576,6 +607,35 @@ func faceFor(props textProps) *fonts.Font {
 type placedGlyph struct {
 	run  int
 	x, y float64
+	// rotated marks a glyph of vertical text set on its side (turned a
+	// quarter clockwise); x is then the baseline's x and y the glyph's start.
+	rotated bool
+}
+
+// Glyph orientations of vertical text.
+const (
+	orientUpright  = "upright"
+	orientSideways = "sideways"
+	// verticalCellAscent places an upright glyph's baseline this far below the
+	// top of its square cell, as a fraction of the font size.
+	verticalCellAscent = 0.8
+	// sidewaysBaselineBack puts a sideways line's baseline this far left of the
+	// text's x, as a fraction of the font size, so the glyph body centers on x.
+	sidewaysBaselineBack = 0.36
+	// cjkStart is the first code point set upright in mixed vertical text.
+	cjkStart = 0x2E80
+)
+
+// verticalRotated reports whether char lies on its side in a vertical run.
+func verticalRotated(orient string, char rune) bool {
+	switch orient {
+	case orientUpright:
+		return false
+	case orientSideways:
+		return true
+	}
+
+	return char < cjkStart
 }
 
 // layoutTextRuns lays the runs out left to right, applies text-anchor to each
@@ -630,13 +690,32 @@ func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int, paint *te
 		}
 
 		scale := run.props.size / float64(face.UnitsPerEm())
+		dbOffset := dominantBaselineOffset(run.props.dominantBaseline, face, scale)
 
 		for _, char := range run.text {
 			if *budget--; *budget < 0 {
 				return false, false
 			}
 
-			glyphs[index] = append(glyphs[index], placedGlyph{run: index, x: penX, y: penY - run.shift})
+			if run.props.vertical {
+				glyph := placedGlyph{run: index, x: penX, y: penY - run.shift, rotated: verticalRotated(run.props.orient, char)}
+				adv := face.Advance(char) * scale
+
+				if glyph.rotated {
+					glyph.x = penX - sidewaysBaselineBack*run.props.size
+					penY += adv
+				} else {
+					glyph.x = penX - adv/2
+					glyph.y += verticalCellAscent * run.props.size
+					penY += run.props.size
+				}
+
+				glyphs[index] = append(glyphs[index], glyph)
+
+				continue
+			}
+
+			glyphs[index] = append(glyphs[index], placedGlyph{run: index, x: penX, y: penY - run.shift + dbOffset})
 			penX += face.Advance(char) * scale
 		}
 
@@ -650,6 +729,12 @@ func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int, paint *te
 
 		for glyphIndex, char := range []rune(run.text) {
 			placed := glyphs[index][glyphIndex]
+			if placed.rotated {
+				writeRotatedGlyphPath(&paths[index], face.GlyphContours(char), placed.x, placed.y, scale)
+
+				continue
+			}
+
 			writeGlyphPath(&paths[index], face.GlyphContours(char), placed.x+shift, placed.y, scale)
 		}
 	}
@@ -700,6 +785,34 @@ func layoutTextRuns(out *strings.Builder, runs []textRun, budget *int, paint *te
 	return painted, true
 }
 
+// dominantBaselineOffset returns the vertical baseline shift (in SVG user units,
+// positive down) needed to align the requested dominant-baseline to y.
+func dominantBaselineOffset(mode string, face *fonts.Font, scale float64) float64 {
+	if face == nil {
+		return 0
+	}
+
+	ascent := float64(face.Ascent()) * scale
+	descent := math.Abs(float64(face.Descent())) * scale
+
+	switch mode {
+	case "central":
+		return (ascent - descent) / 2
+	case "middle":
+		return ascent * 0.35
+	case "mathematical":
+		return ascent * 0.5
+	case "hanging":
+		return ascent * 0.8
+	case "text-top", "text-before-edge":
+		return ascent
+	case "ideographic", "text-bottom", "text-after-edge":
+		return -descent
+	default:
+		return 0
+	}
+}
+
 // anchorShift moves a chunk for text-anchor: middle centers it on its start
 // and end ends it there.
 func anchorShift(anchor string, width float64) float64 {
@@ -718,6 +831,18 @@ func anchorShift(anchor string, width float64) float64 {
 func writeGlyphPath(out *strings.Builder, contours [][]fonts.GlyphPoint, originX, baseline, scale float64) {
 	point := func(pt fonts.GlyphPoint) (float64, float64) {
 		return originX + pt.X*scale, baseline - pt.Y*scale
+	}
+
+	for _, contour := range contours {
+		writeContour(out, contour, point)
+	}
+}
+
+// writeRotatedGlyphPath is writeGlyphPath for a glyph turned a quarter
+// clockwise: the advance direction runs down and the glyph's up points right.
+func writeRotatedGlyphPath(out *strings.Builder, contours [][]fonts.GlyphPoint, baseX, startY, scale float64) {
+	point := func(pt fonts.GlyphPoint) (float64, float64) {
+		return baseX + pt.Y*scale, startY + pt.X*scale
 	}
 
 	for _, contour := range contours {

@@ -575,6 +575,8 @@ func fontSizeKeyword(value string, parent float64) (float64, bool) {
 		return parent * 0.833, true
 	case "larger":
 		return parent * 1.2, true
+	case "math":
+		return parent, true
 	}
 
 	return 0, false

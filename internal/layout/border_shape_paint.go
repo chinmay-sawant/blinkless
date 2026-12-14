@@ -41,9 +41,8 @@ func borderShapeToken(raw string) (string, bool) {
 
 // borderShapeOutline reads the box's border-shape and returns the outline of
 // its first basic shape, resolved against the border box. ok is false for
-// `none`, for a shape this tree does not trace (polygon, path, xywh, rect,
-// shape), and for two shapes: the two-shape band is not painted, so the box
-// keeps its ordinary border. The geometry box is read as the border box.
+// `none`, for a shape this tree does not trace (path, shape), and for two
+// shapes: the two-shape band is not painted, so the box keeps its ordinary border. The geometry box is read as the border box.
 func borderShapeOutline(eng *engine, sty *ResolvedStyle, posX, posY, width, height float64) ([]DisplayPoint, bool) {
 	raw := strings.TrimSpace(sty.declared().BorderShape)
 	if raw == "" || !(width > 0 && height > 0) {
@@ -58,6 +57,10 @@ func borderShapeOutline(eng *engine, sty *ResolvedStyle, posX, posY, width, heig
 	name, args, parsed := splitShapeFunction(token)
 	if !parsed {
 		return nil, false
+	}
+
+	if points, ok := borderShapeBoxOutline(name, args, posX, posY, width, height, sty.FontSize, eng.scale); ok {
+		return points, true
 	}
 
 	var shape *shapeExclusion

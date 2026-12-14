@@ -72,6 +72,8 @@ func layoutContextWithStyles(
 		opCap       int
 	)
 
+	opts.Sheets = withUAQuotes(root, opts.Sheets)
+
 	if styles == nil || css.HasContainerRules(opts.Sheets) {
 		var elemCount int
 		styles, containers, storeChunks, elemCount, err = resolveStylesForLayoutContextChunks(ctx, root, opts)

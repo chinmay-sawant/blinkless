@@ -27,7 +27,8 @@ func (e *engine) emitVerticalUprightRun(
 		return 0, false
 	}
 
-	if strings.EqualFold(strings.TrimSpace(style.inlineText().TextOrientation), textOrientationUpright) {
+	if strings.EqualFold(strings.TrimSpace(style.inlineText().TextOrientation), textOrientationUpright) ||
+		isGlyphOrientationVerticalUpright(style) {
 		return e.emitUprightColumn(item, leftX, baseline, size, ascent, descent), true
 	}
 
@@ -39,19 +40,28 @@ func (e *engine) emitVerticalUprightRun(
 }
 
 // emitUprightColumn draws one rune per vertical step, centered in the column.
-// The rune's measured width doubles as its vertical advance: the engine reads
-// no vertical font metrics, so this matches the spec's synthesized advance and
-// keeps Latin and CJK glyphs evenly stacked.
+// Per CSS Writing Modes §5.1, upright glyphs without vertical font metrics
+// advance by at least 1em (or ascent+descent when taller) so narrow Latin
+// glyphs like U and P do not collide vertically.
 func (e *engine) emitUprightColumn(
 	item *inlineItem, leftX, baseline, size, ascent, descent float64,
 ) float64 {
 	step := baseline
+	minAdvance := size
+	if em := ascent + descent; em > minAdvance {
+		minAdvance = em
+	}
 
 	for _, r := range item.text {
 		glyph := string(r)
 		glyphWidth := e.measureTextFace(transformInlineText(glyph, item.style.inlineText().TextTransform), item.style)
 		e.emitGlyphRuns(item, glyph, leftX+(item.w-glyphWidth)/two, step, size, ascent, descent)
-		step += glyphWidth
+
+		advance := minAdvance
+		if glyphWidth > advance {
+			advance = glyphWidth
+		}
+		step += advance
 	}
 
 	return item.w

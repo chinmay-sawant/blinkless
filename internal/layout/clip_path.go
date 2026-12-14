@@ -62,6 +62,10 @@ type clipPathShape struct {
 	centerY  clipPathLength
 	points   []clipPathPoint
 	fillRule string
+	// cornerX and cornerY are the inset() round radii, top-left, top-right,
+	// bottom-right, bottom-left. rounded is false for square corners.
+	cornerX, cornerY [4]clipPathLength
+	rounded          bool
 }
 
 // applyClipPathProps owns clip-path. Supported values are stored canonically;
@@ -117,7 +121,7 @@ func parseClipPathShape(raw string, fsize float64) (clipPathShape, bool) {
 }
 
 func parseClipPathInset(args string, fsize float64) (clipPathShape, bool) {
-	main, _ := splitViewBoxRound(args) // round radii are accepted and ignored
+	main, round := splitViewBoxRound(args)
 
 	fields := strings.Fields(main)
 	if len(fields) < 1 || len(fields) > 4 {
@@ -152,7 +156,70 @@ func parseClipPathInset(args string, fsize float64) (clipPathShape, bool) {
 		shape.top, shape.right, shape.bottom, shape.left = lengths[0], lengths[1], lengths[2], lengths[3]
 	}
 
+	if round != "" {
+		if !parseClipPathRound(&shape, round, fsize) {
+			return clipPathShape{}, false
+		}
+	}
+
 	return shape, true
+}
+
+// parseClipPathRound reads the radii after round in inset(): one to four
+// horizontal radii, optionally followed by / and one to four vertical radii,
+// expanded like border-radius.
+func parseClipPathRound(shape *clipPathShape, round string, fsize float64) bool {
+	horizontal, vertical, hasSlash := strings.Cut(round, "/")
+
+	parse := func(text string) ([4]clipPathLength, bool) {
+		var out [4]clipPathLength
+
+		fields := strings.Fields(text)
+		if len(fields) < 1 || len(fields) > 4 {
+			return out, false
+		}
+
+		lengths := make([]clipPathLength, len(fields))
+
+		for i, field := range fields {
+			length, ok := parseClipPathLength(field, fsize)
+			if !ok {
+				return out, false
+			}
+
+			lengths[i] = length
+		}
+
+		switch len(lengths) {
+		case 1:
+			out = [4]clipPathLength{lengths[0], lengths[0], lengths[0], lengths[0]}
+		case 2:
+			out = [4]clipPathLength{lengths[0], lengths[1], lengths[0], lengths[1]}
+		case 3:
+			out = [4]clipPathLength{lengths[0], lengths[1], lengths[2], lengths[1]}
+		default:
+			out = [4]clipPathLength{lengths[0], lengths[1], lengths[2], lengths[3]}
+		}
+
+		return out, true
+	}
+
+	rx, ok := parse(horizontal)
+	if !ok {
+		return false
+	}
+
+	ry := rx
+
+	if hasSlash {
+		if ry, ok = parse(vertical); !ok {
+			return false
+		}
+	}
+
+	shape.cornerX, shape.cornerY, shape.rounded = rx, ry, true
+
+	return true
 }
 
 func parseClipPathCircle(args string, fsize float64) (clipPathShape, bool) {
@@ -378,8 +445,12 @@ func parseClipPathLength(token string, fsize float64) (clipPathLength, bool) {
 func (s clipPathShape) contains(x, y, w, h float64) bool {
 	switch s.kind {
 	case clipPathInset:
-		return x >= s.left.resolve(w) && x <= w-s.right.resolve(w) &&
-			y >= s.top.resolve(h) && y <= h-s.bottom.resolve(h)
+		if !(x >= s.left.resolve(w) && x <= w-s.right.resolve(w) &&
+			y >= s.top.resolve(h) && y <= h-s.bottom.resolve(h)) {
+			return false
+		}
+
+		return !s.rounded || s.insetCornerContains(x, y, w, h)
 	case clipPathCircle:
 		cx, cy := s.centerX.resolve(w), s.centerY.resolve(h)
 
@@ -522,7 +593,7 @@ func maskImageWithClipPath(
 	scaleX := drawnW / float64(w)
 	scaleY := drawnH / float64(h)
 
-	if shape.kind == clipPathInset {
+	if shape.kind == clipPathInset && !shape.rounded {
 		maskNRGBAWithInset(nrgba, w, h, shape, relX, relY, scaleX, scaleY, refW, refH)
 	} else {
 		maskNRGBAWithShape(nrgba, w, h, shape, relX, relY, scaleX, scaleY, refW, refH)
@@ -627,4 +698,145 @@ func maskNRGBAWithShape(
 			nrgba.Pix[alphaIdx] = uint8(float64(alpha) * float64(coverage) / 4)
 		}
 	}
+}
+
+// clipPathMaskSource names the one mask layer a clip-path group carries. The
+// layer is rasterized at the element's final box size in popZ.
+const clipPathMaskSource = "clip-path"
+
+// clipPathMaskMaxPx bounds one side of the clip-path mask raster.
+const clipPathMaskMaxPx = 1024
+
+// clipPathGroupRequested reports whether a box's clip-path needs a compositing
+// group, so the shape clips everything the element paints (solid background,
+// borders, text and children), not only its raster layers. An element that
+// also declares mask-image or mask-border keeps the raster-only behavior.
+func clipPathGroupRequested(style *ResolvedStyle) bool {
+	if style == nil || style.effects().ClipPath == "" || maskGroupRequested(style) {
+		return false
+	}
+
+	_, ok := parseClipPathShape(style.effects().ClipPath, style.FontSize)
+
+	return ok
+}
+
+// clipPathMaskDescriptor is the placeholder mask of a clip-path group. The
+// raster is filled in popZ, when the border box size is known.
+func clipPathMaskDescriptor() *MaskDescriptor {
+	return &MaskDescriptor{Layers: []MaskLayer{{
+		Source:    "none",
+		Mode:      maskModeAlpha,
+		Composite: maskCompositeAdd,
+		Position:  maskInitialPosition,
+		Repeat:    "no-repeat",
+		Size:      "100% 100%",
+		Origin:    "border-box",
+		Clip:      "border-box",
+	}}}
+}
+
+// refreshClipPathMask draws the clip shape as an alpha mask over the border box
+// of the element that opened group. When the shape cannot be rasterized the
+// layer stays "none" and the group clips nothing.
+func (e *engine) refreshClipPathMask(group *BlendGroup, boxNode *box) {
+	if group == nil || group.Mask == nil || boxNode == nil || boxNode.style == nil ||
+		len(group.Mask.Layers) != 1 || boxNode.w <= 0 || boxNode.height <= 0 {
+		return
+	}
+
+	shape, ok := parseClipPathShape(boxNode.style.effects().ClipPath, boxNode.style.FontSize)
+	if !ok {
+		return
+	}
+
+	// One mask pixel per CSS pixel (maskImageWithClipPath already 2x2
+	// supersamples each pixel); a point is 4/3 CSS px.
+	const pxPerPt = 96.0 / 72.0
+
+	pxW := min(max(int(boxNode.w*pxPerPt+0.5), 1), clipPathMaskMaxPx)
+	pxH := min(max(int(boxNode.height*pxPerPt+0.5), 1), clipPathMaskMaxPx)
+
+	opaque := image.NewNRGBA(image.Rect(0, 0, pxW, pxH))
+	for i := 3; i < len(opaque.Pix); i += 4 {
+		opaque.Pix[i] = 0xff
+	}
+
+	data, err := encodePNGImage(opaque)
+	if err != nil {
+		return
+	}
+
+	shape = withClipRule(shape, boxNode.style.svg().ClipRule)
+
+	masked := maskImageWithClipPath(data, shape, 0, 0, boxNode.w, boxNode.height, 0, 0, boxNode.w, boxNode.height)
+	if masked == nil {
+		return
+	}
+
+	layer := &group.Mask.Layers[0]
+	layer.Source = clipPathMaskSource
+	layer.ImageBytes, layer.PixelWidth, layer.PixelHeight = masked, pxW, pxH
+	group.Mask.Raster = &MaskRaster{ImageBytes: masked, PixelWidth: pxW, PixelHeight: pxH}
+}
+
+// insetCornerContains reports whether a point already inside the inset
+// rectangle is also inside its rounded corners. Radii that would overlap are
+// scaled down together, as border-radius does.
+func (s clipPathShape) insetCornerContains(x, y, w, h float64) bool {
+	left, right := s.left.resolve(w), w-s.right.resolve(w)
+	top, bottom := s.top.resolve(h), h-s.bottom.resolve(h)
+	boxW, boxH := right-left, bottom-top
+
+	var rx, ry [4]float64
+
+	for i := range rx {
+		rx[i], ry[i] = s.cornerX[i].resolve(w), s.cornerY[i].resolve(h)
+	}
+
+	scale := 1.0
+
+	for _, sum := range [4][2]float64{
+		{rx[0] + rx[1], boxW}, {rx[3] + rx[2], boxW}, {ry[0] + ry[3], boxH}, {ry[1] + ry[2], boxH},
+	} {
+		if sum[0] > sum[1] && sum[0] > 0 {
+			scale = math.Min(scale, sum[1]/sum[0])
+		}
+	}
+
+	// Corner centers in order: top-left, top-right, bottom-right, bottom-left.
+	for i, corner := range [4][2]float64{{left, top}, {right, top}, {right, bottom}, {left, bottom}} {
+		radX, radY := rx[i]*scale, ry[i]*scale
+		if radX <= 0 || radY <= 0 {
+			continue
+		}
+
+		centerX, centerY := corner[0], corner[1]
+
+		var inCornerX, inCornerY bool
+
+		if i == 0 || i == 3 {
+			centerX += radX
+			inCornerX = x < centerX
+		} else {
+			centerX -= radX
+			inCornerX = x > centerX
+		}
+
+		if i < 2 {
+			centerY += radY
+			inCornerY = y < centerY
+		} else {
+			centerY -= radY
+			inCornerY = y > centerY
+		}
+
+		if inCornerX && inCornerY {
+			dx, dy := (x-centerX)/radX, (y-centerY)/radY
+
+			return dx*dx+dy*dy <= 1
+		}
+	}
+
+	return true
 }

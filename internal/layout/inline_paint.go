@@ -129,8 +129,7 @@ func (e *engine) emitInlineBlock(
 func (e *engine) placeInlineBlock(
 	boxNode *box, item *inlineItem, leftX, lineY, lineH, baseline float64,
 ) float64 {
-	dx := leftX - item.blockBox.x
-	dy := e.alignedInlineTop(item, lineY, lineH, baseline) - item.blockBox.y
+	dx, dy := e.inlineBlockPlacementDelta(item, leftX, lineY, lineH, baseline)
 	e.shiftBoxOps(item.blockBox, dx, dy)
 	item.blockBox.x += dx
 	item.blockBox.y += dy
@@ -145,7 +144,7 @@ func (e *engine) placeInlineBlock(
 // emitInlineText paints the face runs of one text item and returns the
 // updated x cursor.
 func (e *engine) emitInlineText(
-	item *inlineItem, leftX, baseline, justifyGap float64,
+	boxNode *box, item *inlineItem, leftX, baseline, justifyGap float64,
 	gapAfter bool, und *undRun,
 ) float64 {
 	child := item.style.Color
@@ -165,8 +164,7 @@ func (e *engine) emitInlineText(
 
 	chromeLeft, chromeRight := 0.0, 0.0
 	if item.chrome {
-		chromeLeft = e.inlineChromeLeft(item.style)
-		chromeRight = e.inlineChromeRight(item.style)
+		chromeLeft, chromeRight = e.itemChromeLR(item)
 	}
 
 	contentWidth := item.w - chromeLeft - chromeRight
@@ -188,12 +186,16 @@ func (e *engine) emitInlineText(
 		}
 	}
 
+	// text-overflow:fade (text_lines_tail.go): truncate at the avail edge with
+	// no marker; the faded emitter ramps alpha over the last two em.
+	faded := item.style.inlineText().TextOverflow == textOverflowFadeKeyword && e.applyTextOverflowFade(item)
+
 	runStart := leftX
 
 	// Apply vertical-align <length> for text spans: positive raises.
 	shiftedBaseline := baseline
 	if item.style != nil {
-		shiftedBaseline -= e.scalePt(e.effectiveVerticalAlignShift(item.style))
+		shiftedBaseline -= e.scalePt(e.effectiveVerticalAlignShiftInBox(item.style, boxNode))
 	}
 
 	textBaseline := shiftedBaseline
@@ -207,7 +209,11 @@ func (e *engine) emitInlineText(
 
 	var runSpan float64
 
-	leftX, runSpan = e.emitTextRunsKnown(item, primary, allPrimary, leftX, textBaseline, shiftedBaseline, size, ascent, descent)
+	if faded {
+		leftX, runSpan = e.emitFadedTextRuns(item, leftX, textBaseline, size, ascent, descent)
+	} else {
+		leftX, runSpan = e.emitTextRunsKnown(item, primary, allPrimary, leftX, textBaseline, shiftedBaseline, size, ascent, descent)
+	}
 
 	// Decorations: one stroke per logical link run on this line (not per
 	// face-run / nested style chunk). Thin stroke ~5% em, clamped for
@@ -265,59 +271,6 @@ func (e *engine) emitInlineFaceRunsKnown(
 	return e.emitInlineFaceRuns(item, leftX, textBaseline, size, ascent, descent)
 }
 
-func (e *engine) paintInlineChrome(item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64) {
-	style := item.style
-	top := e.inlineChromeTop(style)
-	bottom := e.inlineChromeBottom(style)
-	boxY, boxH := e.inlineSizingFill(item, baseline, ascent, descent, top, bottom)
-	boxW := contentWidth + e.inlineChromeLeft(style) + e.inlineChromeRight(style)
-
-	if boxW <= 0 || boxH <= 0 {
-		return
-	}
-
-	if style.BGColor[3] > 0 && e.backgroundPaintEnabled(style) {
-		radii, radiiY := usedBorderRadiiXY(style, boxW, boxH)
-		fill := Op{
-			Kind: OpFillRect, X: leftX, Y: boxY, W: boxW, H: boxH,
-			R: style.BGColor[0], G: style.BGColor[1], B: style.BGColor[2], Alpha: style.BGColor[3],
-			Radius: uniformRadius(radii), RadiusTopLeft: radii[0], RadiusTopRight: radii[1],
-			RadiusBottomRight: radii[2], RadiusBottomLeft: radii[3],
-		}
-		stampOneOpRadiiY(&fill, radiiY)
-		e.add(fill)
-	}
-
-	if !inlineHasBorder(style) {
-		return
-	}
-
-	radii, radiiY := usedBorderRadiiXY(style, boxW, boxH)
-	radius := uniformRadius(radii)
-
-	if hasRoundedRadii(radii) && uniformRoundedBorder(style) {
-		b := style.borders().BorderTop
-		stroke := Op{
-			Kind: OpStrokeRect, X: leftX, Y: boxY, W: boxW, H: boxH,
-			R: b.Color[0], G: b.Color[1], B: b.Color[2], Width: e.scalePt(borderPaint(b)), Radius: radius,
-			RadiusTopLeft: radii[0], RadiusTopRight: radii[1], RadiusBottomRight: radii[2], RadiusBottomLeft: radii[3],
-		}
-		stampOneOpRadiiY(&stroke, radiiY)
-		e.add(stroke)
-
-		return
-	}
-
-	for _, op := range e.borderOps(style, leftX, boxY, boxW, boxH) {
-		e.add(op)
-	}
-}
-
-func inlineHasBorder(st *ResolvedStyle) bool {
-	return inlineBorderVisible(st.borders().BorderTop) || inlineBorderVisible(st.borders().BorderRight) ||
-		inlineBorderVisible(st.borders().BorderBottom) || inlineBorderVisible(st.borders().BorderLeft)
-}
-
 func writingModeRotate(mode string) float64 {
 	if isVerticalWritingMode(mode) {
 		return -90
@@ -345,11 +298,24 @@ func inlineRunRotation(sty *ResolvedStyle, text string) float32 {
 	case textOrientationSideways:
 		return float32(writingModeRotate(sty.positioning().WritingMode))
 	default:
-		if combinesUpright(sty.inlineText().TextCombineUpright, text) {
+		if isGlyphOrientationVerticalUpright(sty) || combinesUpright(sty.inlineText().TextCombineUpright, text) {
 			return 0
 		}
 
 		return float32(writingModeRotate(sty.positioning().WritingMode))
+	}
+}
+
+func isGlyphOrientationVerticalUpright(sty *ResolvedStyle) bool {
+	if sty == nil {
+		return false
+	}
+
+	switch strings.ToLower(strings.TrimSpace(sty.declared().GlyphOrientationVertical)) {
+	case "0", "0deg":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -385,10 +351,6 @@ func combinesUpright(mode, text string) bool {
 	return digits > 0 && digits <= limit
 }
 
-func inlineBorderVisible(side border) bool {
-	return side.Width > 0 && side.Style != cssDisplayNone && !side.Transparent
-}
-
 func (e *engine) emitInlineTextRun(
 	item *inlineItem,
 	run faceRun,
@@ -418,8 +380,8 @@ func (e *engine) emitInlineTextRun(
 	}
 	widthScale := fontWidthScale(item.style)
 	textWidth := run.w
-	if shaped != run.text || paintSize != size || widthScale != 1 {
-		textWidth = e.measureTextFace(shaped, item.style) * (paintSize / size) * widthScale
+	if shaped != run.text || paintSize != size {
+		textWidth = e.measureTextFace(shaped, item.style) * (paintSize / size)
 	}
 
 	textX := leftX
@@ -455,6 +417,7 @@ func (e *engine) emitInlineTextRun(
 	}
 
 	textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, paintBaseline)
+	textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
 	e.add(textOp)
 
 	if item.href != "" {
@@ -642,13 +605,22 @@ func (s *decoSegSet) count() int { return s.n }
 
 func (s *decoSegSet) get(i int) decoSeg { return s.segs[i] }
 
+func (s *decoSegSet) expandChrome(left, right float64) {
+	if s.n == 0 {
+		return
+	}
+
+	s.segs[0].start -= left
+	s.segs[s.n-1].end += right
+}
+
 // decorationSegments maps an item's text onto the spans its decoration lines
 // cover after text-decoration-skip-spaces and text-decoration-inset. Spaces
 // are skipped per the policy; inset trims the outer endpoints of the whole
 // span (positive) or extends them (negative). Advances come from rune
 // measurement, not glyph ink.
 func (e *engine) decorationSegments(
-	item *inlineItem, runStart, runSpan float64, policy textDecorationSkipPolicy, inset float64,
+	item *inlineItem, runStart, runSpan float64, policy textDecorationSkipPolicy, insetStart, insetEnd float64,
 ) decoSegSet {
 	var none decoSegSet
 
@@ -668,8 +640,8 @@ func (e *engine) decorationSegments(
 
 	// Inset applies to the decoration as a whole: trim the first segment's
 	// start and the last segment's end.
-	segs.segs[0].start += inset
-	segs.segs[segs.n-1].end -= inset
+	segs.segs[0].start += insetStart
+	segs.segs[segs.n-1].end -= insetEnd
 
 	var out decoSegSet
 
@@ -829,7 +801,7 @@ func (e *engine) paintDecoration(
 	// A visible border-bottom is already a link affordance (wiki
 	// `.mw-body a:not(.image){border-bottom:1px solid #aaa}`). Skip the
 	// CSS underline when a bottom border is already painted.
-	hasBottomBorder := inlineBorderVisible(item.style.borders().BorderBottom)
+	hasBottomBorder := item.href != "" && inlineBorderVisible(item.style.borders().BorderBottom)
 	wantUnderline := !hasBottomBorder && hasUnderline(item.style)
 	wsOnly := strings.TrimSpace(item.text) == ""
 	wantLineThrough := hasLineThrough(item.style)
@@ -874,14 +846,16 @@ func (e *engine) paintDecoration(
 		return
 	}
 
-	// skip-box:all subset: an item with inline padding/border breaks the
-	// continuous stroke instead of drawing across its box chrome.
-	if policy.skipBoxAll && item.chrome {
+	// skip-box:all breaks a continuous stroke at an item with inline chrome
+	// (padding/border) and keeps the stroke inside the text content; skip-box:none
+	// extends the stroke across the inline box's padding and border.
+	if item.chrome && policy.skipBoxAll {
 		und.flush(e)
 	}
 
-	inset := e.scalePt(item.style.inlineText().TextDecorationInset)
-	segs := e.decorationSegments(item, runStart, runSpan, policy, inset)
+	insetStart := e.scalePt(item.style.inlineText().TextDecorationInset)
+	insetEnd := e.scalePt(textDecorationInsetEnd(item.style))
+	segs := e.decorationSegments(item, runStart, runSpan, policy, insetStart, insetEnd)
 
 	if segs.count() == 0 {
 		// Every rune was a skipped spacer: nothing to paint.
@@ -890,6 +864,10 @@ func (e *engine) paintDecoration(
 		}
 
 		return
+	}
+
+	if item.chrome && !policy.skipBoxAll {
+		segs.expandChrome(e.itemChromeLR(item))
 	}
 
 	if wantUnderline {
@@ -927,7 +905,7 @@ func (e *engine) paintDecoration(
 
 	bodySegs := segs
 	if !policy.skipSpacesAll {
-		bodySegs = e.decorationSegments(item, runStart, runSpan, bodyPolicy, inset)
+		bodySegs = e.decorationSegments(item, runStart, runSpan, bodyPolicy, insetStart, insetEnd)
 	}
 
 	if wantLineThrough {
@@ -1708,7 +1686,7 @@ func (e *engine) measureTextFaceUncached(cssSheet string, sty *ResolvedStyle, pr
 		total += wstyle * float64(spaceCount)
 	}
 
-	return total + e.textKerningAdjustment(cssSheet, sty, primary, size, true)
+	return (total + e.textKerningAdjustment(cssSheet, sty, primary, size, true)) * fontWidthScale(sty)
 }
 
 func (e *engine) accumulateTextFaceWidth(

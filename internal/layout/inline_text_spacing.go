@@ -137,12 +137,14 @@ func (e *engine) textSpacingTrimLeading(style *ResolvedStyle, text string) float
 		return 0
 	}
 
-	if trim != textBoxTrimStartKeyword && trim != textBoxTrimBothKeyword && trim != "space-or-trim" {
+	// trim-all carries the leading side too, like trim-start and trim-both.
+	if trim != textBoxTrimStartKeyword && trim != textBoxTrimBothKeyword &&
+		trim != "space-or-trim" && trim != trimAllKeyword {
 		return 0
 	}
 
 	r := []rune(text)[0]
-	if !isFullwidthOpenPunct(r) {
+	if !isTextSpacingTrimLeadingRune(r) {
 		return 0
 	}
 
@@ -158,31 +160,80 @@ func isFullwidthOpenPunct(r rune) bool {
 	}
 }
 
-// resolveTextGroupAlign maps text-group-align onto the shared line-origin
-// align keywords when text-align left the line at start.
-func resolveTextGroupAlign(block *ResolvedStyle, textAlign string) string {
-	if block == nil {
-		return textAlign
+// textGroupAlignShift returns the horizontal group offset for CSS Text 4
+// text-group-align. All lines in the block shift together by the offset
+// computed from the widest line (maxLineW) inside contentW, keeping each line's
+// own text-align relative to the group rather than re-centering each line.
+func textGroupAlignShift(block *ResolvedStyle, contentW, maxLineW float64) float64 {
+	if block == nil || contentW <= maxLineW {
+		return 0
 	}
 
 	groupAlign := block.inlineText().TextGroupAlign
 	if groupAlign == "" || groupAlign == cssDisplayNone {
-		return textAlign
+		return 0
 	}
 
-	// Lite: group-align wins when the line would otherwise start-align.
+	// Only apply when text-align left the lines start-aligned (left/start/"").
+	textAlign := block.TextAlign
 	if textAlign != "" && textAlign != floatLeft && textAlign != fxStart {
-		return textAlign
+		return 0
 	}
 
+	free := contentW - maxLineW
 	switch groupAlign {
 	case "center":
-		return fxCenter
+		return free / 2
 	case fxEnd, "right":
-		return floatRight
+		return free
 	case fxStart, "left":
-		return floatLeft
+		return 0
 	default:
-		return textAlign
+		return 0
+	}
+}
+
+// applyBlockTextGroupAlign shifts all inline ops emitted for a block container
+// as one group per CSS Text 4 text-group-align, measuring the widest line
+// across the entire block (including across <br> line breaks).
+func applyBlockTextGroupAlign(ops []Op, block *ResolvedStyle, contentX, contentW float64) {
+	if len(ops) == 0 || block == nil {
+		return
+	}
+
+	groupAlign := block.inlineText().TextGroupAlign
+	if groupAlign == "" || groupAlign == cssDisplayNone {
+		return
+	}
+
+	maxRight := contentX
+	found := false
+	for i := range ops {
+		op := &ops[i]
+		if op.Kind == OpText || op.Kind == OpImage || op.Kind == OpFillRect || op.Kind == OpStrokeRect || op.Kind == OpLine {
+			if right := op.X + op.W; right > maxRight {
+				maxRight = right
+				found = true
+			}
+		}
+	}
+	if !found {
+		return
+	}
+
+	if dx := textGroupAlignShift(block, contentW, maxRight-contentX); dx != 0 {
+		shiftInlineGroupOps(ops, dx)
+	}
+}
+
+// shiftInlineGroupOps shifts all ops emitted for an inline formatting context
+// horizontally by dx for text-group-align.
+func shiftInlineGroupOps(ops []Op, dx float64) {
+	if dx == 0 {
+		return
+	}
+
+	for i := range ops {
+		shiftOpX(&ops[i], dx)
 	}
 }

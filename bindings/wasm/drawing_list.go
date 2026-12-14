@@ -462,7 +462,7 @@ func (res *drawingResources) convertOp(op *layout.DisplayOp) drawOpJSON {
 		Pinned:        op.Pinned,
 		Positioned:    op.Positioned,
 		StickyID:      op.StickyID,
-		ZIndex:        op.ZIndex,
+		ZIndex:        int(op.ZIndex),
 		ZIndexSet:     op.ZIndexSet,
 		Outline:       op.Outline(),
 	}

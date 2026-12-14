@@ -205,12 +205,15 @@ func TestSvgPaintExtDashCornerPaints(t *testing.T) {
 		`stroke-dasharray="2 10"/>`
 
 	_, base := svgPaintRender(t, `#r{x:0}`, rect)
-	_, near := svgPaintRender(t, `#r{stroke-dash-corner:3px}`, rect)
-	_, far := svgPaintRender(t, `#r{stroke-dashcorner:1px}`, rect)
+	_, six := svgPaintRender(t, `#r{stroke-dash-corner:6px}`, rect)
+	_, alias := svgPaintRender(t, `#r{stroke-dashcorner:6px}`, rect)
 
-	if svgPaintExtPainted(base, 48.2, 8) || !svgPaintExtPainted(near, 48.2, 8) || svgPaintExtPainted(far, 48.2, 8) {
-		t.Errorf("corner (48,8) painted: base %v, 3px %v, 1px %v; want false, true, false",
-			svgPaintExtPainted(base, 48.2, 8), svgPaintExtPainted(near, 48.2, 8), svgPaintExtPainted(far, 48.2, 8))
+	// A 6px dash is centered on the vertex: 3px along each side.
+	for _, pt := range [][2]float64{{48, 8}, {46, 8}, {48, 10}} {
+		if svgPaintExtPainted(base, pt[0], pt[1]) || !svgPaintExtPainted(six, pt[0], pt[1]) || !svgPaintExtPainted(alias, pt[0], pt[1]) {
+			t.Errorf("corner point %v painted: base %v, 6px %v, alias %v; want false, true, true",
+				pt, svgPaintExtPainted(base, pt[0], pt[1]), svgPaintExtPainted(six, pt[0], pt[1]), svgPaintExtPainted(alias, pt[0], pt[1]))
+		}
 	}
 }
 
@@ -300,5 +303,52 @@ func TestSvgPaintExtShapingInlineStyle(t *testing.T) {
 		if !strings.Contains(svgPaintExtRectTag(xml), name+"=") {
 			t.Errorf("inline %s did not reach the shape: %s", style, xml)
 		}
+	}
+}
+
+// TestSvgPaintExtCSSGradientPaints: a CSS linear-gradient() or radial-gradient()
+// in stroke-image or fill-image paints the shape, and an inline style
+// stroke:url(#g) or fill:url(#g) paints too.
+func TestSvgPaintExtCSSGradientPaints(t *testing.T) {
+	t.Parallel()
+
+	redToBlue := func(img image.Image, x, y float64) (bool, bool) {
+		c := svgPaintExtAt(img, x, y)
+		return c.A > 128 && int(c.R) > int(c.B)+60, c.A > 128 && int(c.B) > int(c.R)+60
+	}
+
+	// Stroke on the top edge, y 5-11: red on the left, blue on the right.
+	xml, img := svgPaintRender(t,
+		`#r{fill:none;stroke-width:6;stroke-image:linear-gradient(90deg,#ff0000,#0000ff)}`, svgPaintExtRect)
+	left, _ := redToBlue(img, 12, 8)
+	_, right := redToBlue(img, 52, 8)
+
+	if !left || !right {
+		t.Errorf("linear-gradient stroke-image: left red=%v right blue=%v\n%s", left, right, xml)
+	}
+
+	_, img = svgPaintRender(t, `#r{fill-image:radial-gradient(circle,#ff0000,#0000ff)}`, svgPaintExtRect)
+	centre, _ := redToBlue(img, 32, 20)
+	_, edge := redToBlue(img, 10, 10)
+
+	if !centre || !edge {
+		t.Errorf("radial-gradient fill-image: centre red=%v corner blue=%v", centre, edge)
+	}
+
+	_, img = svgPaintRender(t, `body{margin:0}`,
+		`<rect x="8" y="8" width="48" height="24" style="fill:none;stroke:url(#g);stroke-width:6"/>`)
+	left, _ = redToBlue(img, 12, 8)
+	_, right = redToBlue(img, 52, 8)
+
+	if !left || !right {
+		t.Errorf("inline style stroke:url(#g): left red=%v right blue=%v", left, right)
+	}
+
+	_, img = svgPaintRender(t, `body{margin:0}`, `<rect x="8" y="8" width="48" height="24" style="fill:url(#g)"/>`)
+	left, _ = redToBlue(img, 12, 20)
+	_, right = redToBlue(img, 52, 20)
+
+	if !left || !right {
+		t.Errorf("inline style fill:url(#g): left red=%v right blue=%v", left, right)
 	}
 }

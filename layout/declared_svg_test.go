@@ -28,8 +28,8 @@ func TestDeclaredSvgGrammar(t *testing.T) {
 	})
 }
 
-// TestDeclaredSvgInherit: text-rendering and glyph-orientation-vertical
-// inherit, baseline-shift and marker-side do not.
+// TestDeclaredSvgInherit: text-rendering, glyph-orientation-vertical and
+// marker-side inherit (CSS Lists 3); baseline-shift does not.
 func TestDeclaredSvgInherit(t *testing.T) {
 	t.Parallel()
 
@@ -40,11 +40,12 @@ func TestDeclaredSvgInherit(t *testing.T) {
 
 	child := boxByID(t, renderDisplay(t, page, ""), "c").Declared
 
-	if child["text-rendering"] != "optimizeSpeed" || child["glyph-orientation-vertical"] != "90deg" {
+	if child["text-rendering"] != "optimizeSpeed" || child["glyph-orientation-vertical"] != "90deg" ||
+		child["marker-side"] != "match-parent" {
 		t.Errorf("inheriting names lost: %v", child)
 	}
 
-	if child["baseline-shift"] != "" || child["marker-side"] != "" {
+	if child["baseline-shift"] != "" {
 		t.Errorf("non-inheriting names leaked: %v", child)
 	}
 }

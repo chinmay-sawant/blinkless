@@ -27,8 +27,8 @@ func applyContainerProps(
 	case "container-name":
 		if v, ok := containerWideValue(value, parentName, "", hasParent); ok {
 			style.editContainment().ContainerName = v
-		} else {
-			style.editContainment().ContainerName = css.ParseContainerNameValue(value)
+		} else if v, ok := validateContainerNameValue(value); ok {
+			style.editContainment().ContainerName = v
 		}
 	case containerKeyword:
 		applyContainerShorthand(style, value, parentType, parentName, hasParent)
@@ -89,6 +89,36 @@ func applyContainerShorthand(style *ResolvedStyle, value, parentType, parentName
 			containment.ContainerType = ctype
 		}
 	}
+}
+
+// validateContainerNameValue validates container-name: none | <custom-ident>+.
+// Reserved keywords (and, or, not, default) and non-ident tokens reject the
+// whole declaration so an earlier valid container-name stays in force.
+func validateContainerNameValue(value string) (string, bool) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return "", false
+	}
+
+	low := strings.ToLower(trimmed)
+	if low == cssDisplayNone {
+		return "", true
+	}
+
+	fields := strings.Fields(trimmed)
+	names := make([]string, 0, len(fields))
+	for _, tok := range fields {
+		tlow := strings.ToLower(tok)
+		if tlow == cssDisplayNone || tlow == "and" || tlow == "or" || tlow == "not" || tlow == "default" {
+			return "", false
+		}
+		if !css.IsIdentToken(tok) {
+			return "", false
+		}
+		names = append(names, tlow)
+	}
+
+	return strings.Join(names, " "), len(names) > 0
 }
 
 // containerWideValue resolves one CSS-wide keyword for a non-inherited

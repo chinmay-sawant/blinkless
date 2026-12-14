@@ -91,6 +91,41 @@ func TestBehaviorOverflowXHiddenClipsWideChild(t *testing.T) {
 	}
 }
 
+// TestBehaviorOverflowXHiddenAlsoClipsVisibleYAxis: css-overflow-3 computes a
+// visible axis to auto when the other axis is hidden, scroll or auto, so
+// overflow-x:hidden alone clips a tall child on y as well. overflow-x:clip
+// does not force that, so the y axis stays visible.
+func TestBehaviorOverflowXHiddenAlsoClipsVisibleYAxis(t *testing.T) {
+	t.Parallel()
+
+	src := func(overflow string) string {
+		return `<html style="margin:0"><body style="margin:0">` +
+			`<div id="clip" style="width:100px;height:50px;overflow-x:` + overflow + `">` +
+			`<div id="tall" style="width:80px;height:300px;background-color:#ff0000"></div>` +
+			`</div></body></html>`
+	}
+
+	tallest := func(res *Result) float64 {
+		most := 0.0
+
+		for _, op := range res.Ops {
+			if op.Kind == OpFillRect && op.H > most {
+				most = op.H
+			}
+		}
+
+		return most
+	}
+
+	if got := tallest(layoutHTML(t, src("hidden"))); got > pxToPt(50)+0.01 {
+		t.Errorf("overflow-x:hidden tall fill = %.2fpx, want clipped to 50px on y", got/ptPerCSSPx)
+	}
+
+	if got := tallest(layoutHTML(t, src("clip"))); !near(got, pxToPt(300)) {
+		t.Errorf("overflow-x:clip tall fill = %.2fpx, want the full 300px (y stays visible)", got/ptPerCSSPx)
+	}
+}
+
 // TestBehaviorOverflowYScrollClipsTallChild is overflow-y: a 200x50px scroll
 // container clips its tall child to the padding box on the y axis (the engine
 // has no user scroll, so scroll clips like hidden). Paint past the bottom

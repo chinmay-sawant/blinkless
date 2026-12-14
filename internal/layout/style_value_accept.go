@@ -242,7 +242,15 @@ func cssWideKeyword(value string) bool {
 // not model yet; rejecting a valid value would break layout, while the
 // applier already drops an invalid one.
 func declarationValueAccepted(prop, value string) bool {
+	if accepted, handled := grammarDeclarationValueAccepted(prop, value); handled {
+		return accepted
+	}
+
 	if accepted, handled := specialDeclarationValueAccepted(prop, value); handled {
+		return accepted
+	}
+
+	if accepted, handled := legacyValidCascadeValue(prop, value); handled {
 		return accepted
 	}
 
@@ -301,7 +309,7 @@ func declarationFlowValueAccepted(prop, value string) (bool, bool) {
 	case propPosition:
 		return keywordIn(value, positionStatic, positionRelative, positionAbsolute, positionFixed, positionSticky), true
 	case "float":
-		return keywordIn(value, floatLeft, floatRight, cssDisplayNone), true
+		return keywordIn(value, floatLeft, floatRight, cssDisplayNone, footnoteFloatValue), true
 	case clearKeyword:
 		return keywordIn(value, floatLeft, floatRight, clearBoth, cssDisplayNone), true
 	case "box-sizing":
@@ -348,8 +356,9 @@ func declarationSpacingValueAccepted(prop, value string) (bool, bool) {
 	switch prop {
 	case marginProperty:
 		return boxShorthandValueAccepted(value, marginLengthValueAccepted), true
-	case propMarginTop, propMarginRight, propMarginBottom, propMarginLeft,
-		cssVerticalAlignTop, floatRight, cssVerticalAlignBottom, floatLeft:
+	case cssVerticalAlignTop, floatRight, cssVerticalAlignBottom, floatLeft:
+		return isAnchorFunc(value) || marginLengthValueAccepted(value), true
+	case propMarginTop, propMarginRight, propMarginBottom, propMarginLeft:
 		return marginLengthValueAccepted(value), true
 	case paddingProperty:
 		return boxShorthandValueAccepted(value, paddingLengthValueAccepted), true
@@ -502,7 +511,7 @@ func widthValueAccepted(value string) bool {
 		return true
 	}
 
-	return boxLengthValueAccepted(value, overflowAuto)
+	return isAnchorSizeExpr(value) || boxLengthValueAccepted(value, overflowAuto)
 }
 
 // heightValueAccepted mirrors setHeightValue, which takes neither the
@@ -512,7 +521,7 @@ func heightValueAccepted(value string) bool {
 		return true
 	}
 
-	return boxLengthValueAccepted(value, overflowAuto)
+	return isAnchorSizeExpr(value) || boxLengthValueAccepted(value, overflowAuto)
 }
 
 // minExtentValueAccepted mirrors setMinWidthValue and setMinHeightValue,
@@ -778,11 +787,13 @@ func borderValueAccepted(prop, value string) bool {
 	case borderColorKeyword,
 		propBorderTopColor, propBorderRightColor, propBorderBottomColor, propBorderLeftColor:
 		return colorListValueAccepted(value)
-	case borderStyleKeyword,
-		propBorderTopStyle, propBorderRightStyle, propBorderBottomStyle, propBorderLeftStyle:
+	case borderStyleKeyword:
+		return borderSidesValueAccepted(value, borderStyleValueAccepted)
+	case propBorderTopStyle, propBorderRightStyle, propBorderBottomStyle, propBorderLeftStyle:
 		return borderStyleValueAccepted(value)
-	case borderWidthKeyword,
-		propBorderTopWidth, propBorderRightWidth, propBorderBottomWidth, propBorderLeftWidth:
+	case borderWidthKeyword:
+		return borderSidesValueAccepted(value, borderWidthValueAccepted)
+	case propBorderTopWidth, propBorderRightWidth, propBorderBottomWidth, propBorderLeftWidth:
 		return borderWidthValueAccepted(value)
 	default:
 		return borderShorthandValueAccepted(value)
@@ -2090,5 +2101,29 @@ func hyphenateCharacterValueAccepted(value string) bool {
 		return true
 	}
 
-	return len(strings.Fields(trimmed)) == 1
+	// A <string>: one quoted token. A bare word is invalid.
+	if len(trimmed) < 2 {
+		return false
+	}
+
+	quote := trimmed[0]
+
+	return (quote == '"' || quote == '\'') && trimmed[len(trimmed)-1] == quote
+}
+
+// borderSidesValueAccepted accepts the one to four space-separated tokens of
+// border-width and border-style, each checked by token.
+func borderSidesValueAccepted(value string, token func(string) bool) bool {
+	fields := strings.Fields(strings.TrimSpace(value))
+	if len(fields) == 0 || len(fields) > 4 {
+		return false
+	}
+
+	for _, field := range fields {
+		if !token(field) {
+			return false
+		}
+	}
+
+	return true
 }

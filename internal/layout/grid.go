@@ -143,6 +143,7 @@ func (e *engine) layoutStandardGrid(
 
 	var pboxes []gridPlacedBox
 
+	colXs := gridColLefts(contentX, cols, columnGap, contentW, sty.flex().JustifyContent)
 	if lockedRows {
 		// Locked tracks never consume preferred heights: row growth and span
 		// distribution are both gated on unlocked rows, and emit sizes items
@@ -151,10 +152,10 @@ func (e *engine) layoutStandardGrid(
 		// effect is advancing the run-local sticky/group ID counters, whose
 		// absolute values nothing persists, so cells are placed directly and
 		// each item is built once.
-		pboxes = placeGridItemsLocked(e, placed, cols, columnGap, contentX)
+		pboxes = placeGridItemsLocked(e, placed, cols, colXs)
 	} else {
 		pboxes = measureGridPreferredHeights(
-			e, placed, cols, columnGap, rowGap, contentX, curY, posY, rows, lockedRows,
+			e, placed, cols, colXs, rowGap, curY, posY, rows, lockedRows,
 		)
 	}
 
@@ -527,21 +528,28 @@ type gridPlacedBox struct {
 	prefH     float64
 }
 
-// gridCellExtent returns the content width and x offset for one placed cell.
-func gridCellExtent(cols []float64, columnGap, contentX float64, page gridCell) (float64, float64) {
-	contW := 0.0
-
-	curX := contentX
-	for j := range page.col {
-		curX += cols[j] + columnGap
+// gridColLefts returns each column's inline-axis start position, applying
+// justify-content free-space offsets when columns do not fill contentW.
+func gridColLefts(contentX float64, cols []float64, columnGap, contentW float64, justifyContent string) []float64 {
+	colXs := make([]float64, len(cols))
+	if len(cols) == 0 {
+		return colXs
 	}
-
-	for j := range page.colSpan {
-		contW += cols[page.col+j]
-		if j > 0 {
-			contW += columnGap
-		}
+	colXs[0] = contentX
+	for c := 1; c < len(cols); c++ {
+		colXs[c] = colXs[c-1] + cols[c-1] + columnGap
 	}
+	applyGridAlignContentOffsets(colXs, cols, columnGap, contentW, justifyContent)
+
+	return colXs
+}
+
+// gridCellExtentAt returns the content width and x offset for one placed cell
+// using precomputed column start positions (which include justify-content).
+func gridCellExtentAt(cols, colXs []float64, page gridCell) (float64, float64) {
+	curX := colXs[page.col]
+	endCol := page.col + page.colSpan - 1
+	contW := colXs[endCol] + cols[endCol] - curX
 
 	return contW, curX
 }
@@ -555,8 +563,7 @@ func gridCellExtent(cols []float64, columnGap, contentX float64, page gridCell) 
 func placeGridItemsLocked(
 	eng *engine,
 	placed []gridCell,
-	cols []float64,
-	columnGap, contentX float64,
+	cols, colXs []float64,
 ) []gridPlacedBox {
 	pboxes := make([]gridPlacedBox, 0, len(placed))
 
@@ -568,7 +575,7 @@ func placeGridItemsLocked(
 			return nil
 		}
 
-		contW, curX := gridCellExtent(cols, columnGap, contentX, page)
+		contW, curX := gridCellExtentAt(cols, colXs, page)
 		pboxes = append(pboxes, gridPlacedBox{
 			gridCell: page,
 			b:        nil,
@@ -586,8 +593,8 @@ func placeGridItemsLocked(
 func measureGridPreferredHeights(
 	eng *engine,
 	placed []gridCell,
-	cols []float64,
-	columnGap, rowGap, contentX, curY, posY float64,
+	cols, colXs []float64,
+	rowGap, curY, posY float64,
 	rows []float64,
 	definiteRows bool,
 ) []gridPlacedBox {
@@ -601,7 +608,7 @@ func measureGridPreferredHeights(
 			return nil
 		}
 
-		contW, curX := gridCellExtent(cols, columnGap, contentX, page)
+		contW, curX := gridCellExtentAt(cols, colXs, page)
 		prefH := measureGridItemPrefH(eng, page.n, contW, curX, posY+curY)
 
 		pboxes = append(pboxes, gridPlacedBox{

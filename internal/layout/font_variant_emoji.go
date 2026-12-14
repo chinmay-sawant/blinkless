@@ -82,8 +82,55 @@ func isEmojiCandidate(candidate rune) bool {
 	}
 }
 
+// emojiDefaultIsEmoji reports whether r has Unicode UTS #51
+// Emoji_Presentation=Yes (default emoji presentation under normal/unicode).
 func emojiDefaultIsEmoji(r rune) bool {
-	return r >= 0x1F000 && r <= 0x1FAFF
+	if r >= 0x1F000 && r <= 0x1FAFF {
+		return true
+	}
+
+	switch {
+	case r == 0x231A || r == 0x231B:
+		return true
+	case r >= 0x23E9 && r <= 0x23EC:
+		return true
+	case r == 0x23F0 || r == 0x23F3:
+		return true
+	case r == 0x25FD || r == 0x25FE:
+		return true
+	case r == 0x2614 || r == 0x2615:
+		return true
+	case r >= 0x2648 && r <= 0x2653:
+		return true
+	case r == 0x267F || r == 0x2693 || r == 0x26A1:
+		return true
+	case r == 0x26AA || r == 0x26AB:
+		return true
+	case r == 0x26BD || r == 0x26BE:
+		return true
+	case r == 0x26C4 || r == 0x26C5:
+		return true
+	case r == 0x26CE || r == 0x26D4 || r == 0x26EA:
+		return true
+	case r == 0x26F2 || r == 0x26F3 || r == 0x26F5 || r == 0x26FA || r == 0x26FD:
+		return true
+	case r == 0x2705 || r == 0x270A || r == 0x270B || r == 0x2728:
+		return true
+	case r == 0x274C || r == 0x274E:
+		return true
+	case r >= 0x2753 && r <= 0x2755:
+		return true
+	case r == 0x2757:
+		return true
+	case r >= 0x2795 && r <= 0x2797:
+		return true
+	case r == 0x27B0 || r == 0x27BF:
+		return true
+	case r == 0x2B1B || r == 0x2B1C || r == 0x2B50 || r == 0x2B55:
+		return true
+	default:
+		return false
+	}
 }
 
 func isVariationSelector(r rune) bool {

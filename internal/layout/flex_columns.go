@@ -690,14 +690,23 @@ func (e *engine) buildColumnItems(
 func (e *engine) flexColumnItemOverride(
 	node *html.Node, itemStyle, containerStyle *ResolvedStyle, height, contentW float64,
 ) *ResolvedStyle {
-	forceCrossWidth := !(flexItemColumnCrossStretch(containerStyle, itemStyle) ||
-		itemStyle.Width >= 0 || itemStyle.WidthPercent >= 0)
+	stretched := flexItemColumnCrossStretch(containerStyle, itemStyle)
+	hasExplicitW := itemStyle.Width >= 0 || itemStyle.WidthPercent >= 0
+	forceCrossWidth := !(stretched || hasExplicitW)
 
 	crossW := 0.0
 	if forceCrossWidth {
 		crossW = e.measureFlexItemMaxContent(node, itemStyle)
 		if crossW > contentW {
 			crossW = contentW
+		}
+	} else if stretched && !hasExplicitW && isVerticalWritingMode(itemStyle.positioning().WritingMode) && contentW > 0 {
+		// Vertical-writing blocks shrink-to-fit their block axis (physical X)
+		// when width is auto, so align-items:stretch must assign the cross width.
+		margins := e.scalePt(itemStyle.MarginLeft) + e.scalePt(itemStyle.MarginRight)
+		if cw := contentW - margins; cw > 0 {
+			crossW = cw
+			forceCrossWidth = true
 		}
 	}
 

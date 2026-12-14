@@ -37,18 +37,68 @@ func (d *declaredStyle) borderClipActive() bool {
 // which beats border-clip. The cascade keeps no source order between these
 // names, so this fixed precedence stands in for it. Writing mode is not read:
 // block start is the top and inline start is the left.
-func (d *declaredStyle) borderClipValue(side int) string {
+func (d *declaredStyle) borderClipValue(side int, wm, dir string) string {
 	var physical, logical, axis string
+
+	rtl := dir == cssDirectionRTL
 
 	switch side {
 	case borderSideTop:
-		physical, logical, axis = d.BorderTopClip, d.BorderBlockStartClip, d.BorderBlockClip
+		physical = d.BorderTopClip
+		switch wm {
+		case "vertical-rl", "sideways-rl", "vertical-lr", "sideways-lr":
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineEndClip
+			} else {
+				logical = d.BorderInlineStartClip
+			}
+		default:
+			logical, axis = d.BorderBlockStartClip, d.BorderBlockClip
+		}
 	case borderSideBottom:
-		physical, logical, axis = d.BorderBottomClip, d.BorderBlockEndClip, d.BorderBlockClip
+		physical = d.BorderBottomClip
+		switch wm {
+		case "vertical-rl", "sideways-rl", "vertical-lr", "sideways-lr":
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineStartClip
+			} else {
+				logical = d.BorderInlineEndClip
+			}
+		default:
+			logical, axis = d.BorderBlockEndClip, d.BorderBlockClip
+		}
 	case borderSideLeft:
-		physical, logical, axis = d.BorderLeftClip, d.BorderInlineStartClip, d.BorderInlineClip
+		physical = d.BorderLeftClip
+		switch wm {
+		case "vertical-rl", "sideways-rl":
+			logical, axis = d.BorderBlockEndClip, d.BorderBlockClip
+		case "vertical-lr", "sideways-lr":
+			logical, axis = d.BorderBlockStartClip, d.BorderBlockClip
+		default:
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineEndClip
+			} else {
+				logical = d.BorderInlineStartClip
+			}
+		}
 	default:
-		physical, logical, axis = d.BorderRightClip, d.BorderInlineEndClip, d.BorderInlineClip
+		physical = d.BorderRightClip
+		switch wm {
+		case "vertical-rl", "sideways-rl":
+			logical, axis = d.BorderBlockStartClip, d.BorderBlockClip
+		case "vertical-lr", "sideways-lr":
+			logical, axis = d.BorderBlockEndClip, d.BorderBlockClip
+		default:
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineStartClip
+			} else {
+				logical = d.BorderInlineEndClip
+			}
+		}
 	}
 
 	for _, value := range []string{physical, logical, axis, d.BorderClip} {
@@ -249,7 +299,7 @@ func borderEdgeSpans(sty *ResolvedStyle, wid, height float64) ([4][]shapesSpan, 
 
 		spans[side] = []shapesSpan{{0, edge}}
 
-		if list := decl.borderClipValue(side); list != "" && list != "none" {
+		if list := decl.borderClipValue(side, sty.positioning().WritingMode, sty.positioning().Direction); list != "" && list != "none" {
 			spans[side] = borderClipSpans(list, edge, sty.FontSize)
 			cut[side] = true
 		}
@@ -272,6 +322,7 @@ func (e *engine) clipBorderOps(ops []Op, start int, sty *ResolvedStyle, posX, po
 	}
 
 	spans, cut := borderEdgeSpans(sty, wid, height)
+	anyCut := cut[0] || cut[1] || cut[2] || cut[3]
 
 	out := make([]Op, 0, len(ops)+4)
 	out = append(out, ops[:start]...)
@@ -280,7 +331,20 @@ func (e *engine) clipBorderOps(ops []Op, start int, sty *ResolvedStyle, posX, po
 		line := ops[index]
 
 		side, ok := borderOpSide(line, posX, posY, wid, height)
-		if !ok || !cut[side] {
+		if !ok {
+			out = append(out, line)
+
+			continue
+		}
+
+		// Inset every border side of a clipped box so square line caps stay
+		// inside each segment's [From, To] span instead of projecting half
+		// the stroke width into the gap, while keeping all four corners flush.
+		if anyCut && line.LineInset == 0 {
+			line.LineInset = borderClipSideLineInset(side)
+		}
+
+		if !cut[side] {
 			out = append(out, line)
 
 			continue
@@ -290,6 +354,21 @@ func (e *engine) clipBorderOps(ops []Op, start int, sty *ResolvedStyle, posX, po
 	}
 
 	return out
+}
+
+func borderClipSideLineInset(side int) uint8 {
+	switch side {
+	case borderSideTop:
+		return LineInsetTop
+	case borderSideRight:
+		return LineInsetRight
+	case borderSideBottom:
+		return LineInsetBottom
+	case borderSideLeft:
+		return LineInsetLeft
+	default:
+		return 0
+	}
 }
 
 // borderEps is how far a line may sit from an edge and still belong to it.

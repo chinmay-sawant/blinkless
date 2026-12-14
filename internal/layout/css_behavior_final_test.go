@@ -229,8 +229,11 @@ func TestBehaviorInitialLetterExclusionWidth(t *testing.T) {
 		t.Fatalf("exclusion width %.4fpt <= 0, want the letter advance", exclusion)
 	}
 
-	if !near(exclusion, letterW) {
-		t.Errorf("exclusion width %.4fpt != letter advance %.4fpt", exclusion, letterW)
+	// initial-letter-wrap:all hugs the glyph ink contour (omitting trailing
+	// sidebearing), so line 1 sits at the top crossbar ink edge (<= letterW).
+	if exclusion > letterW+0.5 || exclusion < letterW*0.8 {
+		t.Errorf("exclusion width %.4fpt outside [%.4f, %.4f] for glyph contour",
+			exclusion, letterW*0.8, letterW+0.5)
 	}
 
 	if widthPx := exclusion / ptPerCSSPx; widthPx < 25 || widthPx > 65 {

@@ -124,6 +124,12 @@ func (e *engine) layoutSingleColumnGrid(
 		boxNode.children = make([]*box, 0, len(placed))
 	}
 
+	colXs := gridColLefts(contentX, cols, 0, contentW, sty.flex().JustifyContent)
+	colX := contentX
+	if len(colXs) > 0 {
+		colX = colXs[0]
+	}
+
 	rowTop := curY
 
 	for row := range numRows {
@@ -134,7 +140,7 @@ func (e *engine) layoutSingleColumnGrid(
 			continue
 		}
 
-		cblock := e.buildSingleColumnItem(&placed[idx], containerJustify, contentX, cellW, posY, rowTop)
+		cblock := e.buildSingleColumnItem(&placed[idx], containerJustify, colX, cellW, posY, rowTop)
 		if cblock == nil {
 			rowTop += rowGap
 

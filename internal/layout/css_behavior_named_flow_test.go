@@ -963,3 +963,44 @@ func TestBehaviorWrapBreakNotPageBreak(t *testing.T) {
 		t.Errorf("Result.Pages len = %d, want 0 (wrap breaks do not assign pages)", len(res.Pages))
 	}
 }
+
+// TestBehaviorWrapFlowExclusionMargin verifies that wrap-flow:end keeps
+// wrapped text clear of the exclusion's right and bottom margins, while
+// wrap-through:none still ignores the exclusion.
+func TestBehaviorWrapFlowExclusionMargin(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html style="margin:0"><body style="margin:0;font:10pt/12pt monospace;width:160pt">`+
+		`<div id="exc" style="wrap-flow:end;width:36px;height:24px;margin:0 6px 2px 0"></div>`+
+		`<div id="wrap">alpha bravo charlie delta echo foxtrot golf hotel india</div>`+
+		`</body></html>`)
+
+	exc := boxByID(t, res, "exc")
+	first := textOpContaining(t, res, "alpha")
+	wantMinX := exc.x + exc.w + pxToPt(6) - 0.1
+
+	if first.X < wantMinX {
+		t.Errorf("wrapped line X = %.2f, want >= %.2f (box right + 6px margin)", first.X, wantMinX)
+	}
+
+	belowMinY := exc.y + exc.height + pxToPt(2)
+	for _, op := range res.Ops {
+		if op.Kind != OpText {
+			continue
+		}
+
+		// Any line starting left of the exclusion right margin must sit below exc.y + exc.height + 2px.
+		if op.X < wantMinX && op.Y-op.H < belowMinY-1 {
+			t.Errorf("text %q at (%.2f, %.2f) enters bottom margin zone above %.2f", op.Text, op.X, op.Y, belowMinY)
+		}
+	}
+
+	ignored := layoutHTML(t, `<html style="margin:0"><body style="margin:0;font:10pt/12pt monospace;width:160pt">`+
+		`<div id="exc" style="wrap-flow:end;width:36px;height:24px;margin:0 6px 2px 0"></div>`+
+		`<div style="wrap-through:none">alpha bravo</div>`+
+		`</body></html>`)
+	ignoredFirst := textOpContaining(t, ignored, "alpha")
+	if ignoredFirst.X > 1 {
+		t.Errorf("wrap-through:none line X = %.2f, want at content start 0", ignoredFirst.X)
+	}
+}

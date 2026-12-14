@@ -47,6 +47,36 @@ func TestBehaviorInlineSizingStretchGrowsFill(t *testing.T) {
 	}
 }
 
+// TestBehaviorInlineSizingInheritedLineHeight verifies that when a span
+// inherits a tall line-height from its block parent (without setting
+// line-height: normal on the span), inline-sizing: normal still sizes the
+// span's background to the font content area while stretch fills the line box.
+func TestBehaviorInlineSizingInheritedLineHeight(t *testing.T) {
+	t.Parallel()
+
+	html := `<html><body style="margin:0">` +
+		`<div id="line" style="line-height:30px;">` +
+		`<span style="background:#ff0000;font-size:8.5pt;inline-sizing:normal;">Na</span>` +
+		`<span style="background:#ff0000;font-size:8.5pt;inline-sizing:stretch;">St</span>` +
+		`</div></body></html>`
+
+	res := layoutHTML(t, html)
+	line := boxByID(t, res, "line")
+	normalText := inlineSizingText(t, res, "Na")
+	stretchText := inlineSizingText(t, res, "St")
+	normalFill := inlineSizingRedFill(t, res, normalText.X)
+	stretchFill := inlineSizingRedFill(t, res, stretchText.X)
+
+	if stretchFill.H <= normalFill.H+4 {
+		t.Fatalf("stretch fill height %.4fpt must be taller than normal %.4fpt under inherited line-height",
+			stretchFill.H, normalFill.H)
+	}
+
+	if !near(stretchFill.H, line.height) {
+		t.Fatalf("stretch fill height %.4fpt, want line box %.4fpt", stretchFill.H, line.height)
+	}
+}
+
 func inlineSizingText(t *testing.T, res *Result, text string) Op {
 	t.Helper()
 

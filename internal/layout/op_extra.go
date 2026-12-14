@@ -34,6 +34,8 @@ type opExtra struct {
 	// TextStrokeAlpha is the alpha of the outline color. 0 means unset (opaque);
 	// a fully transparent outline stores minTextAlpha.
 	TextStrokeAlpha float64
+	// TextWordSpacing is extra advance after each space in points.
+	TextWordSpacing float64
 	// TextFill and TextStrokeFill are the gradient images that paint the
 	// glyphs and the outline of a text op (text_fill.go). Nil for a flat run.
 	TextFill       *TextFill
@@ -62,6 +64,9 @@ type opExtra struct {
 	// every other kind. It lives here, not on the hot Op record, so that
 	// record stays at 256 bytes.
 	CornerPath *CornerPath
+	// BgFixed marks a background-attachment: fixed template op (see
+	// background_fixed.go). Nil on every other op.
+	BgFixed *BgFixedInfo
 	// CanvasBackground marks the root canvas default fill: the opaque rect a
 	// dark color-scheme root contributes. Read it with IsCanvasBackground.
 	// It is the canvas background, not an element background (CSS
@@ -71,6 +76,13 @@ type opExtra struct {
 	// canvas paints it once. Regular element backgrounds never set it, so
 	// the two stay distinguishable.
 	CanvasBackground bool
+	// CanvasLayer marks an author background that propagates to the canvas
+	// (root, or body when the root has none). It only affects paint order
+	// (below negative z-index descendants); geometry is untouched.
+	CanvasLayer bool
+	// StackCtxID and StackCtxParentID stamp the innermost stacking context.
+	StackCtxID       int32
+	StackCtxParentID int32
 	// Pristine is the operation as it stood before FinalizeDisplayOps baked
 	// its 3D projection into final geometry. A restamp pass restores it and
 	// stamps again, because a projective map cannot be recovered from the
@@ -109,6 +121,27 @@ func (op Op) detachedExtraCopy() *opExtra {
 	cp.CornerPath = cloneCornerPath(cp.CornerPath)
 
 	return &cp
+}
+
+func (op Op) withWordSpacing(points float64) Op {
+	if points == 0 {
+		return op
+	}
+
+	extra := op.detachedExtraCopy()
+	extra.TextWordSpacing = points
+	op.opExtra = extra
+
+	return op
+}
+
+// TextWordSpacing returns the op's word spacing in points, 0 when unset.
+func (op Op) TextWordSpacing() float64 {
+	if op.opExtra == nil {
+		return 0
+	}
+
+	return op.opExtra.TextWordSpacing
 }
 
 func (op *Op) bindEmptyExtra() {
@@ -450,7 +483,7 @@ func styleHasShapingFeatures(sty *ResolvedStyle) bool {
 		return true
 	}
 
-	return fontVariantShapingSet(sty)
+	return fontVariantShapingSet(sty) || textRenderingHasShapingRequest(sty)
 }
 
 // fontVariantShapingSet reports whether any font-variant longhand carries a
@@ -522,4 +555,15 @@ func cloneOpExtraInto(dst, src *opExtra) {
 	dst.Image = append([]byte(nil), src.Image...)
 	dst.Path.Points = append([]DisplayPoint(nil), src.Path.Points...)
 	dst.CornerPath = cloneCornerPath(src.CornerPath)
+}
+
+// setCanvasLayer marks the op as a propagated canvas background for paint
+// order. Unlike setCanvasBackground it never changes geometry.
+func (op *Op) setCanvasLayer() {
+	op.detachExtra().CanvasLayer = true
+}
+
+// IsCanvasLayer reports whether the op paints in the canvas background layer.
+func (op Op) IsCanvasLayer() bool {
+	return op.opExtra != nil && op.opExtra.CanvasLayer
 }

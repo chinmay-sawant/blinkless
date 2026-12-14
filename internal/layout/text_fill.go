@@ -150,11 +150,20 @@ func inheritTextFillColor(dst, parent *ResolvedStyle, raw map[string]string) {
 // lineTop is the top of its line box, baseline its baseline. A run that
 // declares none of them is returned unchanged and pays nothing.
 func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lineTop, baseline float64) Op {
-	if style == nil || style.Declared == nil {
+	if style == nil {
 		return op
 	}
 
-	declared := style.Declared
+	clipImage := backgroundClipTextImage(style)
+	if style.Declared == nil && clipImage == "" {
+		return op
+	}
+
+	declared := *style.declared()
+	if declared.FillImage == "" {
+		declared.FillImage = clipImage
+	}
+
 	if declared.FillColor == "" && declared.FillImage == "" &&
 		declared.StrokeColor == "" && declared.StrokeImage == "" {
 		return op
@@ -224,6 +233,28 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 	op.opExtra = extra
 
 	return op
+}
+
+// backgroundClipTextImage returns the gradient layer that background-clip:text
+// turns into the glyph fill of the element's own text, or "" when the style
+// does not clip a gradient background to text. The box background is skipped
+// by backgroundClipsToText, so the gradient shows only through the glyphs.
+func backgroundClipTextImage(style *ResolvedStyle) string {
+	if !backgroundClipsToText(style) {
+		return ""
+	}
+
+	return svgPaintFirst(style.background().BackgroundImage)
+}
+
+// backgroundClipsToText reports background-clip:text with a gradient image.
+func backgroundClipsToText(style *ResolvedStyle) bool {
+	bg := style.background()
+	if strings.TrimSpace(bg.BackgroundClip) != "text" {
+		return false
+	}
+
+	return isGradientFunc(strings.ToLower(svgPaintFirst(bg.BackgroundImage)))
 }
 
 // minTextAlpha is the smallest alpha a text op carries. An Alpha of 0 means

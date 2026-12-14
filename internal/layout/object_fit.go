@@ -39,6 +39,12 @@ func objectFitPaintRect(
 	if fit == "" {
 		fit = objectFitFill
 	}
+	if strings.TrimSpace(posX) == "" {
+		posX = "50%"
+	}
+	if strings.TrimSpace(posY) == "" {
+		posY = "50%"
+	}
 
 	imgW, imgH := objectFitSize(fit, boxW, boxH, intrinsicW, intrinsicH)
 	imgX, imgY := resolveBackgroundPosition(posX, posY, boxX, boxY, boxW, boxH, imgW, imgH)

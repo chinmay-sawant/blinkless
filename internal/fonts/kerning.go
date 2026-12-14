@@ -83,3 +83,52 @@ func shapedAdvance(run shaping.Output) int64 {
 
 	return advance
 }
+
+// ShapingAdjustment returns the change in advance, at size, that full
+// OpenType shaping with settings and lang makes against plain per-rune
+// advances: ligatures, kerning, language-system forms and the other
+// requested features together. It is zero when shaping is unavailable. The
+// caller supplies one face and one unbroken paint span.
+func (f *Font) ShapingAdjustment(text string, size float64, settings, lang string) float64 {
+	if text == "" || len(text) > maxShapeRunBytes {
+		return 0
+	}
+
+	parsed, ok := f.gotextFace()
+	if !ok {
+		return 0
+	}
+
+	face := gtfont.NewFace(parsed.Font)
+	input := shapingInput([]rune(text), face, ParseFontFeatureSettings(settings), shapingLanguageOverride(lang))
+	input.Size = kerningMeasureSize
+
+	shaper, hasShaper := shaperPool.Get().(*shaping.HarfbuzzShaper)
+	if !hasShaper {
+		return 0
+	}
+
+	defer shaperPool.Put(shaper)
+
+	segmenter, hasSeg := segmenterPool.Get().(*shaping.Segmenter)
+	if !hasSeg {
+		return 0
+	}
+
+	defer segmenterPool.Put(segmenter)
+
+	var shaped int64
+
+	for _, run := range segmenter.Split(input, singleFaceMap{input.Face}) {
+		run.FontFeatures = input.FontFeatures
+		shaped += shapedAdvance(shaper.Shape(run))
+	}
+
+	var plain float64
+
+	for _, r := range text {
+		plain += f.GlyphAdvancePoints(r, size)
+	}
+
+	return float64(shaped)/kerningMeasureSize*size - plain
+}
