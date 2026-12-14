@@ -71,7 +71,7 @@ The main production surface is `load.go`; `http_range.go`, `security_bounds.go`,
 
 | Symbol | Location | Purpose |
 |--------|----------|---------|
-| `initClient()` | `load.go:596` | Builds the `http.Client`: stdlib cookie jar (server `Set-Cookie` across redirects only; no caller-supplied cookies), `ForceAttemptHTTP2` transport, `net.Dialer` with 30 s connect timeout and 30 s keep-alive, optional proxy, redirect policy. |
+| `initClient()` | `load.go:585` | Builds the `http.Client` (no cookie jar: no cookies are stored or sent across fetches or redirects), `ForceAttemptHTTP2` transport, `net.Dialer` with 30 s connect timeout and 30 s keep-alive, optional proxy, redirect policy. |
 | `policyDialContext` | `load.go:652` | Private-network dial guard for `RestrictedNetworkPolicy`: allowlist check, private-IP rejection, pinned dials. |
 | `checkNetworkURL` | `load.go:747` | Scheme allowlist, host allowlist, and private-IP checks before a request is issued. |
 | `parseProxy(raw)` | `load.go:959` | Requires an absolute `http`/`https` URL with scheme and host. |
@@ -160,7 +160,7 @@ Consumers of the seam:
 
 - `internal/settings`: `LoadGlobal` (`settings.go:278`), `LoadPage` (`settings.go:293`), `HttpStatusError` (`httperror.go:16`).
 - `internal/errs`: only `ErrNilContext`.
-- Standard library otherwise: `net/http` (plus `cookiejar`), `net/url`, `net`, `mime`, `os`, `path/filepath`, `encoding/base64`, `strings`, `context`, `time`, `io`, `errors`, `fmt`, `maps`, `slices`.
+- Standard library otherwise: `net/http`, `net/url`, `net`, `mime`, `os`, `path/filepath`, `encoding/base64`, `strings`, `context`, `time`, `io`, `errors`, `fmt`, `maps`, `slices`.
 
 ### Consumers of `internal/load`
 
@@ -180,7 +180,7 @@ Consumers of the seam:
 
 ### 6.1 Pure-Go, no browser, no script
 
-`internal/load` uses only the Go standard library `net/http` stack (with the stdlib cookie jar and `net.Dialer`). There is no Qt/WebKit network layer, no `os/exec` anywhere in the tree, and no JavaScript engine. The settings layer has no JavaScript fields; no code path evaluates scripts.
+`internal/load` uses only the Go standard library `net/http` stack (with `net.Dialer` and no cookie jar). There is no Qt/WebKit network layer, no `os/exec` anywhere in the tree, and no JavaScript engine. The settings layer has no JavaScript fields; no code path evaluates scripts.
 
 ### 6.2 wkhtmltopdf work-alike behaviour
 
@@ -208,7 +208,7 @@ The ACL, caps, and timeouts are in the control flow (see section 8). `NewLoaderW
 3. Clone-on-entry policy. `Load`/`FetchSub` deep-copy `LoadPage` (`cloneLoadPage`, `load.go:1551`), so callers cannot mutate or race the policy; `TestConcurrentLoads` guards this.
 4. One narrow resource seam. `load.ResourceContext` (`load.go:151`) carries the base URL and per-page policy so CSS, fonts, and images inherit the same ACL, caps, and timeouts as the primary document. `prepare.ResourceContext` wraps it (`prepare.go:43`).
 5. `Skip` as a first-class result state. Instead of a sentinel error, the `skip` load-error policy returns a bodyless `Resource{Skip:true}` so orchestration can continue.
-6. `file://` host restriction. Remote file hosts are refused in both the primary path (`filePathFromURL`, `load.go:1405`) and subresource resolution (`FetchSub` host check, `load.go:1652`).
+6. `file://` host and cross-scheme restriction. Remote file hosts are refused in both the primary path (`filePathFromURL`, `load.go:1366`) and subresource resolution (`FetchSub` host check, `load.go:1623`). `FetchSub` also blocks `file:` (and scheme-less local) subresources whenever the document base is `http://` or `https://` (`load.go:1617-1619`).
 7. Defaults as named constants. `DefaultConnectTimeout` (30 s), `DefaultResponseTimeout` (60 s), `DefaultMaxBodySize` (100 MiB), `DefaultMaxRedirects` (10) are exported constants (`load.go:41-44`), and a per-page `LoadPage.Timeout` of 0 selects the response default (`requestTimeout`, `load.go:1594`).
 8. Inline HTML bypasses URL guessing. `LoadPage.InlineHTML` skips `GuessURL` (`load.go:1004-1011`); subresources resolve against `InlineBase` when set. `TestEmptyInlineBaseRejectsRelativeSubresources` pins the no-base failure mode.
 

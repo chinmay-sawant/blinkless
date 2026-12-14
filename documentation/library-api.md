@@ -16,6 +16,28 @@ The root package is the module anchor. The calls live in `html`, `css`, and `lay
 
 An image on the list keeps its encoded bytes. Orientation or a clip that cannot stay in those bytes re-encodes that one operation as a PNG. That is the bitmap fallback.
 
+### Document metadata, host options, and print exports
+
+- **`html.Document` metadata (`html/parse.go:104-148`).** `Document.Title()` returns the text content of the first `<title>` element (`""` when absent). `Document.Lang()` returns the `lang` (or `xml:lang`) attribute on the document root or `<html>` element (`""` when unset).
+- **`css.Options` and `@page` rules (`css/css.go:89-127`, `css/page.go:5-24`).** Beyond `WidthPx`, `HeightPx`, `Media`, `Extra`, and `Focus`/`Hover`/`Active`, `css.Options` accepts:
+  - `ViewportWidthPt`, `ViewportHeightPt`: exact viewport dimensions in points (override `px * 0.75` for non-integer paper sizes such as A4).
+  - `BaseURL`: resolves relative `<link>`, `@import`, and `@font-face` references (empty uses `"inline"`).
+  - `Fetch`: custom `func(ctx context.Context, rawURL string) ([]byte, error)` replacing the built-in loader.
+  - `FontPaths`: directories or individual `.ttf`/`.otf` files indexed into the base font registry before `@font-face` merge.
+  - `RestrictNetwork`: refuses loopback, private, link-local, and metadata destinations and blocks cross-host redirects.
+  - `PageBoxViewport`: callback resolving inline `@page` rules (`[]PageRule`) into printable content box points before evaluating `<link media>` and `@import` media queries.
+  - All options carry across `css.Document.Relayout`. `css.Document.PageRules()` returns all collected `@page` rules (`PageRule`, `PageStyle`, `PageMarginBoxes`) in cascade order.
+- **`layout.Options` (`layout/layout.go:178-227`).** Beyond `Images`, `RetainState`, and `CullWindow`, `layout.Options` accepts:
+  - `Zoom`: uniform CSS length scale factor (0 keeps default 1 with print width fitting; positive locks layout to that factor; negative, NaN, or Inf returns an error).
+  - `NoBackground`: suppresses background color and background image paint operations when true.
+  - `NormalLineHeightRatio`: resolves `line-height: normal` to `ratio * font-size` when positive instead of face `hhea` metrics.
+  - `IncludePagination`: populates `Display.Pagination` (`*PaginationMeta`, containing `Boxes []PrintBox`, `RootColorScheme`, `RootColorAdjust`) and `Display.AnchorVisible` (`[]AnchorVisiblePair`) for paginating PDF backends. Off by default so image-only callers pay zero extra allocation.
+- **`layout.Box` spacing and `DisplayOp` helpers (`layout/layout.go:62-68`, `layout/displaylist.go:53-135,999`).**
+  - `Box.Margin` and `Box.Padding` report computed spacing as `[4]float64` in CSS pixels (`top, right, bottom, left`; `auto` margins read as `0`).
+  - `DisplayOp.ZIndex` is `int32` (narrowed from `int` in `v0.2.0`). `Display.Width` and `Display.Height` clamp to `math.MaxInt32` on oversize canvases.
+  - `DisplayOp.SetTextFillTint(r, g, b, mix)` and `DisplayOp.TextFillTint()` let a host tint a gradient or image text fill (`TextFillImage`) without copying shared image bytes.
+  - `DisplayWordSpacing(op)` returns extra advance after each space on a text run; `BgFixedInfo` carries `background-attachment: fixed` expansion data (`BgFixedValue`).
+
 ## Patching one element
 
 A host that keeps a laid out page can edit one element and ask the engine to
@@ -53,12 +75,20 @@ from `BenchmarkDisplayRetainedBytes` in `layout/displaylist_retain_test.go`:
 Run it with `go test ./layout -run '^$' -bench BenchmarkDisplayRetainedBytes
 -benchtime=5x`. The measurement reads the process heap, so run it alone.
 
-Most of the retained state is the resolved styles. The style store keeps the
-distinct styles of a page in backing arrays, and one `ResolvedStyle` record is
-5872 bytes, so the arrays are what a patch holds on to. The first array holds
-eight records and the arrays grow from there to sixty four, so a page with a
-few distinct styles keeps a small array instead of a full one. The rest of the
-retained state is the box tree, about 420 bytes per element.
+Most of the retained state is the resolved styles and the box tree. The style
+store keeps the distinct styles of a page in backing arrays (growing from eight
+records to sixty-four) with lazily shared style groups so a page with a few
+distinct styles keeps a small footprint. The rest of the retained state is the
+box tree, about 420 bytes per element.
+
+`layout.RelayoutElementsWithOverrides(ctx, doc, prev, overrides, options)`
+(`layout/relayout_element.go:296`) applies layout property overrides for
+several elements in one pass and lays out each affected containing block once,
+so siblings in the same block keep all of their overridden sizes. Every
+`Override` must set `ElementID`. Targets and values are validated before the
+first block is built; if a build-time failure (`ErrOverrideReflow`) occurs
+after an earlier block was already patched, it returns the patched display
+together with an error wrapping `layout.ErrPartialRelayout`.
 
 The scale benchmark and the batch element relayout API are landed.
 `layout/invoice_scale_bench_test.go` records layout cost on a

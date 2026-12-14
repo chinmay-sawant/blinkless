@@ -6,7 +6,7 @@ export interface ComparisonDimension {
 }
 
 export const ENGINE_STATS = {
-  version: 'v0.1.15',
+  version: 'v0.2.0',
   modulePath: 'github.com/chinmay-sawant/blinkless',
   directDependencies: 2,
   language: 'Go',

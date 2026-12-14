@@ -92,6 +92,9 @@ Implemented in `internal/load`: `AccessController.Allowed` and
   are checked before the read.
 - `file://` hosts other than the empty host and `localhost` are refused
   outright (both in the primary load and in subresource resolution).
+- `file:` subresources are blocked when the document base URL is `http://` or
+  `https://` (`internal/load/load.go:1617-1619`), even when local-file access
+  is enabled.
 - The primary page and subresources (CSS/images via `FetchSub`) pass through
   the same ACL and the same body cap.
 
@@ -128,6 +131,9 @@ writer. Every platform rejects non-regular files before reading their bodies.
   the caller's context into every request
   (`http.NewRequestWithContext`); cancelling it aborts the request even
   mid-body-read.
+- **Cookies**: `internal/load` carries no cookie jar (`internal/load/load.go:585`).
+  Server `Set-Cookie` headers are never stored or forwarded across fetches or
+  redirects.
 - **Redirects**: hard cap `Loader.MaxRedirects` (default 10); exceeding it
   fails the load (`CheckRedirect`). `net/http` strips `Authorization` header on
   cross-host redirects.
@@ -147,8 +153,10 @@ writer. Every platform rejects non-regular files before reading their bodies.
   literal address, so the proxy is not asked to resolve a hostname. Exact
   allow-host entries may skip the private-IP check for a literal address;
   wildcards do not. The seam is `load.NetworkPolicy` /
-  `load.ApplyNetworkPolicy` (internal); the public entry points build
-  loaders with the compatible default. The default transport caps response
+  `load.ApplyNetworkPolicy` (internal), and `css.Options.RestrictNetwork`
+  enables restricted mode on `css.Apply` (`css/css.go:112`, `230-234`);
+  `css.Apply` also caps fetched stylesheet and font bodies at 32 MiB
+  (`css/css.go:222`). The default transport caps response
   headers at 1 MiB, and the loader rejects an over-cap header block even
   if the caller supplies another client.
 
