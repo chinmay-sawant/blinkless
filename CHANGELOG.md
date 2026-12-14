@@ -47,6 +47,16 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   intentionally ignored (`scripts/css-catalog-map.py:781-784`).
 
 ### Fixed
+- **Plain text no longer builds a feature string per run.** Since the shaping
+  hints landed, `kernTextWidth` asked `textShapingFeaturesRequested` for every
+  style whose font-kerning is not `normal`, and that answered by building the
+  whole OpenType feature string: a map, a builder and three `strings.Fields`
+  slices per text run. A redraw of a large page went from 2,219 to 12,900
+  allocations per op. The check now returns false straight away when none of
+  the variant properties or font-feature-settings is set, and the full string
+  is built only when one is (`internal/layout/text_kerning.go`). Tests:
+  `internal/layout/text_shaping_features_test.go` holds the early exit to the
+  full computation and requires zero allocations for a default style.
 - **A patched element keeps its paint order among positioned elements.** A
   hover or class patch lays out one element on its own and splices its ops into
   the full layout's. The patch numbered its positioned ancestors from one, so a

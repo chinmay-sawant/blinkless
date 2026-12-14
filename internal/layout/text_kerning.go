@@ -80,7 +80,32 @@ func textShapingFeaturesRequested(style *ResolvedStyle) bool {
 		return true
 	}
 
+	if !fontShapingInputsSet(style.font()) {
+		// font-kerning is the only input left, and it contributes only the
+		// kern tag. Building the feature string for every text run of an
+		// ordinary style allocated a map, a builder and three field slices.
+		return false
+	}
+
 	return fontShapingNonKernFeatures(fontShapingFeatureSettings(style))
+}
+
+// fontShapingInputsSet reports whether any property that
+// fontShapingFeatureSettings reads besides font-kerning has a value other
+// than its initial one: the variant properties and font-feature-settings.
+// text-rendering and font-language-override are checked by the caller.
+func fontShapingInputsSet(fg *styleFont) bool {
+	for _, value := range [...]string{
+		fg.FontVariantCaps, fg.FontVariantLigatures, fg.FontVariantNumeric,
+		fg.FontVariantPosition, fg.FontVariantAlternates, fg.FontVariantEastAsian,
+		fg.FontFeatureSettings,
+	} {
+		if value != "" && value != fontVariantNormal {
+			return true
+		}
+	}
+
+	return false
 }
 
 // fontShapingNonKernFeatures reports whether a canonical feature string
