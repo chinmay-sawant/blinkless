@@ -9,44 +9,79 @@ and are not listed here.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-14)
+
+Work after tag `v0.1.15`, in PR #69, PR #70, PR #71, PR #72, PR #73, PR #75,
+and PR #76 (including `v0.1.16-allocfix.1` through `v0.1.16-allocfix.3`).
+
+### Breaking changes
+- **`DisplayOp.ZIndex` is now `int32`** (was `int`). Convert wider `int` values
+  to `int32`.
+- **Minimum Go version bumped to `1.26.12`** (was `1.26.1`).
+- **`file:` subresources are blocked from `http:` and `https:` document bases**
+  (`internal/load/load.go:1617-1619`).
+- **Loader cookie jar removed.** `internal/load` no longer keeps or forwards
+  cookies between fetches or across redirects (`internal/load/load.go:585`).
+- **Non-base64 `data:` URLs preserve literal `+`** (matching RFC 2397; use
+  `%20` for spaces).
+- **`Display.Width` and `Display.Height` clamp to `math.MaxInt32`** on oversize
+  canvases.
+- **Cascade and layout alignment with browsers:** rigid flex items
+  (`flex-grow: 0`) do not stretch into free space; later stylesheets win
+  equal-specificity ties across sheets; `@import ... layer()` keeps imported
+  rules inside the named layer; `:disabled`, `:enabled`, and `:focus-within`
+  now match; negative `font-size` and mismatched override element IDs return
+  errors instead of silently applying.
+
 ### Added
-- **`layout.Box.Margin` and `layout.Box.Padding`.** Each is the computed
-  spacing of the element in CSS pixels, ordered top, right, bottom, left. An
-  auto margin reads as 0. After an element override the overridden element
-  reports the override it was laid out with. A hover or class patch that
-  changes only margin or padding no longer takes the paint-only path, which
-  reused the kept boxes and would have left the old spacing in place
-  (`internal/layout/relayout_subtree.go`, `sameBoxSpacing`). Tests:
-  `layout/box_spacing_test.go`. Tracks issue #68.
-- **`layout.RelayoutElementsWithOverrides`.** Applies the property overrides of
-  several elements together and places the containing block once, so two
-  elements that share a block keep their overridden sizes, where two
-  `RelayoutElementWithOverrides` calls leave only the second one. Containing
-  blocks that do not nest are patched one after the other, and one that nests
-  in another merges into it. Targets and values are validated before the first
-  block is built. A build-time failure after an earlier block was patched
-  returns the patched display with an error that wraps `ErrPartialRelayout`.
-  Tests: `layout/relayout_elements_override_test.go`.
-- **Text fill tint.** `Op.SetTextFillTint(r, g, b, mix)` and
+- **Opt-in pagination exports for PDF backends (PR #76).** Setting
+  `layout.Options.IncludePagination` populates `Display.Pagination`
+  (`PaginationMeta`, `PrintBox`) and `Display.AnchorVisible`
+  (`AnchorVisiblePair`) with box-tree op ranges, break rules, named pages,
+  table/thead flags, `WKTarget`, sticky IDs and insets, overflow, callout
+  chrome, and bookmark fields. Off by default so image-only callers pay zero
+  extra allocation.
+- **Document metadata and `@page` rules (PR #76).** Added
+  `html.Document.Title()`, `html.Document.Lang()`, and
+  `css.Document.PageRules()` (`PageStyle`, `PageRule`, `PageMarginBoxes`), plus
+  `css.Options.ViewportWidthPt`, `ViewportHeightPt`, `PageBoxViewport`,
+  `layout.Options.NormalLineHeightRatio`, `layout.BgFixedInfo`, and
+  `layout.DisplayWordSpacing`.
+- **Public host options (PR #75).** Exposed `BaseURL`, `Fetch`, `FontPaths`,
+  and `RestrictNetwork` on `css.Options`, plus `Zoom` and `NoBackground` on
+  `layout.Options`. All options carry across `css.Document.Relayout`, and
+  `ScanFontDirs` accepts individual font files in addition to directories.
+- **`layout.Box.Margin` and `layout.Box.Padding` (PR #69, closes #68).** Each
+  is the computed spacing of the element in CSS pixels, ordered top, right,
+  bottom, left. An auto margin reads as 0. After an element override the
+  overridden element reports the override it was laid out with. A hover or class
+  patch that changes only margin or padding no longer takes the paint-only
+  path, which reused the kept boxes and would have left the old spacing in
+  place (`internal/layout/relayout_subtree.go`, `sameBoxSpacing`). Tests:
+  `layout/box_spacing_test.go`.
+- **`layout.RelayoutElementsWithOverrides` and `ErrPartialRelayout` (PR #69).**
+  Applies the property overrides of several elements together and places the
+  containing block once, so two elements that share a block keep their
+  overridden sizes, where two `RelayoutElementWithOverrides` calls leave only
+  the second one. Containing blocks that do not nest are patched one after the
+  other, and one that nests in another merges into it. Targets and values are
+  validated before the first block is built. A build-time failure after an
+  earlier block was patched returns the patched display with an error that
+  wraps `ErrPartialRelayout`. Tests: `layout/relayout_elements_override_test.go`.
+- **Text fill tint (PR #69).** `Op.SetTextFillTint(r, g, b, mix)` and
   `Op.TextFillTint()` let a host recolor the gradient or image paint of a text
   run (`TextFillImage`) toward a color without touching the shared image bytes.
   The tint is part of the op comparison (`SameExtra`). The host applies it when
   it draws the image. Fill layer only; `TextStrokeFillImage` is not tinted.
 
-## 0.1.15 (2026-12-06)
-
-Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
-`plans/v0.1.15/PR/release-v0.1.15.md`.
-
-### Changed
-- **Frontend release and CSS catalog sync.** The site now identifies Blinkless as
-  `v0.1.15` (`frontend/src/data/properties.ts:8-14`). Its catalog page reads
-  property rows and calculates the displayed counts from the exported catalog
-  (`frontend/src/components/Documentation.tsx:15-20,293-298`). The checked
-  catalog has 785 rows, with 777 implemented, 0 partial, 0 unsupported, and 8
-  intentionally ignored (`scripts/css-catalog-map.py:781-784`).
-
 ### Fixed
+- **Hostile-input hardening and 42 review follow-ups (PR #70, PR #71).** Removed
+  quadratic HTML/CSS/SVG/layout paths, added 64 MiB limit to `markup.Parse`,
+  capped `var()` resolution and `offset-path` at 64 KiB, enforced the 1M
+  rule/selector/declaration cap during parsing, added composite-glyph budgets
+  (4,096 components, 65,536 points), capped `css.Apply` fetched bodies at 32
+  MiB, blocked `file:` subresources from `http(s)` bases, removed the loader
+  cookie jar, and added wall-clock deadline checks in WASM busy loops.
 - **Restyle and layout allocate as little as before the cascade work.** Four
   per-call costs added in the cascade and stacking-context commits are gone.
   `colorSchemeHasDark` walks the value in place instead of lowering it and
@@ -112,25 +147,47 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   under` are valid (`[ over | under ] && [ right | left ]?`)
   (`internal/layout/style_decoration_valid.go`). Tests:
   `layout/text_emphasis_position_test.go`.
+- **No allocations for boxes without headings (PR #73).** `addHeadingKeeps`
+  built the heading group tables for every box with children, so a 1,000-row
+  list paid about one extra allocation per row on each layout, and class and
+  attribute patches went from about 140 to about 1,140 allocations. It now
+  builds them at the first heading, so boxes without one allocate nothing
+  (`internal/layout/pagebreaks.go`). Test:
+  `TestAddHeadingKeepsNoHeadingsAllocatesNothing`.
+- **`css.Apply` no longer sets up HTTP/2 when it fetches nothing (PR #73).**
+  Apply closed its loader's idle connections on every call. On a client that
+  never dialed, that still made `net/http` configure HTTP/2 on the transport,
+  so `css.Apply` cost about 13 allocations and 650 ns more per call. The loader
+  now records that a connection was dialed and skips the close otherwise
+  (`internal/load/load.go`). Test: `TestCloseIdleConnectionsSkipsUnusedClient`.
+
+### Changed
+- **Toolchain and dependencies (PR #72).** Bumped `go.mod` to `go 1.26.12` and
+  upgraded `github.com/go-text/typesetting` (`v0.3.4` -> `v0.3.5`),
+  `github.com/tdewolff/canvas`, `golang.org/x/image` (`v0.43.0` -> `v0.49.0`,
+  fixing `GO-2026-6222`), `golang.org/x/net`, `golang.org/x/text`, and
+  `github.com/andybalholm/brotli`. Direct module allowlist is unchanged.
+
+## 0.1.15 (2026-12-06)
+
+Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
+`plans/v0.1.15/PR/release-v0.1.15.md`.
+
+### Changed
+- **Frontend release and CSS catalog sync.** The site now identifies Blinkless as
+  `v0.1.15` (`frontend/src/data/properties.ts:8-14`). Its catalog page reads
+  property rows and calculates the displayed counts from the exported catalog
+  (`frontend/src/components/Documentation.tsx:15-20,293-298`). The checked
+  catalog has 785 rows, with 777 implemented, 0 partial, 0 unsupported, and 8
+  intentionally ignored (`scripts/css-catalog-map.py:781-784`).
+
+### Fixed
 - **Parallel SVG tests use the Canvas lock.** Production rasterization holds
   `canvasSem` while it rewrites SVG input (`internal/svg/raster.go:389-417`).
   The parallel tests now take the same lock around `emulatePresentation`
   (`internal/svg/present_test.go:10-16`), preventing test calls from
   overlapping while Canvas uses shared path state. This changes test
   scheduling only; engine behavior and API are unchanged.
-- **No allocations for boxes without headings.** `addHeadingKeeps` built the
-  heading group tables for every box with children, so a 1,000-row list paid
-  about one extra allocation per row on each layout, and class and attribute
-  patches went from about 140 to about 1,140 allocations. It now builds them
-  at the first heading, so boxes without one allocate nothing
-  (`internal/layout/pagebreaks.go`). Test:
-  `TestAddHeadingKeepsNoHeadingsAllocatesNothing`.
-- **`css.Apply` no longer sets up HTTP/2 when it fetches nothing.** Apply closed
-  its loader's idle connections on every call. On a client that never dialed,
-  that still made `net/http` configure HTTP/2 on the transport, so `css.Apply`
-  cost about 13 allocations and 650 ns more per call. The loader now records
-  that a connection was dialed and skips the close otherwise
-  (`internal/load/load.go`). Test: `TestCloseIdleConnectionsSkipsUnusedClient`.
 
 ## 0.1.14 (2026-12-06)
 

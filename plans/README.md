@@ -33,3 +33,5 @@ v0.1.6 release note: [v0.1.6 release note](v0.1.6/release/v0.1.6.md). Covers PRs
 v0.1.14 remaining unsupported CSS properties: [v0.1.14 checklists](v0.1.14/README.md). Six group-wise phase checklists covering all 89 unsupported properties in `testdata/css/catalog/properties.json` (scroll and scrollbars, SVG fill/stroke extensions, speech and aural, rhythmic sizing and line grid, draft layout/sizing/values, and MathML layout), including Blinkless and OwnFrame `examples/blinkless-all` code snippets, screenshot and manual validation gates, and catalog flip steps.
 
 v0.1.15 release: [release notes](v0.1.15/PR/release-v0.1.15.md). It records the frontend version and catalog sync from PR #65 and the SVG test race fix from PR #66.
+
+v0.2.0 release: tag `v0.2.0` (2026-12-14), covering PRs #69, #70, #71, #72, #73, #75, and #76. Full release notes are recorded in `CHANGELOG.md` and on the GitHub Release for `v0.2.0`.

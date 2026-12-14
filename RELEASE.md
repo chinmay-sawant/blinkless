@@ -1,10 +1,10 @@
 # Release
 
-Blinkless 0.1.15 is the current release on the 0.1 line.
-It follows 0.1.14. The PDF writer is not part of this tree.
+Blinkless 0.2.0 is the current release on the 0.2 line.
+It follows 0.1.15. The PDF writer is not part of this tree.
 
 `VERSION` is not used. There is no image binary and no `internal/cli` package.
-The release record is `CHANGELOG.md` plus the notes under `plans/v0.1.15/`.
+The release record is `CHANGELOG.md` plus the GitHub release notes for `v0.2.0`.
 
 ## Gates
 

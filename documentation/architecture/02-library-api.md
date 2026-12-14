@@ -24,8 +24,12 @@ BOM (`html/parse.go:39`, `internal/html/html.go:174-181`).
 fields (`html/parse.go:21-25`). `css.Apply` reads that tree through the
 internal pubstate handoff (`css/css.go:122`, `internal/pubstate/state.go:44`),
 and `layout.DisplayList` reads the styled form (`layout/displaylist.go:148`,
-`internal/pubstate/state.go:59`). `Document.Find(id)` returns the element with
-that id and its descendant text (`html/parse.go:51-70`).
+`internal/pubstate/state.go:59`). `Document.Find(id)` returns the element with that id and its descendant text
+(`html/parse.go:75-101`). `Document.Title()` returns the text content of the
+first `<title>` element (`html/parse.go:104-113`), and `Document.Lang()`
+returns the `lang` or `xml:lang` attribute on the root or `<html>` element
+(`html/parse.go:117-148`). `html.ParseWithLimit` parses with an explicit byte
+cap instead of the 64 MiB default `MaxParseBytes` (`html/parse.go:40-63`).
 
 Two parser details are deliberate:
 
@@ -42,13 +46,17 @@ Two parser details are deliberate:
 collects the document's style elements and the extra sheets in `Options.Extra`
 (`css/css.go:95-97`, `css/css.go:206-222`).
 
-`Options` carries the viewport in CSS pixels (`WidthPx`, `HeightPx`), the
-media type (`Media`: `"screen"` or `"print"`, empty means screen), extra
-sheets, and the focused, hovered, and pressed element ids (`css/css.go:65-79`,
-`css/css.go:147-156`). `Apply` rejects a nil context, a nil document, a
-non-positive size, and an unknown media type (`css/css.go:101-120`); the
-errors are `css.ErrNilContext`, `css.ErrNilDocument`, `css.ErrBadSize`, and
-`css.ErrBadMedia` (`css/errors.go:5-16`).
+`Options` carries the viewport in CSS pixels (`WidthPx`, `HeightPx`) or exact
+points (`ViewportWidthPt`, `ViewportHeightPt`), the media type (`Media`:
+`"screen"` or `"print"`, empty means screen), extra sheets, the focused,
+hovered, and pressed element ids, and host controls (`BaseURL`, `Fetch`,
+`FontPaths`, `RestrictNetwork`, and `PageBoxViewport`; `css/css.go:89-127`).
+`Apply` rejects a nil context, a nil document, a non-positive size, and an
+unknown media type (`css/css.go:146-166`); the errors are `css.ErrNilContext`,
+`css.ErrNilDocument`, `css.ErrBadSize`, and `css.ErrBadMedia`
+(`css/errors.go:5-16`). `Document.PageRules()` returns collected `@page` blocks
+(`PageRule`, `PageStyle`, `PageMarginBoxes`) in cascade order
+(`css/page.go:5-24`).
 
 `Apply` does not stop at inline `<style>` blocks. It routes linked and
 `@import` sheets through the shared loader (`css/css.go:158-204`,
@@ -65,11 +73,11 @@ between `Apply` and `Relayout`; a source or theme change needs a fresh
 ## Rendering: `layout`
 
 `layout.DisplayList(ctx, doc) (*layout.Display, error)` lays the styled
-document out and returns the display list (`layout/displaylist.go:242`).
-`layout.DisplayListOptions(ctx, doc, options)` is the same call with an image
-resolver and the opt-in retained layout state (`layout/displaylist.go:254`).
-`layout.Options.RetainState` keeps the placement an element patch needs; it is
-off by default (`layout/layout.go:97-108`).
+document out and returns the display list (`layout/displaylist.go`).
+`layout.DisplayListOptions(ctx, doc, options)` adds `Images`, `RetainState`,
+`CullWindow`, `Zoom`, `NormalLineHeightRatio`, `NoBackground`, and
+`IncludePagination` (`layout/layout.go:178-227`). `layout.Options.RetainState`
+keeps the placement an element patch needs; it is off by default.
 
 A print layout is fitted to the canvas width: when the laid-out content draws
 past it, the document is re-laid out at `width/contentWidth`, the print
@@ -101,9 +109,13 @@ including the checks a host makes before it adopts the patch display, is in
 
 `layout.RelayoutElements` batches several ids over one retained placement and
 returns one display. It is all-or-nothing: a missing or refused id leaves
-`prev` untouched. `html.Document.DirtyIDs`, `DirtyStructural`, and
-`ClearDirty` record the edits made by `SetAttribute` and `SetText`. No layout
-path consumes them yet.
+`prev` untouched. `layout.RelayoutElementsWithOverrides` applies layout
+property overrides for multiple elements in one pass per containing block; a
+build-time failure after an earlier block was patched returns the patched
+display with an error wrapping `layout.ErrPartialRelayout`
+(`layout/relayout_element.go:57,296`). `html.Document.DirtyIDs`,
+`DirtyStructural`, and `ClearDirty` record the edits made by `SetAttribute` and
+`SetText`. No layout path consumes them yet.
 
 The `Display` shape (`layout/displaylist.go:158-221`):
 
@@ -118,15 +130,18 @@ The `Display` shape (`layout/displaylist.go:158-221`):
 | `PointsPerPixel`, `PixelPerPoint float64` | Reciprocals converting op coordinates (points) to canvas pixels and back (72/96 and 96/72) |
 | `ForcedBreaks []float64` | Canvas-point Y positions where a page must start, sorted with near duplicates merged |
 | `KeepTogether [][2]float64` | Canvas-point `[start, end]` ranges a paginator should keep on one page |
+| `Pagination *PaginationMeta` | Opt-in print-pagination box tree (`PrintBox`) and root print properties when `Options.IncludePagination` is true |
+| `AnchorVisible []AnchorVisiblePair` | Absolute `position-visibility: anchor-visible` targets and their anchors, populated with `Pagination` |
 
 `Display.Release()` is nil-safe and idempotent. It drops the retained
 placement and returns pooled chunks. Release only when no reader will use the
 display; released slices are not zeroed.
 
-`Box` is `ID`, `Tag`, `Action`, `Text`, `ParentIndex`, `OperationIDs`, `X`,
-`Y`, `W`, `H`, with geometry in CSS pixels (`layout/layout.go:8-35`).
-`ParentIndex` points at the nearest element ancestor in `Display.Boxes`, or
--1 at the top. `OperationIDs` names the ops the element's subtree emitted, so
+`Box` is `ID`, `Tag`, `Action`, `Text`, `ParentIndex`, `OperationIDs`, `Margin`,
+`Padding`, `X`, `Y`, `W`, `H`, with geometry and spacing in CSS pixels
+(`layout/layout.go:12-75`). `Margin` and `Padding` are `[4]float64` ordered
+top, right, bottom, left (`auto` margins read as 0). `ParentIndex` points at
+the nearest element ancestor in `Display.Boxes`, or -1 at the top. `OperationIDs` names the ops the element's subtree emitted, so
 a host can capture an element without inferring ownership from rectangles.
 The same record carries `Animations`, `Transitions`, `TriggerScope`, and the
 `ViewTransition*` fields for hosts that sample motion metadata. Use boxes for
@@ -138,10 +153,11 @@ text and bullet operations, Y is the baseline (`layout/displaylist.go:30-44`).
 The kinds cover rectangles, lines, text, images, link targets, bullets, and
 table grid runs (`layout/displaylist.go:122-150`). `DisplayOpNoop` (deactivated
 by clipping) and `DisplayOpUnknown` (blend or isolation boundary marker)
-paint nothing and must be skipped (`layout/displaylist.go:122-130`). Rare
-payloads sit behind accessors such as
-`LinkURI`, `ImageBytes`, `ImageAlt`, `Transform`, and `Opacity`; the plain
-fields are safe to read (`layout/displaylist.go:46-59`).
+paint nothing and must be skipped (`layout/displaylist.go:122-130`). Rare payloads sit behind accessors such as
+`LinkURI`, `ImageBytes`, `ImageAlt`, `Transform`, `Opacity`, `TextFillImage`,
+and `TextFillTint` (`SetTextFillTint` tints gradient/image text fills without
+copying shared bytes); the plain fields (`ZIndex` is `int32` as of `v0.2.0`)
+are safe to read (`layout/displaylist.go:46-95`).
 
 An image operation keeps its encoded bytes. When orientation or a clip cannot
 stay in those bytes, that one operation is re-encoded as a PNG. That is the
