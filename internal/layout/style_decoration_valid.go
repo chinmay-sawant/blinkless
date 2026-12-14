@@ -79,7 +79,7 @@ func validDecorationCascadeValue(prop, value string) bool {
 	case "text-emphasis-style":
 		return validTextEmphasisStyleValue(val)
 	case "text-emphasis-position":
-		return val == "over" || val == RubyPositionUnder
+		return validTextEmphasisPosition(val)
 	case "text-emphasis-skip":
 		return validTextEmphasisSkipValue(val)
 	case "text-shadow":
@@ -322,4 +322,28 @@ func validTextShadowValue(value string) bool {
 	}
 
 	return true
+}
+
+// validTextEmphasisPosition accepts [ over | under ] && [ right | left ]?: one
+// vertical keyword and at most one horizontal keyword, in either order.
+func validTextEmphasisPosition(val string) bool {
+	fields := strings.Fields(val)
+	if len(fields) == 0 || len(fields) > 2 {
+		return false
+	}
+
+	vertical, horizontal := 0, 0
+
+	for _, f := range fields {
+		switch f {
+		case "over", RubyPositionUnder:
+			vertical++
+		case "left", "right":
+			horizontal++
+		default:
+			return false
+		}
+	}
+
+	return vertical == 1 && horizontal <= 1
 }

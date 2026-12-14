@@ -21,6 +21,17 @@ func overflowClipsPaint(overflow string) bool {
 	return false
 }
 
+// overflowForcesAutoOnOtherAxis reports whether an axis value turns a visible
+// value on the other axis into auto (css-overflow-3 section 3.1). clip does not.
+func overflowForcesAutoOnOtherAxis(overflow string) bool {
+	switch overflow {
+	case overflowHidden, overflowScroll, overflowAuto:
+		return true
+	}
+
+	return false
+}
+
 func (r clipRect) empty() bool {
 	return r.w <= 0 || r.h <= 0
 }
@@ -111,8 +122,19 @@ func (e *engine) computeBoxOverflowClip(boxNode *box, current *clipRect) *clipRe
 		return current
 	}
 
-	clipX := clipsPaintAxis(boxNode.style, boxNode.style.geometry().OverflowX)
-	clipY := clipsPaintAxis(boxNode.style, boxNode.style.geometry().OverflowY)
+	overflowX, overflowY := boxNode.style.geometry().OverflowX, boxNode.style.geometry().OverflowY
+	clipX := clipsPaintAxis(boxNode.style, overflowX)
+	clipY := clipsPaintAxis(boxNode.style, overflowY)
+
+	// CSS Overflow 3: a visible axis computes to auto when the other axis is
+	// hidden, scroll or auto, so it clips too. clip alone does not force it.
+	if clipX && !clipY && overflowForcesAutoOnOtherAxis(overflowX) {
+		clipY = true
+	}
+
+	if clipY && !clipX && overflowForcesAutoOnOtherAxis(overflowY) {
+		clipX = true
+	}
 
 	if !clipX && !clipY {
 		return current
