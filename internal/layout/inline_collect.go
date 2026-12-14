@@ -831,6 +831,8 @@ func (e *engine) collectInlineAtomic(node *html.Node, sty *ResolvedStyle, out *[
 		e.collectImageItem(node, sty, out)
 	case cssTagSVG:
 		e.collectInlineSVGItem(node, *sty, out)
+	case cssTagIframe:
+		e.collectIframeItem(node, sty, out)
 	case rubyElementName:
 		if sty.Display != cssDisplayInline {
 			return false

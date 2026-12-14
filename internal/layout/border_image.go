@@ -30,7 +30,13 @@ func applyBorderImageProps(style *ResolvedStyle, prop, value string) bool {
 	case "border-image":
 		parseBorderImageShorthand(style, value)
 	case "border-image-source":
-		style.editBorders().BorderImageSource = strings.TrimSpace(value)
+		trimmed := strings.TrimSpace(value)
+		low := strings.ToLower(trimmed)
+		if low == cssDisplayNone || cssWideKeyword(low) {
+			style.editBorders().BorderImageSource = ""
+		} else {
+			style.editBorders().BorderImageSource = trimmed
+		}
 	case "border-image-slice":
 		style.editBorders().BorderImageSlice = strings.TrimSpace(value)
 	case "border-image-width":

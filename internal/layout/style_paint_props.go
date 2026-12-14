@@ -502,10 +502,6 @@ func setStringSetCustom(style *ResolvedStyle, value string) {
 
 	used, ok := canonicalStringSet(value)
 	if !ok {
-		if style.CustomProps != nil {
-			delete(style.CustomProps, stringSetCustomKey)
-		}
-
 		return
 	}
 

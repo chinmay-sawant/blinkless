@@ -30,7 +30,8 @@ func (e *engine) alignedInlineTop(item *inlineItem, lineY, lineH, baseline float
 	case cssVerticalAlignTop:
 		return lineY + item.marginT
 	case cssVerticalAlignMiddle:
-		return lineY + (lineH-marginBoxH)/2 + item.marginT
+		halfX := e.scalePt(item.style.FontSize) * 0.25
+		return baseline - halfX - marginBoxH/2 + item.marginT
 	case cssVerticalAlignBottom:
 		return lineY + lineH - item.h - item.marginB
 	default:

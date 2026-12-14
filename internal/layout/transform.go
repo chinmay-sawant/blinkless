@@ -168,7 +168,7 @@ func resolveTransformOriginWithBox(
 		return 0, 0
 	}
 
-	if transformBox == "content-box" {
+	if transformBox == "content-box" || transformBox == "fill-box" {
 		return resolveContentBoxOrigin(spec, boxNode)
 	}
 

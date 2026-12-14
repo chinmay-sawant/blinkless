@@ -144,7 +144,7 @@ func singleTextRunNodes(node *html.Node) (*html.Node, *html.Node, bool) {
 		return node, nil, true
 	case html.ElementNode:
 		switch node.Name {
-		case cssTagBR, cssTagImg, cssTagSVG, rubyElementName:
+		case cssTagBR, cssTagImg, cssTagSVG, cssTagIframe, rubyElementName:
 			return nil, nil, false
 		}
 

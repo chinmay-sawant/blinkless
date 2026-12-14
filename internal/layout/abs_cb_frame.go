@@ -121,6 +121,8 @@ func (e *engine) buildReplacedBox(node *html.Node, sty *ResolvedStyle, availW, p
 		return e.buildImage(node, *sty, posX, posY, true)
 	case cssTagSVG:
 		return e.buildInlineSVG(node, *sty, posX, posY, true)
+	case cssTagIframe:
+		return e.buildIframeBox(node, *sty, availW, posX, posY)
 	case "hr":
 		return e.buildHR(node, *sty, availW, posX, posY)
 	}

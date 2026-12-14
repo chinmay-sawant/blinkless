@@ -2042,6 +2042,92 @@ type flexMinKey struct {
 	mainBits uint64
 }
 
+// minIntrinsicFlexContentHeight measures a flex item's content-based
+// min-height suggestion, folding any CSS Sizing 4 min-intrinsic-sizing
+// compressed box (root or descendant) down to its empty-box vertical chrome.
+func (e *engine) minIntrinsicFlexContentHeight(node *html.Node, style *ResolvedStyle) float64 {
+	normal := e.layoutCell(node, *style, indefiniteContentCap)
+	if minIntrinsicZeroesHeight(style) {
+		h := e.compressedMinIntrinsicHeight(style)
+		if h < normal {
+			return h
+		}
+		return normal
+	}
+
+	savings := e.minIntrinsicDescendantHeightSavings(node)
+	if savings <= 0 {
+		return normal
+	}
+
+	reduced := normal - savings
+	padV := e.scalePt(style.PaddingTop) + e.scalePt(style.PaddingBottom) +
+		e.scalePt(style.borders().BorderTop.Width) + e.scalePt(style.borders().BorderBottom.Width)
+	if reduced < padV {
+		reduced = padV
+	}
+
+	return reduced
+}
+
+func (e *engine) compressedMinIntrinsicHeight(style *ResolvedStyle) float64 {
+	chrome := e.scalePt(style.PaddingTop) + e.scalePt(style.PaddingBottom) +
+		e.scalePt(style.borders().BorderTop.Width) + e.scalePt(style.borders().BorderBottom.Width)
+	h := chrome
+	if style.Height >= 0 {
+		h = e.flexBoxSized(style, e.scalePt(style.Height), chrome)
+	}
+	if style.geometry().MinHeightPercent < 0 && style.geometry().MinHeight > 0 {
+		if floor := e.flexBoxSized(style, e.scalePt(style.geometry().MinHeight), chrome); h < floor {
+			h = floor
+		}
+	}
+	if style.geometry().MaxHeight >= 0 {
+		if limit := e.flexBoxSized(style, e.scalePt(style.geometry().MaxHeight), chrome); h > limit {
+			h = limit
+		}
+	}
+	return h
+}
+
+func (e *engine) minIntrinsicDescendantHeightSavings(node *html.Node) float64 {
+	if node == nil {
+		return 0
+	}
+
+	total := 0.0
+	for _, child := range node.Children {
+		if child.Type != html.ElementNode {
+			continue
+		}
+		cs := e.stylePtr(child)
+		if cs == nil || cs.Display == cssDisplayNone {
+			continue
+		}
+		if minIntrinsicZeroesHeight(cs) {
+			norm := e.layoutCell(child, *cs, indefiniteContentCap)
+			chrome := e.scalePt(cs.PaddingTop) + e.scalePt(cs.PaddingBottom) +
+				e.scalePt(cs.borders().BorderTop.Width) + e.scalePt(cs.borders().BorderBottom.Width)
+			if cs.Height >= 0 {
+				norm = e.flexBoxSized(cs, e.scalePt(cs.Height), chrome)
+			}
+			if cs.geometry().MaxHeight >= 0 {
+				if limit := e.flexBoxSized(cs, e.scalePt(cs.geometry().MaxHeight), chrome); norm > limit {
+					norm = limit
+				}
+			}
+			comp := e.compressedMinIntrinsicHeight(cs)
+			if norm > comp {
+				total += norm - comp
+			}
+			continue
+		}
+		total += e.minIntrinsicDescendantHeightSavings(child)
+	}
+
+	return total
+}
+
 // flexMinCrossMainSizeUncached computes the column-axis content-based
 // min-height floor (Flexbox §4.5 lite). mainSize is the definite flex
 // container content height.
@@ -2077,7 +2163,7 @@ func (e *engine) flexMinCrossMainSizeUncached(node *html.Node, baseH, mainSize f
 	was := e.noEmit
 	e.noEmit = true
 	start := len(e.ops)
-	contentSug := e.layoutCell(node, *cstate, indefiniteContentCap)
+	contentSug := e.minIntrinsicFlexContentHeight(node, cstate)
 	e.ops = e.ops[:start]
 	e.noEmit = was
 	e.resetBoxes(bmark)

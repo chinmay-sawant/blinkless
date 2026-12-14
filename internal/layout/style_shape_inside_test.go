@@ -11,7 +11,8 @@ func shapeInsideStoreCtx() *styleContext {
 }
 
 // TestShapeOutsideStoreRejectedTokensKeepEarlier pins the baseline rejection
-// clause: polygon(), path(), and url() leave the earlier shape-outside value.
+// clause: malformed polygon(), unsupported path(), and empty url() leave the
+// earlier shape-outside value.
 func TestShapeOutsideStoreRejectedTokensKeepEarlier(t *testing.T) {
 	t.Parallel()
 
@@ -26,7 +27,7 @@ func TestShapeOutsideStoreRejectedTokensKeepEarlier(t *testing.T) {
 	}
 
 	for _, rejected := range []string{
-		"polygon(0 0, 10px 0, 10px 10px)",
+		"polygon(0 0, 10px 0)",
 		"path('M 0 0 L 10 10 Z')",
 		"url()",
 	} {

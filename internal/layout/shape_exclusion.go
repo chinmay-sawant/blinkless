@@ -18,6 +18,9 @@ type shapeExclusion struct {
 	// rows holds the url() image mask: one covered x interval per scanline
 	// between y0 and y1, already in canvas coordinates.
 	rows []shapeMaskRow
+	// poly holds polygon() vertices in canvas coordinates, plus shape-margin.
+	poly       [][2]float64
+	polyMargin float64
 }
 
 // shapeMaskRow is the covered stretch of one mask scanline.
@@ -33,6 +36,7 @@ const (
 	shapeKindEllipse           // circle is an ellipse with rx==ry
 	shapeKindInset
 	shapeKindMask
+	shapeKindPolygon
 	shapeEllipseKeyword      = "ellipse"
 	shapeClosestSideKeyword  = "closest-side"
 	shapeFarthestSideKeyword = "farthest-side"
@@ -122,6 +126,8 @@ func (s *shapeExclusion) intervalAt(y float64) (float64, float64, bool) {
 		return s.x0, s.x1, true
 	case shapeKindMask:
 		return s.maskInterval(y)
+	case shapeKindPolygon:
+		return polygonInterval(s.poly, s.polyMargin, y)
 	default:
 		return 0, 0, false
 	}
@@ -183,6 +189,8 @@ func buildShapeExclusion(
 		return resolveEllipseExclusion(args, refX, refY, refW, refH, margin, sty.FontSize, scale)
 	case "inset":
 		return resolveInsetExclusion(args, refX, refY, refW, refH, margin, sty.FontSize, scale)
+	case "polygon":
+		return resolvePolygonExclusion(args, refX, refY, refW, refH, margin, sty.FontSize, scale)
 	default:
 		return nil
 	}
@@ -194,6 +202,102 @@ func resolveShapeMargin(sty ResolvedStyle, refW, refH, scale float64) float64 {
 	}
 
 	return sty.positioning().ShapeMargin * scale
+}
+
+func resolvePolygonExclusion(
+	args string, refX, refY, refW, refH, margin, fsize, scale float64,
+) *shapeExclusion {
+	parts := strings.Split(strings.TrimSpace(args), ",")
+	start := 0
+	if len(parts) > 0 {
+		first := strings.TrimSpace(parts[0])
+		if first == "nonzero" || first == "evenodd" {
+			start = 1
+		}
+	}
+	if len(parts)-start < 3 {
+		return nil
+	}
+
+	verts := make([][2]float64, 0, len(parts)-start)
+	for _, p := range parts[start:] {
+		coords := strings.Fields(strings.TrimSpace(p))
+		if len(coords) != 2 {
+			return nil
+		}
+		xOff, okX := resolveShapeCoord(coords[0], refW, fsize, scale)
+		yOff, okY := resolveShapeCoord(coords[1], refH, fsize, scale)
+		if !okX || !okY {
+			return nil
+		}
+		verts = append(verts, [2]float64{refX + xOff, refY + yOff})
+	}
+
+	return &shapeExclusion{kind: shapeKindPolygon, poly: verts, polyMargin: margin}
+}
+
+func resolveShapeCoord(tok string, ref, fsize, scale float64) (float64, bool) {
+	if strings.HasSuffix(tok, "%") {
+		p, ok := parsePercent(tok)
+		if !ok {
+			return 0, false
+		}
+		return ref * p / 100, true
+	}
+	v, ok := plainLength(tok, fsize, 0)
+	if !ok {
+		return 0, false
+	}
+	return v * scale, true
+}
+
+func polygonInterval(verts [][2]float64, margin, y float64) (float64, float64, bool) {
+	n := len(verts)
+	if n < 3 {
+		return 0, 0, false
+	}
+
+	minX, maxX := math.Inf(1), math.Inf(-1)
+	found := false
+
+	for i := 0; i < n; i++ {
+		a := verts[i]
+		b := verts[(i+1)%n]
+		y1, y2 := a[1], b[1]
+		if (y1 <= y && y2 >= y) || (y2 <= y && y1 >= y) {
+			if math.Abs(y2-y1) < 1e-9 {
+				if a[0] < minX {
+					minX = a[0]
+				}
+				if a[0] > maxX {
+					maxX = a[0]
+				}
+				if b[0] < minX {
+					minX = b[0]
+				}
+				if b[0] > maxX {
+					maxX = b[0]
+				}
+				found = true
+				continue
+			}
+			t := (y - y1) / (y2 - y1)
+			x := a[0] + t*(b[0]-a[0])
+			if x < minX {
+				minX = x
+			}
+			if x > maxX {
+				maxX = x
+			}
+			found = true
+		}
+	}
+
+	if !found {
+		return 0, 0, false
+	}
+
+	return minX - margin, maxX + margin, true
 }
 
 func resolveCircleExclusion(

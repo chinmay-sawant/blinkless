@@ -74,7 +74,7 @@ func applyMathMLStyle(node *html.Node, parent, sty *ResolvedStyle, raw map[strin
 		return
 	}
 
-	applyMathFontSize(parent, sty, raw)
+	applyMathFontSize(node, parent, sty, raw)
 
 	switch node.Name {
 	case "mi":
@@ -88,16 +88,25 @@ func applyMathMLStyle(node *html.Node, parent, sty *ResolvedStyle, raw map[strin
 	applyMathScriptShift(node, parent, sty)
 }
 
-func applyMathFontSize(parent, sty *ResolvedStyle, raw map[string]string) {
+func applyMathFontSize(node *html.Node, parent, sty *ResolvedStyle, raw map[string]string) {
 	if parent == nil {
 		return
 	}
 
-	if value, ok := raw["font-size"]; ok && strings.ToLower(strings.TrimSpace(value)) != "math" {
+	rawVal, hasRaw := raw["font-size"]
+	isMathFont := hasRaw && strings.ToLower(strings.TrimSpace(rawVal)) == "math"
+	if hasRaw && !isMathFont {
 		return
 	}
 
-	ratio := mathFontScale(mathDepthOf(sty) - mathDepthOf(parent))
+	// <math> resets math-depth to 0 in the UA stylesheet; do not scale UP when
+	// resetting from an ancestor's positive math-depth unless font-size: math is explicit.
+	diff := mathDepthOf(sty) - mathDepthOf(parent)
+	if node != nil && node.Name == "math" && !isMathFont && diff < 0 {
+		return
+	}
+
+	ratio := mathFontScale(diff)
 	if ratio == 1 {
 		return
 	}

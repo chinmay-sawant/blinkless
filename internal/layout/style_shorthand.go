@@ -89,6 +89,10 @@ func expandShorthandDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 		return expanded, true
 	}
 
+	if expanded, ok := expandGapDeclaration(prop, value); ok {
+		return expanded, true
+	}
+
 	return expandRowAndGapRules(prop, value)
 }
 
@@ -266,6 +270,43 @@ func expandColumnsDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 		{prop: "column-count", val: countVal},
 		{prop: "column-width", val: widthVal},
 		{prop: "column-height", val: heightVal},
+	}, true
+}
+
+// expandGapDeclaration turns gap / grid-gap into row-gap and column-gap so
+// source order competes with explicit row-gap and column-gap longhands.
+func expandGapDeclaration(prop, value string) ([]logicalPropDecl, bool) {
+	if prop != "gap" && prop != "grid-gap" {
+		return nil, false
+	}
+
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return nil, false
+	}
+
+	lower := strings.ToLower(trimmed)
+	if tableWideKeyword(lower) {
+		return []logicalPropDecl{
+			{prop: "row-gap", val: lower},
+			{prop: "column-gap", val: lower},
+		}, true
+	}
+
+	fields := strings.Fields(trimmed)
+	if len(fields) == 0 || len(fields) > 2 {
+		return nil, false
+	}
+
+	rowVal := fields[0]
+	colVal := fields[0]
+	if len(fields) == 2 {
+		colVal = fields[1]
+	}
+
+	return []logicalPropDecl{
+		{prop: "row-gap", val: rowVal},
+		{prop: "column-gap", val: colVal},
 	}, true
 }
 

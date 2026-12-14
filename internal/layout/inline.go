@@ -1620,8 +1620,17 @@ func (e *engine) strutMetrics(block *ResolvedStyle, trimStart, trimEnd bool) (fl
 func (e *engine) atomicInlineAlign(item *inlineItem) (float64, float64) {
 	if item.style != nil {
 		switch item.style.inlineText().VerticalAlign {
-		case cssVerticalAlignTop, cssVerticalAlignMiddle, cssVerticalAlignBottom:
+		case cssVerticalAlignTop, cssVerticalAlignBottom:
 			return item.marginT + item.h + item.marginB, 0
+		case cssVerticalAlignMiddle:
+			marginBoxH := item.marginT + item.h + item.marginB
+			halfX := e.scalePt(item.style.FontSize) * 0.25
+			ascent := marginBoxH/2 + halfX
+			descent := marginBoxH/2 - halfX
+			if descent < 0 {
+				descent = 0
+			}
+			return ascent, descent
 		}
 	}
 
