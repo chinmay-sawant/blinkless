@@ -285,6 +285,7 @@ func inheritGapBProps(dst *ResolvedStyle, parent *ResolvedStyle, raw map[string]
 
 	if _, ok := raw["color-interpolation-filters"]; !ok {
 		dst.editSvg().ColorInterpolationFilters = parent.svg().ColorInterpolationFilters
+		dst.editSvg().ColorInterpolationFiltersSet = parent.svg().ColorInterpolationFiltersSet
 	}
 
 	inheritGapBPropsWide(dst, parent, raw)

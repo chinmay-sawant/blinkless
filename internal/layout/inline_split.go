@@ -233,6 +233,18 @@ func (e *engine) packInlineLineStream(
 
 		adv := item.marginL + item.w + item.marginR
 		if lineAdv > 0 && lineAdv+adv > lineW+1e-6 {
+			// Hanging-punctuation force-end (text_lines_tail.go): the
+			// trailing mark may hang outside the line, so its advance does
+			// not force this item to wrap. Allow-end gets no packing credit.
+			if stream.forceEndCredit(e, lineAdv, adv, lineW) > 0 {
+				popped := stream.pop()
+				line = append(line, popped)
+				prevAvoid = popped.avoidInside
+				lineAdv += adv
+
+				continue
+			}
+
 			if len(line) > 0 && e.wrapBreakGluesPair(line[len(line)-1], *item, adv) {
 				popped := stream.pop()
 				line = append(line, popped)

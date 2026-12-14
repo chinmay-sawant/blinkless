@@ -3,6 +3,7 @@ package layout
 import (
 	"math"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -631,6 +632,13 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 	if len(chrome) == 0 {
 		return
 	}
+	if e.isCanvasLayerBox(boxNode) {
+		for i := range chrome {
+			if chrome[i].Kind != OpStrokeRect && !chrome[i].isOutline() {
+				chrome[i].setCanvasLayer()
+			}
+		}
+	}
 	e.assignChromeOpIDs(chrome)
 
 	for i := range chrome {
@@ -639,6 +647,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 		chrome[i].ZIndexSet = e.zIndexSet
 		chrome[i].Positioned = e.positioned
 		chrome[i].PositionedSeq = int32(e.posSeq)
+		chrome[i].stampStackCtx(e)
 		if e.blendGroup != nil {
 			chrome[i].setBlendGroup(e.blendGroup)
 		} else if chrome[i].BlendMode == "" || chrome[i].BlendMode == blendNormal {
@@ -1512,3 +1521,28 @@ func expandFixedOps(boxNode *box, ops []Op) {
 
 // contentBox returns the content-box origin and width for a border box.
 // Single home for "content = border-box − scaled padding − scaled border".
+
+// isCanvasLayerBox reports whether boxNode's background propagates to the
+// canvas: the root element, or body when the root declares no background.
+func (e *engine) isCanvasLayerBox(boxNode *box) bool {
+	if boxNode == nil || boxNode.node == nil {
+		return false
+	}
+
+	switch {
+	case strings.EqualFold(boxNode.node.Name, htmlRootName):
+		return true
+	case strings.EqualFold(boxNode.node.Name, "body"):
+		for anc := boxNode.node.Parent; anc != nil; anc = anc.Parent {
+			if anc.Type == html.ElementNode && strings.EqualFold(anc.Name, htmlRootName) {
+				rootStyle := e.stylePtr(anc)
+
+				return rootStyle.BGColor[3] == 0 && rootStyle.background().BackgroundImage == ""
+			}
+		}
+
+		return true
+	default:
+		return false
+	}
+}

@@ -1054,6 +1054,7 @@ func relayoutEnterAncestorPaint(eng *engine, target *relayoutTarget) bool {
 		}
 
 		eng.enterStackingContext(style, initiatesBlendGroup(style), true)
+		eng.stampPushZ(style, true)
 
 		if style.Position == positionFixed && !containingBlock {
 			viewportFixed = true

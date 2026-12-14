@@ -37,18 +37,68 @@ func (d *declaredStyle) borderClipActive() bool {
 // which beats border-clip. The cascade keeps no source order between these
 // names, so this fixed precedence stands in for it. Writing mode is not read:
 // block start is the top and inline start is the left.
-func (d *declaredStyle) borderClipValue(side int) string {
+func (d *declaredStyle) borderClipValue(side int, wm, dir string) string {
 	var physical, logical, axis string
+
+	rtl := dir == cssDirectionRTL
 
 	switch side {
 	case borderSideTop:
-		physical, logical, axis = d.BorderTopClip, d.BorderBlockStartClip, d.BorderBlockClip
+		physical = d.BorderTopClip
+		switch wm {
+		case "vertical-rl", "sideways-rl", "vertical-lr", "sideways-lr":
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineEndClip
+			} else {
+				logical = d.BorderInlineStartClip
+			}
+		default:
+			logical, axis = d.BorderBlockStartClip, d.BorderBlockClip
+		}
 	case borderSideBottom:
-		physical, logical, axis = d.BorderBottomClip, d.BorderBlockEndClip, d.BorderBlockClip
+		physical = d.BorderBottomClip
+		switch wm {
+		case "vertical-rl", "sideways-rl", "vertical-lr", "sideways-lr":
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineStartClip
+			} else {
+				logical = d.BorderInlineEndClip
+			}
+		default:
+			logical, axis = d.BorderBlockEndClip, d.BorderBlockClip
+		}
 	case borderSideLeft:
-		physical, logical, axis = d.BorderLeftClip, d.BorderInlineStartClip, d.BorderInlineClip
+		physical = d.BorderLeftClip
+		switch wm {
+		case "vertical-rl", "sideways-rl":
+			logical, axis = d.BorderBlockEndClip, d.BorderBlockClip
+		case "vertical-lr", "sideways-lr":
+			logical, axis = d.BorderBlockStartClip, d.BorderBlockClip
+		default:
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineEndClip
+			} else {
+				logical = d.BorderInlineStartClip
+			}
+		}
 	default:
-		physical, logical, axis = d.BorderRightClip, d.BorderInlineEndClip, d.BorderInlineClip
+		physical = d.BorderRightClip
+		switch wm {
+		case "vertical-rl", "sideways-rl":
+			logical, axis = d.BorderBlockStartClip, d.BorderBlockClip
+		case "vertical-lr", "sideways-lr":
+			logical, axis = d.BorderBlockEndClip, d.BorderBlockClip
+		default:
+			axis = d.BorderInlineClip
+			if rtl {
+				logical = d.BorderInlineStartClip
+			} else {
+				logical = d.BorderInlineEndClip
+			}
+		}
 	}
 
 	for _, value := range []string{physical, logical, axis, d.BorderClip} {
@@ -249,7 +299,7 @@ func borderEdgeSpans(sty *ResolvedStyle, wid, height float64) ([4][]shapesSpan, 
 
 		spans[side] = []shapesSpan{{0, edge}}
 
-		if list := decl.borderClipValue(side); list != "" && list != "none" {
+		if list := decl.borderClipValue(side, sty.positioning().WritingMode, sty.positioning().Direction); list != "" && list != "none" {
 			spans[side] = borderClipSpans(list, edge, sty.FontSize)
 			cut[side] = true
 		}

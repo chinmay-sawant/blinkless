@@ -19,6 +19,10 @@ func grammarDeclarationValueAccepted(prop, value string) (accepted, handled bool
 		return accepted, true
 	}
 
+	if accepted, handled := backgroundLonghandValueAccepted(prop, value); handled {
+		return accepted, true
+	}
+
 	if accepted, handled := columnsValueAccepted(prop, value); handled {
 		return accepted, true
 	}
@@ -47,7 +51,7 @@ func grammarDeclarationValueAccepted(prop, value string) (accepted, handled bool
 	case "text-wrap-mode":
 		return keywordIn(strings.ToLower(value), fxWrap, cssWhiteSpaceNowrap), true
 	case "text-overflow":
-		return keywordIn(strings.ToLower(value), "clip", "ellipsis") || isQuotedCSSString(strings.TrimSpace(value)), true
+		return keywordIn(strings.ToLower(value), "clip", "ellipsis", textOverflowFadeKeyword) || isQuotedCSSString(strings.TrimSpace(value)), true
 	case "line-break":
 		return keywordIn(strings.ToLower(value), "auto", "loose", "normal", "strict", "anywhere"), true
 	case "overflow-clip-margin":
@@ -165,7 +169,23 @@ func columnsValueAccepted(prop, value string) (accepted, handled bool) {
 // columnsShorthandValueAccepted is <column-width> || <column-count>, where
 // either may be auto: one or two tokens, at most one width and one count.
 func columnsShorthandValueAccepted(value string) bool {
-	tokens := splitTopLevelWhitespace(strings.ToLower(value))
+	trimmed := strings.ToLower(strings.TrimSpace(value))
+	if trimmed == "" {
+		return false
+	}
+
+	mainPart, heightPart, hasSlash := strings.Cut(trimmed, "/")
+	if hasSlash {
+		if strings.Contains(heightPart, "/") {
+			return false
+		}
+		hTok := strings.TrimSpace(heightPart)
+		if hTok == "" || (hTok != overflowAuto && (strings.HasSuffix(hTok, "%") || !nonNegLengthToken(hTok))) {
+			return false
+		}
+	}
+
+	tokens := splitTopLevelWhitespace(mainPart)
 	if len(tokens) < 1 || len(tokens) > 2 {
 		return false
 	}

@@ -117,6 +117,7 @@ func applyColorInterpolationFiltersProperty(style *ResolvedStyle, value string) 
 	normalized = strings.ReplaceAll(normalized, "-", "")
 	switch normalized {
 	case "auto", "srgb", "linearrgb":
+		style.editSvg().ColorInterpolationFiltersSet = true
 		if normalized == "auto" {
 			style.editSvg().ColorInterpolationFilters = "srgb"
 		} else {

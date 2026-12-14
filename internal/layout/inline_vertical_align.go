@@ -72,6 +72,12 @@ func (e *engine) effectiveVerticalAlignShiftInBox(style *ResolvedStyle, boxNode 
 		}
 	}
 
+	// baseline-shift applies to inline-level boxes and does not move direct
+	// text of a block container.
+	if boxNode != nil && boxNode.style == style {
+		return e.verticalAlignShiftBase(style)
+	}
+
 	return e.effectiveVerticalAlignShift(style)
 }
 
@@ -90,6 +96,12 @@ func (e *engine) effectiveVerticalAlignShift(style *ResolvedStyle) float64 {
 // shift where positive raises: sub and super use the vertical-align ratios, a
 // percentage is of the line height, and a length is taken as written.
 func (e *engine) baselineShiftValue(style *ResolvedStyle) float64 {
+	// CSS Inline 3: baseline-shift applies to inline-level boxes, not block containers.
+	switch style.Display {
+	case displayBlock, displayFlex, displayGrid, displayTable, displayListItem, displayFlowRoot:
+		return 0
+	}
+
 	text := strings.ToLower(strings.TrimSpace(style.declared().BaselineShift))
 
 	switch text {

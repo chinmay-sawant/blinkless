@@ -130,6 +130,10 @@ type GlyphBasis = ilayout.GlyphBasis
 // of a corner-shape box. Read it with CornerPathValue.
 type CornerPath = ilayout.CornerPath
 
+// BgFixedInfo is the expansion data of a background-attachment: fixed template
+// op. Read it with BgFixedValue.
+type BgFixedInfo = ilayout.BgFixedInfo
+
 // PathCmd is one command of a CornerPath: a verb with its control and end
 // points.
 type PathCmd = ilayout.PathCmd

@@ -110,6 +110,75 @@ func parseFilterList(value string, current [3]float64, fsize float64) []parsedFi
 	return filters
 }
 
+// validFilterListValue reports whether value is "none" or a non-empty list of
+// valid CSS filter functions with valid arguments (no trailing junk).
+func validFilterListValue(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return false
+	}
+	if strings.EqualFold(trimmed, cssDisplayNone) {
+		return true
+	}
+
+	count := 0
+	rest := trimmed
+	for {
+		rest = strings.TrimSpace(rest)
+		if rest == "" {
+			return count > 0
+		}
+
+		name, args, next, ok := splitTransformFunc(rest)
+		if !ok {
+			return false
+		}
+
+		lowName := strings.ToLower(name)
+		args = strings.TrimSpace(args)
+		switch lowName {
+		case "blur":
+			if r, ok := plainLength(args, 12, 0); !ok || r < 0 {
+				return false
+			}
+		case "opacity":
+			if _, ok := parseOpacityValue(args); !ok {
+				return false
+			}
+		case "drop-shadow":
+			if _, ok := parseBoxShadowLayer(args, [3]float64{}, 12); !ok {
+				return false
+			}
+		case "grayscale", "brightness", "contrast", "invert", "sepia", "saturate":
+			if args != "" && !validFilterAmountArg(args) {
+				return false
+			}
+		case "hue-rotate":
+			if _, ok := parseAngleDeg(args); !ok {
+				return false
+			}
+		case "url":
+			if args == "" {
+				return false
+			}
+		default:
+			return false
+		}
+
+		count++
+		rest = next
+	}
+}
+
+func validFilterAmountArg(args string) bool {
+	if strings.HasSuffix(args, "%") {
+		v, err := strconv.ParseFloat(strings.TrimSuffix(args, "%"), 64)
+		return err == nil && v >= 0
+	}
+	v, err := strconv.ParseFloat(args, 64)
+	return err == nil && v >= 0
+}
+
 func parseFilterAmount(args string, defaultVal float64) float64 {
 	args = strings.TrimSpace(args)
 	if args == "" {

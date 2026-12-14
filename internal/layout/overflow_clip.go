@@ -151,7 +151,15 @@ func (e *engine) computeBoxOverflowClip(boxNode *box, current *clipRect) *clipRe
 // clipsPaintAxis reports whether one overflow axis clips paint: the axis
 // longhand, the overflow shorthand, or contain: paint.
 func clipsPaintAxis(style *ResolvedStyle, axis string) bool {
-	return overflowClipsPaint(axis) || overflowClipsPaint(style.Overflow) || containsPaint(style)
+	if axis != "" {
+		return overflowClipsPaint(axis) || containsPaint(style)
+	}
+
+	if style.geometry().OverflowX != "" || style.geometry().OverflowY != "" {
+		return containsPaint(style)
+	}
+
+	return overflowClipsPaint(style.Overflow) || containsPaint(style)
 }
 
 func (e *engine) clipOverflowTree(boxNode *box, clip *clipRect) {

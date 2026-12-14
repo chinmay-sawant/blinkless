@@ -96,7 +96,8 @@ func (e *engine) layoutTableGrid(
 	tableHeight := e.borderBoxBottom(&style, curY)
 	tableBox.height = tableY + tableHeight - tableBox.y
 
-	if style.BGColor[3] > 0 && e.backgroundPaintEnabled(&style) {
+	if style.BGColor[3] > 0 && e.backgroundPaintEnabled(&style) &&
+		style.Visibility != overflowHidden && style.Visibility != borderCollapseValue {
 		usedBG := usedBGForPaintActive(&style, e.forcedColorsForPaint())
 		e.add(Op{
 			Kind: OpFillRect, X: posX, Y: tableY, W: tableBox.w, H: tableHeight,
@@ -291,7 +292,7 @@ func (e *engine) emitTableCells(
 	// Separate borders: stroke the table box. Collapsed grids include the
 	// outer perimeter — stroking both doubles the outer edge and leaves the
 	// table chrome behind when only cell ops shift across pages.
-	if !collapse {
+	if !collapse && sty.Visibility != overflowHidden && sty.Visibility != borderCollapseValue {
 		e.emitBorders(sty, posX, posY, tableBox.w, tableHeight)
 	}
 
@@ -1234,8 +1235,9 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 	start := len(e.ops)
 
 	hideEmpty := isEmptyCellHidden(e, cell, sty)
+	hidden := sty.Visibility == overflowHidden || sty.Visibility == borderCollapseValue
 
-	if e.backgroundPaintEnabled(&sty) && !hideEmpty {
+	if e.backgroundPaintEnabled(&sty) && !hideEmpty && !hidden {
 		if r, g, bl, a, ok := e.cellBG(cell); ok {
 			rgb := forcedColorsPaintColor(e.forcedColorsForPaint(), sty.containment().ForcedColorAdjust,
 				[3]float64{r, g, bl}, [3]float64{})
@@ -1247,7 +1249,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 		}
 	}
 
-	if !skipBorders && !hideEmpty {
+	if !skipBorders && !hideEmpty && !hidden {
 		e.emitBorders(sty, cell.x, cell.y, cell.w, cell.height)
 	}
 
@@ -1313,11 +1315,34 @@ func cellVerticalAlignOffset(cell *box, curY float64) float64 {
 	}
 }
 
+func cellHasNonCollapsibleContent(node *html.Node) bool {
+	if node == nil {
+		return false
+	}
+
+	for _, child := range node.Children {
+		if child.Type == html.TextNode {
+			if strings.Trim(child.Text, " \t\r\n\f") != "" {
+				return true
+			}
+		} else if child.Type == html.ElementNode {
+			if cellHasNonCollapsibleContent(child) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
 func isEmptyTableCell(cell *box) bool {
 	if cell == nil {
 		return false
 	}
 	if cell.hasInk {
+		return false
+	}
+	if cellHasNonCollapsibleContent(cell.node) {
 		return false
 	}
 	if cell.node != nil && len(cell.node.Children) == 0 {

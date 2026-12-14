@@ -37,12 +37,13 @@ type emulateLighting struct {
 	elevation    float64
 	color        [3]float64 // 0..1, as written (sRGB)
 	linear       bool
+	point        *[3]float64 // fePointLight x, y, z; nil for a distant light
 }
 
 // emulateLightingFilter reads a filter whose primitives are exactly one
 // feDiffuseLighting and one feDistantLight.
-func emulateLightingFilter(prims []string, filterAttrs, diffuse, distant map[string]string) (emulateLighting, bool) {
-	if len(prims) != 2 || prims[0] != "fediffuselighting" || prims[1] != "fedistantlight" {
+func emulateLightingFilter(prims []string, filterAttrs, diffuse, distant, point map[string]string) (emulateLighting, bool) {
+	if len(prims) != 2 || prims[0] != "fediffuselighting" || (prims[1] != "fedistantlight" && prims[1] != "fepointlight") {
 		return emulateLighting{}, false
 	}
 
@@ -62,6 +63,10 @@ func emulateLightingFilter(prims []string, filterAttrs, diffuse, distant map[str
 
 	if light.diffuse < 0 || light.surfaceScale < 0 {
 		return emulateLighting{}, false
+	}
+
+	if prims[1] == "fepointlight" {
+		light.point = &[3]float64{lightNumber(point["x"], 0), lightNumber(point["y"], 0), lightNumber(point["z"], 0)}
 	}
 
 	return light, true
@@ -115,6 +120,11 @@ func (l emulateLighting) shade(gradX, gradY float64) string {
 	length := math.Sqrt(normX*normX + normY*normY + 1)
 	dot := math.Max((normX*lightX+normY*lightY+lightZ)/length, 0) * l.diffuse
 
+	return l.colorFor(dot)
+}
+
+// colorFor returns the lit color for one diffuse dot product.
+func (l emulateLighting) colorFor(dot float64) string {
 	var rgb [3]int
 
 	for channel, value := range l.color {
@@ -159,6 +169,10 @@ func emulateLitShape(
 		}
 
 		return emulateTagText(svgRectTag, attrs, nil)
+	}
+
+	if light.point != nil {
+		return emulatePointLit(light, regionX, regionY, regionW, regionH, transform)
 	}
 
 	out := tag(regionX, regionY, regionW, regionH, light.shade(0, 0))
@@ -243,4 +257,55 @@ func parseHexColor(hexColor string) ([3]float64, bool) {
 	}
 
 	return out, true
+}
+
+// pointLightStops is how many gradient stops stand in for the falloff curve.
+const pointLightStops = 24
+
+// emulatePointLit paints the flat interior of a surface lit by a point light:
+// a radial gradient centered under the light whose stops follow
+// diffuse * (lz - surfaceScale) / distance. The surface height of an opaque
+// interior is surfaceScale, as in the SVG lighting model.
+func emulatePointLit(light emulateLighting, x, y, w, h float64, transform string) string {
+	lx, ly, lz := light.point[0], light.point[1], light.point[2]
+	height := lz - light.surfaceScale
+
+	// Reach the farthest corner of the region.
+	reach := 0.0
+
+	for _, corner := range [4][2]float64{{x, y}, {x + w, y}, {x, y + h}, {x + w, y + h}} {
+		reach = math.Max(reach, math.Hypot(corner[0]-lx, corner[1]-ly))
+	}
+
+	if reach <= 0 {
+		reach = 1
+	}
+
+	id := "emlp-" + strconv.FormatUint(math.Float64bits(lx+ly*3+lz*7+reach*11), 36)
+
+	var stops strings.Builder
+
+	for i := 0; i <= pointLightStops; i++ {
+		frac := float64(i) / pointLightStops
+		dist := frac * reach
+		dot := 0.0
+
+		if height > 0 {
+			dot = height / math.Sqrt(dist*dist+height*height) * light.diffuse
+		}
+
+		stops.WriteString(`<stop offset="` + num(frac) + `" stop-color="` + light.colorFor(dot) + `"/>`)
+	}
+
+	grad := `<defs><radialGradient id="` + id + `" gradientUnits="userSpaceOnUse" cx="` + num(lx) + `" cy="` + num(ly) +
+		`" r="` + num(reach) + `">` + stops.String() + `</radialGradient></defs>`
+
+	attrs := []emulateAttr{
+		{"x", num(x)}, {"y", num(y)}, {"width", num(w)}, {"height", num(h)}, {"fill", "url(#" + id + ")"},
+	}
+	if transform != "" {
+		attrs = append(attrs, emulateAttr{"transform", transform})
+	}
+
+	return grad + emulateTagText(svgRectTag, attrs, nil)
 }

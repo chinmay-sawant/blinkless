@@ -187,6 +187,12 @@ func (e *engine) prepareSVGStylesheetPaint(node *html.Node, decls *svgStyleDecls
 
 	style := e.stylePtr(node)
 
+	if svgMarkedShape(node.Name) && style.declared().MarkerSide == "match-parent" {
+		e.takeParentMarkers(node, decls, skip)
+
+		return
+	}
+
 	inlineMarker := decls.prop(svgPropMarker) != ""
 
 	for _, marker := range [3]struct{ prop, value string }{
@@ -222,7 +228,9 @@ func (e *engine) prepareSVGStylesheetPaint(node *html.Node, decls *svgStyleDecls
 		skip.note(decls, svgPropStopOpacity, style.svg().SVGStopOpacity)
 	}
 
-	if style.svg().SVGPathLength != "" && decls.prop(svgPropPathLength) == "" {
+	if style.svg().SVGPathLength != "" {
+		// The cascade value already folds the inline style in, so it replaces
+		// the pathLength attribute whether the rule is inline or a stylesheet.
 		decls.add(svgPropPathLength, style.svg().SVGPathLength)
 		skip.add("pathLength")
 		skip.add("pathlength")
@@ -382,6 +390,54 @@ func (e *engine) prepareSVGInheritedPresentation(node *html.Node, decls *svgStyl
 
 	if decls.prop("mask-type") != "" || st.effects().MaskType != "" {
 		skip.add("mask-type")
+	}
+
+	skipSVGCSSPaintAttrs(st, parent, skip)
+
+	if st.declared().LightingColor != "" {
+		skip.add("lighting-color")
+	}
+
+	if anchor := st.declared().TextAnchor; anchor != "" && (parent == nil || parent.declared().TextAnchor != anchor) {
+		skip.add("text-anchor")
+	}
+}
+
+// skipSVGCSSPaintAttrs drops the fill and stroke presentation attributes that
+// a CSS declaration on this element overrides. CSS wins over a presentation
+// attribute (SVG 2, presentation attributes have specificity 0), so a rule
+// like rect{fill:red} beats fill="blue". A value equal to the parent's was
+// inherited, not declared here, and keeps the attribute.
+func skipSVGCSSPaintAttrs(st, parent *ResolvedStyle, skip *svgGeomSkip) {
+	if st.svgGroup == nil {
+		return
+	}
+
+	sv := st.svg()
+
+	var ps *styleSvg
+	if parent != nil {
+		ps = parent.svg()
+	}
+
+	if sv.FillSet && (ps == nil || !ps.FillSet || ps.Fill != sv.Fill) {
+		skip.add("fill")
+	}
+
+	if sv.StrokeSet && (ps == nil || !ps.StrokeSet || ps.Stroke != sv.Stroke) {
+		skip.add("stroke")
+	}
+
+	if sv.StrokeWidthSet && (ps == nil || !ps.StrokeWidthSet || ps.StrokeWidth != sv.StrokeWidth) {
+		skip.add("stroke-width")
+	}
+
+	if sv.FillOpacity >= 0 && sv.FillOpacity < 1 && !(sv.FillOpacity == 0 && sv.FillSet && sv.Fill == [3]float64{}) {
+		skip.add("fill-opacity")
+	}
+
+	if sv.StrokeOpacity >= 0 && sv.StrokeOpacity < 1 {
+		skip.add("stroke-opacity")
 	}
 }
 
@@ -622,4 +678,78 @@ func parseSVGStopFraction(raw string, fallback float64) (float64, bool) {
 	}
 
 	return clamp01(f), true
+}
+
+// takeParentMarkers implements marker-side: match-parent. The shape drops its
+// own marker-start, marker-mid and marker-end and takes the three values of
+// the nearest ancestor that sets any of them, as an XML attribute, an inline
+// style, or a stylesheet rule. No marked ancestor leaves the shape unmarked.
+func (e *engine) takeParentMarkers(node *html.Node, decls *svgStyleDecls, skip *svgGeomSkip) {
+	props := [3]string{svgPropMarkerStart, svgPropMarkerMid, svgPropMarkerEnd}
+
+	var values [3]string
+
+	for anc := node.Parent; anc != nil; anc = anc.Parent {
+		if anc.Type != html.ElementNode {
+			continue
+		}
+
+		inline := parseSVGStyleDecls(anc.Attribute("style"))
+
+		var found bool
+
+		for i, prop := range props {
+			value := strings.TrimSpace(inline.prop(prop))
+			if value == "" {
+				value = strings.TrimSpace(anc.Attribute(prop))
+			}
+
+			if value == "" && e.hasStyle(anc) {
+				value = e.ancestorStoredMarker(anc, i)
+			}
+
+			if shorthand := strings.TrimSpace(inline.prop(svgPropMarker)); value == "" && shorthand != "" {
+				value = shorthand
+			}
+
+			if shorthand := strings.TrimSpace(anc.Attribute(svgPropMarker)); value == "" && shorthand != "" {
+				value = shorthand
+			}
+
+			if value != "" {
+				found = true
+			}
+
+			values[i] = value
+		}
+
+		if found {
+			break
+		}
+	}
+
+	for i, prop := range props {
+		value := values[i]
+		if !isSVGMarkerRef(value) {
+			value = svgValueNone
+		}
+
+		decls.add(prop, value)
+		skip.add(prop)
+	}
+}
+
+// ancestorStoredMarker returns the stylesheet marker value of an ancestor for
+// slot 0 start, 1 mid, 2 end.
+func (e *engine) ancestorStoredMarker(anc *html.Node, slot int) string {
+	st := e.stylePtr(anc).svg()
+
+	switch slot {
+	case 0:
+		return st.SVGMarkerStart
+	case 1:
+		return st.SVGMarkerMid
+	default:
+		return st.SVGMarkerEnd
+	}
 }

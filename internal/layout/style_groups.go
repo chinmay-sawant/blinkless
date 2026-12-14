@@ -441,6 +441,9 @@ type styleGeometry struct {
 	// Zoom is this element's CSS zoom factor. The initial value is 1.
 	// A zero value is read as 1 so a zero ResolvedStyle does not scale.
 	Zoom float64
+	// EffectiveZoom is Zoom times every ancestor's effective zoom. A zero
+	// value reads as 1.
+	EffectiveZoom float64
 }
 
 var initialStyleGeometry = styleGeometry{
@@ -454,6 +457,7 @@ var initialStyleGeometry = styleGeometry{
 	MaxHeight:        -1,
 	MaxHeightPercent: -1,
 	Zoom:             1,
+	EffectiveZoom:    1,
 	OverflowX:        "visible",
 	OverflowY:        "visible",
 }
@@ -808,6 +812,10 @@ type styleSvg struct {
 	ShapeRendering            string
 	ColorInterpolation        string
 	ColorInterpolationFilters string
+	// ColorInterpolationFiltersSet records that a rule declared the property on
+	// this element or an ancestor. The initial is linearRGB for the
+	// rasterizer, so only a declared sRGB is written onto the XML.
+	ColorInterpolationFiltersSet bool
 	// SVG geometry from CSS. Empty means unset. A stylesheet value is baked
 	// onto the attribute and replaces the presentation attribute.
 	SVGCx string

@@ -409,6 +409,7 @@ func fontShapingFeatureSettings(sty *ResolvedStyle) string {
 	}
 
 	appendVariantFeatureTags(sty, put)
+	applyTextRenderingFeatures(sty, put)
 
 	if sty.font().FontFeatureSettings != "" && sty.font().FontFeatureSettings != fontVariantNormal {
 		for _, part := range splitFontVariationList(sty.font().FontFeatureSettings) {

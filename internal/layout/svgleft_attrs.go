@@ -49,6 +49,7 @@ func (e *engine) writeSVGLeftoverAttrs(
 	write := func(attr, value string) {
 		if value != "" && !written.has(attr) {
 			fmt.Fprintf(buf, ` %s="%s"`, attr, escapeXML(value))
+			written.mark(attr)
 		}
 	}
 
@@ -58,6 +59,8 @@ func (e *engine) writeSVGLeftoverAttrs(
 		}
 
 		write("glyph-orientation-vertical", declared.GlyphOrientationVertical)
+
+		write("text-anchor", declared.TextAnchor)
 		write("baseline-shift", declared.BaselineShift)
 
 		if db := st.inlineText().DominantBaseline; db != "" && (db != "auto" || decls.prop("dominant-baseline") != "") {

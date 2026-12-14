@@ -86,6 +86,82 @@ func matchAnyKid(kids []ContainerCond, inlineSizePt, fontSizePt float64) bool {
 	return false
 }
 
+// MatchesSize reports whether cond holds for a container with inlineSizePt and
+// optional blockSizePt (hasBlock is true only for container-type: size).
+// Queries against an uncontained axis evaluate to unknown (false even under not).
+func (c ContainerCond) MatchesSize(inlineSizePt, blockSizePt float64, hasBlock bool, fontSizePt float64) bool {
+	return c.evalSize(inlineSizePt, blockSizePt, hasBlock, fontSizePt) == 1
+}
+
+// evalSize returns 1 (true), 0 (false), or -1 (unknown).
+func (c ContainerCond) evalSize(inlineSizePt, blockSizePt float64, hasBlock bool, fontSizePt float64) int {
+	switch c.Kind {
+	case condKindFeat:
+		if c.Feat == nil {
+			return -1
+		}
+		return c.Feat.evalSize(inlineSizePt, blockSizePt, hasBlock, fontSizePt)
+	case condKindNot:
+		if len(c.Kids) == 0 {
+			return -1
+		}
+		v := c.Kids[0].evalSize(inlineSizePt, blockSizePt, hasBlock, fontSizePt)
+		if v < 0 {
+			return -1
+		}
+		return 1 - v
+	case condKindAnd:
+		if len(c.Kids) == 0 {
+			return 0
+		}
+		res := 1
+		for _, k := range c.Kids {
+			v := k.evalSize(inlineSizePt, blockSizePt, hasBlock, fontSizePt)
+			if v == 0 {
+				return 0
+			}
+			if v < 0 {
+				res = -1
+			}
+		}
+		return res
+	case condKindOr:
+		res := 0
+		for _, k := range c.Kids {
+			v := k.evalSize(inlineSizePt, blockSizePt, hasBlock, fontSizePt)
+			if v == 1 {
+				return 1
+			}
+			if v < 0 {
+				res = -1
+			}
+		}
+		return res
+	default:
+		return -1
+	}
+}
+
+func (f SizeFeature) evalSize(inlineSizePt, blockSizePt float64, hasBlock bool, fontSizePt float64) int {
+	switch f.Name {
+	case featWidth, featInlineSize:
+		if f.matchesAxis(inlineSizePt, fontSizePt) {
+			return 1
+		}
+		return 0
+	case featHeight, featBlockSize:
+		if !hasBlock {
+			return -1
+		}
+		if f.matchesAxis(blockSizePt, fontSizePt) {
+			return 1
+		}
+		return 0
+	default:
+		return -1
+	}
+}
+
 func (f SizeFeature) matches(inlineSizePt, fontSizePt float64) bool {
 	switch f.Name {
 	case featWidth, featInlineSize:
@@ -435,7 +511,7 @@ func parseParenOrFeat(str string, depth int) (ContainerCond, bool) {
 }
 
 func isContainerSizeFeature(name string) bool {
-	return name == featWidth || name == featInlineSize
+	return name == featWidth || name == featInlineSize || name == featHeight || name == featBlockSize
 }
 
 // condKeywordBoundary reports that position end in str starts a new token:

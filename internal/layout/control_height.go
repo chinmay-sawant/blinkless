@@ -34,6 +34,10 @@ const maxTextareaRows = 30
 func (e *engine) textareaAutoContentBottom(
 	style ResolvedStyle, node *html.Node, boxStyle *ResolvedStyle, curY float64,
 ) float64 {
+	if boxStyle != nil && boxStyle.declared().FieldSizing == "content" {
+		return curY
+	}
+
 	rowsStr := strings.TrimSpace(node.Attribute("rows"))
 	rows := 2
 

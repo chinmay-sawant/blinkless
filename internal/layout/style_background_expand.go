@@ -17,6 +17,18 @@ func expandBackgroundDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 		return nil, false
 	}
 
+	if decls, ok := ExpandBackgroundShorthand(value); ok {
+		out := make([]logicalPropDecl, 0, len(decls))
+
+		for _, decl := range decls {
+			out = append(out, logicalPropDecl{prop: decl.Prop, val: decl.Val})
+		}
+
+		if len(out) > 0 {
+			return out, true
+		}
+	}
+
 	var out []logicalPropDecl
 
 	if tok, ok := firstBackgroundColorToken(value); ok {

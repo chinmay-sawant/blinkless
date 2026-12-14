@@ -235,7 +235,8 @@ func containsSize(st *ResolvedStyle) bool {
 
 // containsLayout reports layout containment: contain: layout, strict, content.
 func containsLayout(st *ResolvedStyle) bool {
-	return containHasKeyword(st.containment().Contain, containKeywordLayout)
+	return containHasKeyword(st.containment().Contain, containKeywordLayout) ||
+		st.containment().ContentVisibility == contentVisibilityHidden
 }
 
 // containsPaint reports paint containment: contain: paint, strict, content.

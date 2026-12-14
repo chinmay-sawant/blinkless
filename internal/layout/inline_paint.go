@@ -187,6 +187,10 @@ func (e *engine) emitInlineText(
 		}
 	}
 
+	// text-overflow:fade (text_lines_tail.go): truncate at the avail edge with
+	// no marker; the faded emitter ramps alpha over the last two em.
+	faded := item.style.inlineText().TextOverflow == textOverflowFadeKeyword && e.applyTextOverflowFade(item)
+
 	runStart := leftX
 
 	// Apply vertical-align <length> for text spans: positive raises.
@@ -206,7 +210,11 @@ func (e *engine) emitInlineText(
 
 	var runSpan float64
 
-	leftX, runSpan = e.emitTextRunsKnown(item, primary, allPrimary, leftX, textBaseline, shiftedBaseline, size, ascent, descent)
+	if faded {
+		leftX, runSpan = e.emitFadedTextRuns(item, leftX, textBaseline, size, ascent, descent)
+	} else {
+		leftX, runSpan = e.emitTextRunsKnown(item, primary, allPrimary, leftX, textBaseline, shiftedBaseline, size, ascent, descent)
+	}
 
 	// Decorations: one stroke per logical link run on this line (not per
 	// face-run / nested style chunk). Thin stroke ~5% em, clamped for
@@ -344,11 +352,24 @@ func inlineRunRotation(sty *ResolvedStyle, text string) float32 {
 	case textOrientationSideways:
 		return float32(writingModeRotate(sty.positioning().WritingMode))
 	default:
-		if combinesUpright(sty.inlineText().TextCombineUpright, text) {
+		if isGlyphOrientationVerticalUpright(sty) || combinesUpright(sty.inlineText().TextCombineUpright, text) {
 			return 0
 		}
 
 		return float32(writingModeRotate(sty.positioning().WritingMode))
+	}
+}
+
+func isGlyphOrientationVerticalUpright(sty *ResolvedStyle) bool {
+	if sty == nil {
+		return false
+	}
+
+	switch strings.ToLower(strings.TrimSpace(sty.declared().GlyphOrientationVertical)) {
+	case "0", "0deg":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -417,8 +438,8 @@ func (e *engine) emitInlineTextRun(
 	}
 	widthScale := fontWidthScale(item.style)
 	textWidth := run.w
-	if shaped != run.text || paintSize != size || widthScale != 1 {
-		textWidth = e.measureTextFace(shaped, item.style) * (paintSize / size) * widthScale
+	if shaped != run.text || paintSize != size {
+		textWidth = e.measureTextFace(shaped, item.style) * (paintSize / size)
 	}
 
 	textX := leftX
@@ -657,7 +678,7 @@ func (s *decoSegSet) expandChrome(left, right float64) {
 // span (positive) or extends them (negative). Advances come from rune
 // measurement, not glyph ink.
 func (e *engine) decorationSegments(
-	item *inlineItem, runStart, runSpan float64, policy textDecorationSkipPolicy, inset float64,
+	item *inlineItem, runStart, runSpan float64, policy textDecorationSkipPolicy, insetStart, insetEnd float64,
 ) decoSegSet {
 	var none decoSegSet
 
@@ -677,8 +698,8 @@ func (e *engine) decorationSegments(
 
 	// Inset applies to the decoration as a whole: trim the first segment's
 	// start and the last segment's end.
-	segs.segs[0].start += inset
-	segs.segs[segs.n-1].end -= inset
+	segs.segs[0].start += insetStart
+	segs.segs[segs.n-1].end -= insetEnd
 
 	var out decoSegSet
 
@@ -890,8 +911,9 @@ func (e *engine) paintDecoration(
 		und.flush(e)
 	}
 
-	inset := e.scalePt(item.style.inlineText().TextDecorationInset)
-	segs := e.decorationSegments(item, runStart, runSpan, policy, inset)
+	insetStart := e.scalePt(item.style.inlineText().TextDecorationInset)
+	insetEnd := e.scalePt(textDecorationInsetEnd(item.style))
+	segs := e.decorationSegments(item, runStart, runSpan, policy, insetStart, insetEnd)
 
 	if segs.count() == 0 {
 		// Every rune was a skipped spacer: nothing to paint.
@@ -941,7 +963,7 @@ func (e *engine) paintDecoration(
 
 	bodySegs := segs
 	if !policy.skipSpacesAll {
-		bodySegs = e.decorationSegments(item, runStart, runSpan, bodyPolicy, inset)
+		bodySegs = e.decorationSegments(item, runStart, runSpan, bodyPolicy, insetStart, insetEnd)
 	}
 
 	if wantLineThrough {
@@ -1722,7 +1744,7 @@ func (e *engine) measureTextFaceUncached(cssSheet string, sty *ResolvedStyle, pr
 		total += wstyle * float64(spaceCount)
 	}
 
-	return total + e.textKerningAdjustment(cssSheet, sty, primary, size, true)
+	return (total + e.textKerningAdjustment(cssSheet, sty, primary, size, true)) * fontWidthScale(sty)
 }
 
 func (e *engine) accumulateTextFaceWidth(

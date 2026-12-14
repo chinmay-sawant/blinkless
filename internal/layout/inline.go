@@ -443,7 +443,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		if isFirstItem && boxNode != nil && boxNode.style != nil {
 			indent := e.insideMarkerIndent(boxNode)
-			if boxNode.style.inlineText().TextIndent != 0 {
+			if boxNode.style.inlineText().TextIndent != 0 && !boxNode.indentSpent {
 				indent += e.scalePt(boxNode.style.inlineText().TextIndent)
 			}
 
@@ -593,6 +593,10 @@ func (e *engine) layoutInlineFloatsGeneric(
 		}
 
 		leftY += e.emitLine(boxNode, line, 0, len(line), lineW, lineX, leftY, lastLine, firstLine)
+
+		if boxNode != nil {
+			boxNode.indentSpent = true
+		}
 
 		if clampLimit > 0 && lineCount >= clampLimit {
 			break
@@ -804,7 +808,7 @@ func (e *engine) breakOverflowItem(
 	// overflow-wrap:normal never breaks inside a word. A token with URL-style
 	// punctuation still splits at those points, which are real break
 	// opportunities (after "/", "?", "&" and the like).
-	if pol == breakNormal && !hasURLSoftBreak(item.text) {
+	if pol == breakNormal && !hasURLSoftBreak(item.text) && !hasCJKBreakRune(item.text) {
 		return nil
 	}
 
@@ -974,6 +978,11 @@ func (e *engine) splitTextToWidth(
 			if soft := lastSoftBreak(runes[:node], mode); soft > 0 {
 				node = soft
 			}
+
+			// line-break strict/loose/normal/auto (text_lines_tail.go):
+			// keep the chunk end off a forbidden break. The grapheme path
+			// (softBreakNone) is break-all/anywhere and stays unconditional.
+			node = lineBreakAdjustChunk(style, runes, node)
 		}
 
 		chunks = append(chunks, string(runes[:node]))
@@ -1030,6 +1039,18 @@ func lastSoftBreak(runes []rune, mode softBreakMode) int {
 
 // hasURLSoftBreak reports whether s holds a rune that is a break opportunity
 // in the emergency URL mode.
+// hasCJKBreakRune reports ideographs, kana or Hangul, which have a break
+// opportunity between each character even under word-break:normal.
+func hasCJKBreakRune(s string) bool {
+	for _, r := range s {
+		if r >= 0x3040 && r <= 0x9fff || r >= 0xac00 && r <= 0xd7a3 || r >= 0xff00 && r <= 0xffef {
+			return true
+		}
+	}
+
+	return false
+}
+
 func hasURLSoftBreak(s string) bool {
 	for _, r := range s {
 		if isSoftWrapRune(r, softBreakURL) {
@@ -1160,7 +1181,18 @@ func (e *engine) emitLine(
 		trimLead = e.textSpacingTrimLeading(line[0].style, line[0].text)
 	}
 
-	alignW := totalW - hang - trimLead
+	hangTrail := 0.0
+	trimTrail := 0.0
+
+	if len(line) > 0 {
+		last := &line[len(line)-1]
+		if last.style != nil && last.text != "" && !last.img && last.blockBox == nil {
+			hangTrail = e.hangingPunctuationTrailingWidth(last.style, last.text, lastLine)
+			trimTrail = e.textSpacingTrimTrailing(last.style, last.text)
+		}
+	}
+
+	alignW := totalW - hang - trimLead - hangTrail - trimTrail
 	if alignW < 0 {
 		alignW = 0
 	}

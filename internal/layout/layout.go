@@ -980,6 +980,10 @@ type engine struct {
 	absStaticSet           bool
 	// zItemOK marks the next pushZ box as a flex or grid item, so z-index
 	// applies to it even when it is static. pushZ consumes it.
+	// stackCtxs / nextStackCtx stamp each op with its innermost stacking
+	// context so nested contexts paint as a unit (see stack_ctx.go).
+	stackCtxs    []stackCtxFrame
+	nextStackCtx int32
 	zItemOK bool
 	// posSeq stamps ops with the innermost positioned element; posSeqNext
 	// numbers them in document order.
@@ -1269,6 +1273,7 @@ func (e *engine) add(paintOp Op) {
 		paintOp.ZIndexSet = e.zIndexSet
 		paintOp.Positioned = e.positioned
 		paintOp.PositionedSeq = int32(e.posSeq)
+		paintOp.stampStackCtx(e)
 
 		if e.blendGroup != nil {
 			// Group members carry the group pointer, not the inherited blend
@@ -1346,6 +1351,7 @@ func (e *engine) pushZ(style *ResolvedStyle, owner *ResolvedStyle) blendScope {
 	e.zItemOK = false
 
 	e.enterStackingContext(style, initiatesBlendGroup(style), zApplies)
+	e.stampPushZ(style, zApplies)
 	e.enterBlendIsolation(style, owner)
 
 	if e.blendGroup != prev.prevGroup {
@@ -1429,6 +1435,7 @@ func (e *engine) addGroupMark(group *BlendGroup, mark uint8) int {
 		Positioned:    e.positioned,
 		PositionedSeq: int32(e.posSeq),
 	}
+	markOp.stampStackCtx(e)
 	markOp.setGroupMark(group, mark)
 	e.ops = append(e.ops, markOp)
 
@@ -1493,6 +1500,7 @@ func (e *engine) popZ(scope blendScope, boxNode *box) {
 	e.blendMode = scope.prevBlendMode
 	e.blendGroup = scope.prevGroup
 	e.blendGroupOwner = scope.prevGroupOwner
+	e.stampPopZ()
 }
 
 // Layout renders the document into a display list.
@@ -2020,6 +2028,9 @@ type box struct {
 	// box's subtree emitted. opEnd < opStart means the box emitted nothing
 	// (e.g. boxes built during a noEmit measure pass).
 	opStart, opEnd int
+	// indentSpent is set once the block's first line has taken text-indent, so
+	// a later inline run (after a <br> split) does not indent again.
+	indentSpent bool
 	// deferredChrome holds the box's deferred chrome op slice (plus any rare
 	// extra slices) so shiftBoxOps can translate subtree chrome in O(subtree)
 	// without scanning the global engine.deferredChrome list.
@@ -2331,7 +2342,6 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 
 	boxNode.height = e.applyHeightConstraintsWithCB(heightStyle,
 		e.borderBoxBottom(heightStyle, curY), e.containingBlockHeight())
-	applyElementZoomBorderBox(boxNode, style)
 	e.paintWidgetControl(node, style, boxNode, widget, chkWidget, posY)
 
 	e.paintPositionedPseudo(node, style, boxNode, pseudoBefore)

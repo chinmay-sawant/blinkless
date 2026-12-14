@@ -131,15 +131,31 @@ func (e *engine) buildMulticol(node *html.Node, style ResolvedStyle, availW, x, 
 	}
 
 	segs := e.collectMulticolSegs(node)
+	prevSpannerH := 0.0
 
 	for segIdx, seg := range segs {
 		if seg.spanner {
+			bandTop := yPos + curY
 			curY = e.flowMulticolSpanner(boxNode, seg.nodes, contentW, contentX, yPos, curY)
+			bandBottom := yPos + curY
+			prevSpannerH = bandBottom - bandTop
+			e.emitColumnRuleSpannerContinuation(style, contentX, colW, gap, nCols, bandTop, bandBottom)
 
 			continue
 		}
 
-		curY = e.flowMulticolSegment(boxNode, seg.nodes, style, nCols, colW, gap, contentX, yPos, curY, segIdx+1 < len(segs))
+		edges := columnRuleLineEdges{}
+		if segIdx > 0 && segs[segIdx-1].spanner {
+			edges.topJunction = true
+			edges.topCrossSize = prevSpannerH
+		}
+		if segIdx+1 < len(segs) && segs[segIdx+1].spanner {
+			edges.bottomJunction = true
+			edges.bottomCrossSize = e.columnRuleSpannerBandHeight(segs[segIdx+1].nodes, contentW)
+		}
+		prevSpannerH = 0
+
+		curY = e.flowMulticolSegment(boxNode, seg.nodes, style, nCols, colW, gap, contentX, yPos, curY, segIdx+1 < len(segs), edges)
 	}
 
 	e.deferFloatsToColumns(boxNode, contentX, colW, gap, nCols)
@@ -523,7 +539,8 @@ func columnWidth(n int, avail, gap float64) float64 {
 // new multicol line on the next page when the current line would cross a page
 // boundary. Returns the advanced content-relative cy.
 func (e *engine) flowMulticolSegment(
-	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY float64, hasMore bool,
+	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY float64,
+	hasMore bool, edges columnRuleLineEdges,
 ) float64 {
 	if nCols < 1 {
 		nCols = 1
@@ -559,7 +576,7 @@ func (e *engine) flowMulticolSegment(
 			parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance,
 		)
 		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
-		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore)
+		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore, edges)
 
 		return curY + lineH
 	}
@@ -604,8 +621,17 @@ func (e *engine) flowMulticolSegment(
 			parent, batch, style, nCols, colW, gap, contentX, yPos, curY, maxColH, definiteH, balance, totalH,
 		)
 		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
+		lineEdges := columnRuleLineEdges{}
+		if startIdx == 0 {
+			lineEdges.topJunction = edges.topJunction
+			lineEdges.topCrossSize = edges.topCrossSize
+		}
+		if idx >= len(items) && placed >= len(batch) {
+			lineEdges.bottomJunction = edges.bottomJunction
+			lineEdges.bottomCrossSize = edges.bottomCrossSize
+		}
 		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied,
-			hasMore || idx < len(items) || placed < len(batch))
+			hasMore || idx < len(items) || placed < len(batch), lineEdges)
 		curY += lineH
 
 		if placed < len(batch) {
@@ -853,7 +879,11 @@ func (e *engine) multicolColumnHeight(
 		// repeatedly (16pt content -> ~1270pt curY -> 37 pages).
 		// Author height still wins in clampMulticolHeight (curY = h) and
 		// in placeMulticolAnonColumns for the fixture-61 blank-page case.
-		maxColH = clampMulticolRemainder(maxColH, definiteH-(curY-padTop))
+		rem := definiteH - (curY - padTop)
+		if rem <= 1e-6 {
+			rem = definiteH
+		}
+		maxColH = clampMulticolRemainder(maxColH, rem)
 	}
 
 	// Multicol-2 column-height: clamp each column box before spilling into
@@ -1151,7 +1181,76 @@ func (e *engine) measureMulticolChildHeight(n *html.Node, availW float64) float6
 // ends of column-rule-inset-cap: cap-start moves the top end down, cap-end
 // moves the bottom end up. A collapsed segment (start >= end) paints
 // nothing.
-func (e *engine) emitColumnRules(style ResolvedStyle, contentX, colW, gap float64, nCols int, yTop, lineH float64, occupied []bool, hasMore bool) {
+type columnRuleLineEdges struct {
+	topJunction     bool
+	bottomJunction  bool
+	topCrossSize    float64
+	bottomCrossSize float64
+}
+
+func (e *engine) columnRuleSpannerBandHeight(nodes []*html.Node, contentW float64) float64 {
+	height := 0.0
+	for _, kid := range nodes {
+		kidStyle := e.stylePtr(kid)
+		height += collapseMargins(0, e.scalePt(kidStyle.MarginTop))
+		height += e.measureMulticolChildHeight(kid, contentW)
+	}
+	return height
+}
+
+func (e *engine) columnRuleEndpointInset(inset ruleInset, junction bool, crossSize float64) float64 {
+	switch {
+	case inset.OverlapJoin:
+		if !junction {
+			return 0
+		}
+		return -(crossSize / 2)
+	case inset.Percent:
+		if !junction {
+			return 0
+		}
+		return crossSize * inset.Value / gapRuleInsetPercentDivisor
+	default:
+		return e.scalePt(inset.Value)
+	}
+}
+
+func (e *engine) emitColumnRuleSpannerContinuation(
+	style ResolvedStyle, contentX, colW, gap float64, nCols int, bandTop, bandBottom float64,
+) {
+	if e == nil || e.noEmit || nCols <= 1 || bandBottom <= bandTop {
+		return
+	}
+	if style.columns().ColumnRuleStyle == "" || style.columns().ColumnRuleStyle == cssDisplayNone {
+		return
+	}
+	if style.columns().ColumnRuleBreak != "intersection" {
+		return
+	}
+	ruleW := e.scalePt(style.columns().ColumnRuleWidth)
+	if ruleW <= 0 {
+		return
+	}
+	crossSize := bandBottom - bandTop
+	ruleTop := bandTop + e.columnRuleEndpointInset(style.columns().ColumnRuleInsetJunctionStart, true, crossSize)
+	ruleEnd := bandBottom - e.columnRuleEndpointInset(style.columns().ColumnRuleInsetJunctionEnd, true, crossSize)
+	if ruleTop >= ruleEnd {
+		return
+	}
+	col := style.Color
+	if style.columns().ColumnRuleColorSet {
+		col = style.columns().ColumnRuleColor
+	}
+	for i := 0; i < nCols-1; i++ {
+		ruleX := contentX + float64(i+1)*(colW+gap) - gap/2
+		e.emitBorderLine(ruleX, ruleTop, 0, ruleEnd-ruleTop, ruleW, style.columns().ColumnRuleStyle, col[0], col[1], col[2])
+	}
+}
+
+func (e *engine) emitColumnRules(
+	style ResolvedStyle, contentX, colW, gap float64, nCols int, yTop, lineH float64,
+	occupied []bool, hasMore bool, edges columnRuleLineEdges,
+) {
 	if e == nil || e.noEmit || nCols <= 1 || lineH <= 0 {
 		return
 	}
@@ -1165,8 +1264,21 @@ func (e *engine) emitColumnRules(style ResolvedStyle, contentX, colW, gap float6
 		return
 	}
 
-	ruleTop := yTop + e.columnRuleCapInset(style.columns().ColumnRuleInsetCapStart)
-	ruleEnd := yTop + lineH - e.columnRuleCapInset(style.columns().ColumnRuleInsetCapEnd)
+	brk := style.columns().ColumnRuleBreak
+	topJunc := edges.topJunction && brk != cssDisplayNone
+	botJunc := edges.bottomJunction && brk != cssDisplayNone
+
+	topInset := style.columns().ColumnRuleInsetCapStart
+	if topJunc {
+		topInset = style.columns().ColumnRuleInsetJunctionStart
+	}
+	botInset := style.columns().ColumnRuleInsetCapEnd
+	if botJunc {
+		botInset = style.columns().ColumnRuleInsetJunctionEnd
+	}
+
+	ruleTop := yTop + e.columnRuleEndpointInset(topInset, topJunc, edges.topCrossSize)
+	ruleEnd := yTop + lineH - e.columnRuleEndpointInset(botInset, botJunc, edges.bottomCrossSize)
 	if ruleTop >= ruleEnd {
 		return
 	}

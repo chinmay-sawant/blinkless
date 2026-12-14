@@ -160,7 +160,7 @@ func (e *engine) maskBorderDescriptor(style *ResolvedStyle) *MaskBorder {
 	descriptor.sliceSpec = style.effects().MaskBorderSlice
 	descriptor.Outset = borderImageOutset(
 		parseBorderImageDimensionFour(style.effects().MaskBorderOutset, style.FontSize),
-		thick,
+		thick, borderWidthsOf(style),
 	)
 
 	return descriptor

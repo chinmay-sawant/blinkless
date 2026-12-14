@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"github.com/chinmay-sawant/blinkless/internal/html"
 	"net/url"
 	"strings"
 
@@ -263,8 +264,15 @@ func (e *engine) resolveSVGMaskLayer(layer MaskLayer, resourceURL, fragment, mas
 		resourceURL = "#" + fragment
 	}
 
-	ref := e.resolveImage(resourceURL)
-	if ref == nil || len(ref.sourceData) == 0 {
+	var sourceData []byte
+
+	if resourceURL == "#"+fragment {
+		sourceData = e.inlineSVGMaskSource(fragment)
+	} else if ref := e.resolveImage(resourceURL); ref != nil {
+		sourceData = ref.sourceData
+	}
+
+	if len(sourceData) == 0 {
 		return layer
 	}
 
@@ -280,7 +288,7 @@ func (e *engine) resolveSVGMaskLayer(layer MaskLayer, resourceURL, fragment, mas
 	}
 
 	maskBytes, width, height, err := svg.RasterizeMaskContext(
-		e.rasterContext(), ref.sourceData, fragment, 0, 0, mode,
+		e.rasterContext(), sourceData, fragment, 0, 0, mode,
 	)
 	if err != nil {
 		return layer
@@ -367,4 +375,50 @@ func (e *engine) refreshMaskGradients(group *BlendGroup, boxNode *box) {
 			group.Mask.Raster = &MaskRaster{ImageBytes: data, PixelWidth: pixelW, PixelHeight: pixelH}
 		}
 	}
+}
+
+// inlineSVGMaskSource returns the serialized inline <svg> that holds the
+// <mask id="fragment"> of this document, or nil when no such mask exists. A
+// same-document url(#id) names an element of the page, not a file, so the
+// resolver has nothing to fetch; the page's own SVG is the source.
+func (e *engine) inlineSVGMaskSource(fragment string) []byte {
+	// Detached nodes (generated content, clones) can sit in the style map, so
+	// each distinct root is searched, not only the first one found.
+	var maskNode *html.Node
+
+	seen := map[*html.Node]bool{}
+
+	for node := range e.styles {
+		root := node
+		for root.Parent != nil {
+			root = root.Parent
+		}
+
+		if seen[root] {
+			continue
+		}
+
+		seen[root] = true
+
+		if found := findNodeByID(root, fragment); found != nil && strings.EqualFold(found.Name, "mask") {
+			maskNode = found
+
+			break
+		}
+	}
+
+	if maskNode == nil {
+		return nil
+	}
+
+	svgNode := maskNode.Parent
+	for svgNode != nil && !strings.EqualFold(svgNode.Name, cssTagSVG) {
+		svgNode = svgNode.Parent
+	}
+
+	if svgNode == nil {
+		return nil
+	}
+
+	return e.serializeInlineSVG(svgNode)
 }

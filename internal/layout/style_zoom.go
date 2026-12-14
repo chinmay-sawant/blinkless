@@ -56,9 +56,13 @@ func zoomDeclarationAccepted(prop, value string) bool {
 // parseZoomFactor accepts one non-negative number or percentage.
 // 150% is 1.5. 0 and 0% are 1. Anything else is rejected.
 func parseZoomFactor(raw string) (float64, bool) {
-	fields := strings.Fields(raw)
+	fields := strings.Fields(strings.ToLower(raw))
 	if len(fields) != 1 {
 		return 0, false
+	}
+
+	if fields[0] == "normal" {
+		return 1, true
 	}
 
 	token := fields[0]
@@ -96,43 +100,77 @@ func elementZoom(style *ResolvedStyle) float64 {
 	return style.geometry().Zoom
 }
 
-// applyElementZoomFontSize scales an element's used font size by its CSS zoom
-// factor so zoomed text (both percentage like 150% and factor like 1.5) paints
-// at the zoomed size and descendants inherit the zoomed size naturally.
-func applyElementZoomFontSize(style *ResolvedStyle) {
-	factor := elementZoom(style)
-	if style == nil || factor == 1 {
+// effectiveZoom reads a style's effective factor; nil and unset read as 1.
+func effectiveZoom(style *ResolvedStyle) float64 {
+	if style == nil {
+		return 1
+	}
+
+	factor := style.geometry().EffectiveZoom
+	if factor <= 0 || math.IsNaN(factor) || math.IsInf(factor, 0) {
+		return 1
+	}
+
+	return factor
+}
+
+// applyZoomScaled records the effective zoom and scales the element's plain
+// absolute lengths by it. Font size and line height are inherited used
+// values that the parent already scaled, so an undeclared one scales by this
+// element's own factor only; a declared one scales by the full effective
+// factor. Percentages, auto and intrinsic keywords are left alone.
+func applyZoomScaled(style, parent *ResolvedStyle, raw map[string]string) {
+	own := elementZoom(style)
+	effective := effectiveZoom(parent) * own
+
+	if effective == 1 && own == 1 {
 		return
 	}
 
-	style.FontSize *= factor
+	style.editGeometry().EffectiveZoom = effective
+
+	scaleZoomAxis(&style.Width, style.WidthPercent, effective)
+	scaleZoomAxis(&style.Height, style.HeightPercent, effective)
+
+	geo := style.editGeometry()
+	scaleZoomAxis(&geo.MinWidth, geo.MinWidthPercent, effective)
+	scaleZoomAxis(&geo.MinHeight, geo.MinHeightPercent, effective)
+	scaleZoomAxis(&geo.MaxWidth, geo.MaxWidthPercent, effective)
+	scaleZoomAxis(&geo.MaxHeight, geo.MaxHeightPercent, effective)
+
+	for _, length := range []*float64{
+		&style.MarginTop, &style.MarginRight, &style.MarginBottom, &style.MarginLeft,
+		&style.PaddingTop, &style.PaddingRight, &style.PaddingBottom, &style.PaddingLeft,
+	} {
+		*length *= effective
+	}
+
+	borders := style.editBorders()
+	for _, side := range []*border{&borders.BorderTop, &borders.BorderRight, &borders.BorderBottom, &borders.BorderLeft} {
+		side.Width *= effective
+		side.PaintWidth *= effective
+	}
+
+	style.FontSize *= zoomFontFactor(raw, own, effective, "font-size")
+	style.LineHeight *= zoomFontFactor(raw, own, effective, "line-height")
 }
 
-// applyElementZoomBorderBox multiplies a block's used border box by the
-// element's zoom factor. Call it once width and height are both final.
-// An axis that came from auto or a percentage is left alone. The document
-// scale (engine.scale) is not changed.
-func applyElementZoomBorderBox(boxNode *box, style *ResolvedStyle) {
-	factor := elementZoom(style)
-	if boxNode == nil || style == nil || factor == 1 {
-		return
+func zoomFontFactor(raw map[string]string, own, effective float64, prop string) float64 {
+	if _, ok := raw[prop]; ok {
+		return effective
 	}
 
-	if zoomScalesAxis(style.Width, style.WidthPercent) {
-		boxNode.w *= factor
+	if _, ok := raw["font"]; ok {
+		return effective
 	}
 
-	if zoomScalesAxis(style.Height, style.HeightPercent) {
-		boxNode.height *= factor
-	}
+	return own
 }
 
-// zoomScalesAxis reports whether a used size came from a length. auto,
-// a percentage, and an intrinsic keyword are not multiplied.
-func zoomScalesAxis(length, percent float64) bool {
-	if percent >= 0 || length < 0 || isIntrinsicWidth(length) {
-		return false
+// scaleZoomAxis scales a plain point length. A non-positive value is auto,
+// none or an intrinsic keyword, and a set percent resolves later.
+func scaleZoomAxis(length *float64, percent, factor float64) {
+	if *length > 0 && percent < 0 {
+		*length *= factor
 	}
-
-	return true
 }

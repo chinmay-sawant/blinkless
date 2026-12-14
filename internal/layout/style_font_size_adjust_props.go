@@ -30,12 +30,18 @@ func parseFontSizeAdjustValue(raw string) (float64, bool, bool) {
 		return 0, false, false
 	}
 
-	if value == "none" {
+	if value == "none" || value == "from-font" {
 		return 0, false, true
 	}
 
-	// from-font / metric keywords need richer face probing; drop for now.
-	if strings.Contains(value, " ") || value == "from-font" {
+	fields := strings.Fields(value)
+	if len(fields) == 2 && fields[0] == "ex-height" {
+		if fields[1] == "from-font" {
+			return 0, false, true
+		}
+
+		value = fields[1]
+	} else if len(fields) != 1 {
 		return 0, false, false
 	}
 

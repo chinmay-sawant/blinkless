@@ -64,7 +64,8 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 	boxNode.w = size.w + padL + padR + borderL + borderR
 	boxNode.height = size.h + padT + padB + borderT + borderB
 
-	if paint && drawRef.data != nil && !e.noEmit {
+	if paint && drawRef.data != nil && !e.noEmit &&
+		sty.Visibility != overflowHidden && sty.Visibility != borderCollapseValue {
 		imgX := posX + borderL + padL
 		imgY := posY + borderT + padT
 		opStart := len(e.ops)
@@ -285,10 +286,35 @@ func (d *svgStyleDecls) empty() bool {
 	return d.n == 0 && len(d.spillN) == 0
 }
 
+// svgNeedsDefsWrap reports whether node is a paint server or marker that the
+// canvas parser only reads inside <defs>, but that sits outside one. HTML
+// authors routinely drop a gradient straight under <svg>; browsers resolve it,
+// the rasterizer would leave the reference black.
+func svgNeedsDefsWrap(node *html.Node) bool {
+	switch node.Name {
+	case "linearGradient", "radialGradient", "pattern", "marker":
+		return node.Parent == nil || !strings.EqualFold(node.Parent.Name, "defs")
+	}
+
+	return false
+}
+
 func (e *engine) writeSVGNode(b *bytes.Buffer, node *html.Node, paint *svgPaintPass) {
 	if node == nil {
 		return
 	}
+	if node.Type == html.ElementNode && svgNeedsDefsWrap(node) {
+		b.WriteString("<defs>")
+		e.writeSVGElementOrText(b, node, paint)
+		b.WriteString("</defs>")
+
+		return
+	}
+
+	e.writeSVGElementOrText(b, node, paint)
+}
+
+func (e *engine) writeSVGElementOrText(b *bytes.Buffer, node *html.Node, paint *svgPaintPass) {
 	switch node.Type {
 	case html.TextNode:
 		b.WriteString(escapeXML(node.Text))
@@ -342,6 +368,13 @@ func (e *engine) writeSVGNode(b *bytes.Buffer, node *html.Node, paint *svgPaintP
 				continue
 			}
 			if k == "d" && suppressDAttr {
+				continue
+			}
+			if k == svgPropMarker {
+				// The marker shorthand has no canvas case: expand it onto the
+				// longhands the shape does not set itself.
+				writeSVGMarkerShorthandAttr(b, node, v, &written)
+
 				continue
 			}
 			if geomSkip.skips(k) {
@@ -484,7 +517,10 @@ func (e *engine) writeSVGPresentationAttrs(
 		}
 	}
 	if !written.has("clip-path") {
-		if clipPath := strings.TrimSpace(decls.prop("clip-path")); strings.HasPrefix(clipPath, "url(#") && strings.HasSuffix(clipPath, ")") {
+		// The last valid declaration wins: a later invalid one is dropped, as
+		// the cascade does for every other property.
+		clipPath := strings.TrimSpace(decls.lastValid("clip-path", svgClipPathValueValid))
+		if strings.HasPrefix(clipPath, "url(#") && strings.HasSuffix(clipPath, ")") {
 			fmt.Fprintf(b, ` clip-path="%s"`, escapeXML(clipPath))
 		}
 	}
@@ -498,14 +534,19 @@ func (e *engine) writeSVGPresentationAttrs(
 	if (node.Name == "filter" || strings.HasPrefix(node.Name, "fe")) && !written.has("color-interpolation-filters") {
 		if st.svg().ColorInterpolationFilters == "linearrgb" {
 			b.WriteString(` color-interpolation-filters="linearRGB"`)
-		} else if decls.prop("color-interpolation-filters") != "" || geomSkip.skips("color-interpolation-filters") {
+		} else if decls.prop("color-interpolation-filters") != "" || geomSkip.skips("color-interpolation-filters") ||
+			st.svg().ColorInterpolationFiltersSet {
 			if st.svg().ColorInterpolationFilters == "srgb" {
 				b.WriteString(` color-interpolation-filters="sRGB"`)
 			}
 		}
 	}
 	if !written.has("shape-rendering") {
-		if hint := decls.prop("shape-rendering"); hint != "" {
+		hint := decls.prop("shape-rendering")
+		if hint == "" && st.svg().ShapeRendering != "auto" {
+			hint = st.svg().ShapeRendering
+		}
+		if hint != "" {
 			switch strings.ToLower(hint) {
 			case "auto":
 				b.WriteString(` shape-rendering="auto"`)
@@ -1971,4 +2012,57 @@ func svgCSSPathData(decls *svgStyleDecls) (string, bool) {
 	}
 
 	return svgGeometryPathData(decls.prop("d"))
+}
+
+// svgClipPathValueValid reports whether a clip-path declaration value parses:
+// none, a url() reference, or a basic shape.
+func svgClipPathValueValid(value string) bool {
+	lower := strings.ToLower(strings.TrimSpace(value))
+	if lower == "none" || (strings.HasPrefix(lower, "url(") && strings.HasSuffix(lower, ")")) {
+		return true
+	}
+
+	_, ok := parseClipPathShape(value, 16)
+
+	return ok
+}
+
+// lastValid returns the value of the last declaration of prop that valid
+// accepts, or "" when none does.
+func (d *svgStyleDecls) lastValid(prop string, valid func(string) bool) string {
+	for i := len(d.spillN) - 1; i >= 0; i-- {
+		if strings.EqualFold(d.spillN[i], prop) && valid(d.spillV[i]) {
+			return d.spillV[i]
+		}
+	}
+
+	for i := d.n - 1; i >= 0; i-- {
+		if strings.EqualFold(d.names[i], prop) && valid(d.values[i]) {
+			return d.values[i]
+		}
+	}
+
+	return ""
+}
+
+// writeSVGMarkerShorthandAttr expands a marker="url(#id)" attribute onto
+// marker-start, marker-mid and marker-end. A longhand attribute on the same
+// element keeps its own value.
+func writeSVGMarkerShorthandAttr(b *bytes.Buffer, node *html.Node, value string, written *svgWrittenSet) {
+	if !isSVGMarkerRef(value) {
+		return
+	}
+
+	for _, prop := range [3]string{svgPropMarkerStart, svgPropMarkerMid, svgPropMarkerEnd} {
+		if node.Attribute(prop) != "" || written.has(prop) {
+			continue
+		}
+
+		b.WriteByte(' ')
+		b.WriteString(prop)
+		b.WriteString(`="`)
+		b.WriteString(escapeXML(strings.TrimSpace(value)))
+		b.WriteByte('"')
+		written.mark(prop)
+	}
 }

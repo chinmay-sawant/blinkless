@@ -64,7 +64,9 @@ func applyColumnRuleLineProps(style *ResolvedStyle, prop, value string, fsize fl
 			style.editColumns().ColumnRuleStyle = ruleStyle
 		}
 	case "column-rule-color":
-		if color, parsed := parseUsedColor(value, style.Color); parsed {
+		if isCurrentColor(strings.TrimSpace(value)) {
+			style.editColumns().ColumnRuleColorSet = false
+		} else if color, parsed := parseUsedColor(value, style.Color); parsed {
 			style.editColumns().ColumnRuleColor = color
 			style.editColumns().ColumnRuleColorSet = true
 		}
@@ -99,10 +101,30 @@ func applyColumnRuleShorthand(style *ResolvedStyle, value string, fsize float64)
 		return
 	}
 
+	hasExplicitColor := false
+	for _, tok := range strings.Fields(value) {
+		if _, isStyle := parseOutlineStyle(tok); isStyle {
+			continue
+		}
+		if _, isWidth := parseOutlineWidth(tok, fsize); isWidth {
+			continue
+		}
+		if isCurrentColor(tok) {
+			continue
+		}
+		if _, isColor := parseUsedColor(tok, style.Color); isColor {
+			hasExplicitColor = true
+		}
+	}
+
 	style.editColumns().ColumnRuleWidth = width
 	style.editColumns().ColumnRuleStyle = ruleStyle
-	style.editColumns().ColumnRuleColor = color
-	style.editColumns().ColumnRuleColorSet = true
+	if hasExplicitColor {
+		style.editColumns().ColumnRuleColor = color
+		style.editColumns().ColumnRuleColorSet = true
+	} else {
+		style.editColumns().ColumnRuleColorSet = false
+	}
 }
 
 func applyColumnCountWidthProps(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {

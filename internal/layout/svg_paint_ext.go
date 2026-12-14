@@ -61,6 +61,12 @@ func (e *engine) writeSVGPaintExtAttrs(
 			return
 		}
 
+		// A standalone stroke-image or fill-image XML attribute names the same
+		// paint as the CSS longhand when the stylesheet declares none.
+		if image == "" {
+			image = node.Attribute(attr + "-image")
+		}
+
 		value, alpha := svgPaintAttrAlpha(svgPaintFirst(image))
 		if gradient, ok := svgCSSGradientPaint(svgPaintFirst(image), st.Color); ok {
 			value, alpha = gradient, 1

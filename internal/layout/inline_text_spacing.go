@@ -137,12 +137,14 @@ func (e *engine) textSpacingTrimLeading(style *ResolvedStyle, text string) float
 		return 0
 	}
 
-	if trim != textBoxTrimStartKeyword && trim != textBoxTrimBothKeyword && trim != "space-or-trim" {
+	// trim-all carries the leading side too, like trim-start and trim-both.
+	if trim != textBoxTrimStartKeyword && trim != textBoxTrimBothKeyword &&
+		trim != "space-or-trim" && trim != trimAllKeyword {
 		return 0
 	}
 
 	r := []rune(text)[0]
-	if !isFullwidthOpenPunct(r) {
+	if !isTextSpacingTrimLeadingRune(r) {
 		return 0
 	}
 

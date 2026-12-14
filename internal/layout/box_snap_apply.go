@@ -55,7 +55,11 @@ func (e *engine) boxSnapShift(
 
 	snap := childStyle.declared().BoxSnap
 	if snap == "" || strings.EqualFold(snap, boxSnapNone) {
-		return 0
+		if strings.EqualFold(childStyle.declared().LineSnap, boxSnapBaseline) {
+			snap = boxSnapBaseline
+		} else {
+			return 0
+		}
 	}
 
 	parent := child.Parent

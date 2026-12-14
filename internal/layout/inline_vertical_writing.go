@@ -27,7 +27,8 @@ func (e *engine) emitVerticalUprightRun(
 		return 0, false
 	}
 
-	if strings.EqualFold(strings.TrimSpace(style.inlineText().TextOrientation), textOrientationUpright) {
+	if strings.EqualFold(strings.TrimSpace(style.inlineText().TextOrientation), textOrientationUpright) ||
+		isGlyphOrientationVerticalUpright(style) {
 		return e.emitUprightColumn(item, leftX, baseline, size, ascent, descent), true
 	}
 

@@ -102,6 +102,8 @@ type declaredStyle struct {
 	BaselineShift string
 	// marker-side (svg).
 	MarkerSide string
+	// text-anchor (svg).
+	TextAnchor string
 	// offset (motion).
 	Offset string
 	// offset-anchor (motion).
@@ -370,6 +372,7 @@ const (
 	declPropGlyphOrientationVertical  = "glyph-orientation-vertical"
 	declPropBaselineShift             = "baseline-shift"
 	declPropMarkerSide                = "marker-side"
+	declPropTextAnchor                = "text-anchor"
 	declPropOffset                    = "offset"
 	declPropOffsetAnchor              = "offset-anchor"
 	declPropOffsetDistance            = "offset-distance"
@@ -475,6 +478,7 @@ func declaredSvgNames() []string {
 		declPropGlyphOrientationVertical,
 		declPropBaselineShift,
 		declPropMarkerSide,
+		declPropTextAnchor,
 	}
 }
 
@@ -512,6 +516,7 @@ var cachedDeclaredInheritedNames = append([]string{
 	declPropTextRendering,
 	declPropGlyphOrientationVertical,
 	declPropMarkerSide,
+	declPropTextAnchor,
 	declPropBlockEllipsis,
 }, append(append(append(declaredDraftInheritedNames(), declaredSvgPaintNames()...), declaredSpeechInheritedNames()...), declaredScrollInheritedNames()...)...)
 
@@ -525,7 +530,7 @@ func declaredInheritsByDefault(prop string) bool {
 	switch prop {
 	case declPropCaretAnimation, declPropCaretShape, declPropWebkitTextSizeAdjust, declPropTextSizeAdjust,
 		declPropImageAnimation, declPropTextRendering, declPropGlyphOrientationVertical,
-		declPropMarkerSide, declPropBlockEllipsis:
+		declPropMarkerSide, declPropTextAnchor, declPropBlockEllipsis:
 		return true
 	}
 
@@ -553,7 +558,7 @@ func declaredGroupOf(prop string) string {
 		declPropColumnRuleVisibilityItems:
 		return declaredGroupShapes
 	case declPropTextRendering, declPropLightingColor, declPropGlyphOrientationVertical,
-		declPropBaselineShift, declPropMarkerSide:
+		declPropBaselineShift, declPropMarkerSide, declPropTextAnchor:
 		return declaredGroupSvg
 	case declPropOffset, declPropOffsetAnchor, declPropOffsetDistance, declPropOffsetPath,
 		declPropOffsetPosition, declPropOffsetRotate:
@@ -800,6 +805,8 @@ func declaredSvgField(store *declaredStyle, prop string) *string {
 		return &store.BaselineShift
 	case declPropMarkerSide:
 		return &store.MarkerSide
+	case declPropTextAnchor:
+		return &store.TextAnchor
 	}
 
 	return nil

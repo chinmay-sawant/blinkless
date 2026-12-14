@@ -40,8 +40,9 @@ type textMeasureDesc struct {
 	tabIsLength bool
 	autospace   bool
 
-	kernFeatures string
-	kernLanguage string
+	kernFeatures   string
+	kernLanguage   string
+	widthScaleBits uint64
 }
 
 // measureStyleTable interns descriptors to stable IDs. IDs start at 1; 0 is
@@ -159,8 +160,9 @@ func measureStyleDescOf(sty *ResolvedStyle, primary *pdf.Font, sizeBits uint64) 
 		tabIsLength: isTabSizeLength(sty),
 		autospace:   autospaceIdeographAlpha(sty.inlineText().TextAutospace),
 
-		kernFeatures: kernFeatures,
-		kernLanguage: kernLanguage,
+		kernFeatures:   kernFeatures,
+		kernLanguage:   kernLanguage,
+		widthScaleBits: math.Float64bits(fontWidthScale(sty)),
 	}
 }
 

@@ -40,8 +40,9 @@ func applyTextSupportProps(
 			style.editInlineText().TextCombineUpright = combined
 		}
 	case "text-decoration-inset":
-		if off, ok := parseTextDecorationInset(val, fsize); ok {
+		if off, end, ok := parseTextDecorationInsetPair(val, fsize); ok {
 			style.editInlineText().TextDecorationInset = off
+			setTextDecorationInsetEnd(style, end)
 		}
 	case "text-decoration-skip":
 		applyTextDecorationSkipShorthand(style, val)
@@ -307,4 +308,57 @@ func parseTextDecorationSkipSpaces(val string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+const textDecorationInsetEndKey = "__text_decoration_inset_end"
+
+// parseTextDecorationInsetPair returns the start and end inset in points. One
+// length applies to both ends.
+func parseTextDecorationInsetPair(val string, fsize float64) (float64, float64, bool) {
+	start, ok := parseTextDecorationInset(val, fsize)
+	if !ok {
+		return 0, 0, false
+	}
+
+	toks := strings.Fields(val)
+	if len(toks) != two {
+		return start, start, true
+	}
+
+	end, _ := plainLength(toks[1], fsize, 0)
+
+	return start, end, true
+}
+
+// setTextDecorationInsetEnd stores the end inset beside the start inset. The
+// end value lives in CustomProps so the style struct keeps its shape.
+func setTextDecorationInsetEnd(style *ResolvedStyle, end float64) {
+	if end == style.inlineText().TextDecorationInset {
+		if style.CustomProps != nil {
+			delete(style.CustomProps, textDecorationInsetEndKey)
+		}
+
+		return
+	}
+
+	ensureEmphasisMap(style)
+	style.CustomProps[textDecorationInsetEndKey] = strconv.FormatFloat(style.inlineText().TextDecorationInset, 'f', -1, 64) +
+		":" + strconv.FormatFloat(end, 'f', -1, 64)
+}
+
+// textDecorationInsetEnd returns the end inset in points.
+func textDecorationInsetEnd(style *ResolvedStyle) float64 {
+	// The stored value carries the start it was written with, so a child that
+	// copied the map but not the start inset ignores it.
+	if raw, ok := style.CustomProps[textDecorationInsetEndKey]; ok {
+		startRaw, endRaw, found := strings.Cut(raw, ":")
+		start, errStart := strconv.ParseFloat(startRaw, 64)
+		end, errEnd := strconv.ParseFloat(endRaw, 64)
+
+		if found && errStart == nil && errEnd == nil && start == style.inlineText().TextDecorationInset {
+			return end
+		}
+	}
+
+	return style.inlineText().TextDecorationInset
 }

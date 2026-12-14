@@ -100,7 +100,12 @@ func cascadeCandidateValidUncached(prop, winner, value string) bool {
 	var blank, blankWith ResolvedStyle
 
 	if !applyToScratch(&blankWith, prop, value) {
-		return true
+		// An applier returns false both for properties it does not own and
+		// for values it rejects. If the standing winner is claimed by some
+		// applier, the property is owned and this value was rejected.
+		var owned ResolvedStyle
+
+		return !applyToScratch(&owned, prop, winner)
 	}
 
 	if !styleInternEqual(&blank, &blankWith) {

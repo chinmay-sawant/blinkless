@@ -42,6 +42,26 @@ type PrintBox struct {
 	StickySet        [4]bool    // true when the matching inset is not auto
 	Overflow         string     // sticky scrollport selector (overflow keyword)
 	HasCalloutChrome bool
+
+	// Reading order, footnote and copy-into inputs for a paginating backend.
+	// ReadingFlow and the two declared strings are the normalized declared
+	// values ("" when unset). FlexOrder is the CSS order integer. DOMIndex is
+	// the index among the parent element's DOM children, -1 when unknown.
+	ReadingFlow     string
+	ReadingOrder    string
+	FlexOrder       int
+	DOMIndex        int
+	FootnoteDisplay string
+	FootnotePolicy  string
+	CopyInto        string
+	FlowFrom        string
+	// CopyAttrs holds the element attribute values named by attr(name)
+	// levels of CopyInto.
+	CopyAttrs map[string]string
+	// Content-box insets and sizing, in points, for copy-into placement.
+	PaddingLeft, PaddingTop             float64
+	BorderLeft, BorderTop, BorderBottom float64
+	BorderBoxSizing                     bool
 }
 
 // PaginationMeta carries the lightweight box tree and root print properties
@@ -91,7 +111,19 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			StickySet:    [4]bool{node.stickyTopSet, node.stickyRightSet, node.stickyBottomSet, node.stickyLeftSet},
 		}
 
+		pb.DOMIndex = -1
+
 		if node.node != nil {
+			if parent := node.node.Parent; parent != nil {
+				for idx, sib := range parent.Children {
+					if sib == node.node {
+						pb.DOMIndex = idx
+
+						break
+					}
+				}
+			}
+
 			pb.Tag = strings.ToLower(node.node.Name)
 			pb.ID = node.node.Attribute("id")
 			pb.WKTarget = node.node.Attribute("data-wk-target")
@@ -120,6 +152,23 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			pb.Orphans = frag.Orphans
 			pb.Widows = frag.Widows
 			pb.Fixed = node.style.Position == positionFixed
+			pb.FlexOrder = flx.FlexOrder
+			pb.FlowFrom = node.style.fragmentation().FlowFrom
+			pb.PaddingLeft = node.style.PaddingLeft
+			pb.PaddingTop = node.style.PaddingTop
+			pb.BorderLeft = borderLayoutWidth(node.style, bdr.BorderLeft)
+			pb.BorderTop = borderLayoutWidth(node.style, bdr.BorderTop)
+			pb.BorderBottom = borderLayoutWidth(node.style, bdr.BorderBottom)
+			pb.BorderBoxSizing = node.style.geometry().BoxSizing == "border-box"
+
+			if declared := node.style.Declared; declared != nil {
+				pb.ReadingFlow = declared.ReadingFlow
+				pb.ReadingOrder = declared.ReadingOrder
+				pb.FootnoteDisplay = declared.FootnoteDisplay
+				pb.FootnotePolicy = declared.FootnotePolicy
+				pb.CopyInto = declared.CopyInto
+				pb.CopyAttrs = copyIntoAttrValues(declared.CopyInto, node.node)
+			}
 			pb.HasCalloutChrome = (bdr.BorderRadius > 0 || bdr.BorderRadiusPercent > 0 || node.style.BGColor[3] > 0) &&
 				bdr.BorderLeft.Style == solidKeyword && bdr.BorderLeft.Width > 2
 		}
@@ -147,4 +196,29 @@ func cellInThead(cell *html.Node) bool {
 	}
 
 	return false
+}
+
+// copyIntoAttrValues returns the attribute values that the attr(name) levels
+// of a copy-into list ask for, or nil when it names none.
+func copyIntoAttrValues(list string, node *html.Node) map[string]string {
+	if node == nil || !strings.Contains(list, "attr(") {
+		return nil
+	}
+
+	var out map[string]string
+
+	for _, tok := range strings.Fields(strings.ReplaceAll(list, ",", " ")) {
+		arg, ok := funcArgs(tok, "attr")
+		if !ok || arg == "" {
+			continue
+		}
+
+		if out == nil {
+			out = map[string]string{}
+		}
+
+		out[arg] = node.Attribute(arg)
+	}
+
+	return out
 }

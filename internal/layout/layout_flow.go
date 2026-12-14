@@ -1367,7 +1367,7 @@ func (e *engine) insideMarkerIndent(boxNode *box) float64 {
 	if raw := strings.TrimSpace(style.content().ListStyleImage); isGradientFunc(raw) {
 		width = size * listGradientMarkerEm
 	} else if style.content().ListStyleImage != "" {
-		if src := backgroundImageSrc(style.content().ListStyleImage); src != "" {
+		if src := listStyleImageSrc(style.content().ListStyleImage); src != "" {
 			if ref := e.resolveImage(src); ref != nil && ref.data != nil {
 				width = e.scalePt(pxToPt(float64(ref.w)))
 				if width <= 0 {
@@ -1413,7 +1413,7 @@ func (e *engine) emitListStyleImageMarker(
 		return e.emitListStyleGradientMarker(style, raw, contentX, contentW, baseline, size, rtl)
 	}
 
-	src := backgroundImageSrc(style.content().ListStyleImage)
+	src := listStyleImageSrc(style.content().ListStyleImage)
 	if src == "" {
 		return false
 	}
@@ -1959,4 +1959,20 @@ func (e *engine) recordAbsStaticY(node *html.Node, curY float64) {
 	}
 
 	e.absStaticYs[node] = curY
+}
+
+// listStyleImageSrc returns the image target of a stored list-style-image. The
+// cascade keeps the bare url() target, so a data: URI still holds its comma
+// and must not go through the comma-splitting layer parser.
+func listStyleImageSrc(stored string) string {
+	trimmed := strings.TrimSpace(stored)
+	if trimmed == "" || strings.Contains(strings.ToLower(trimmed), backgroundURLPrefix) {
+		return backgroundImageSrc(stored)
+	}
+
+	if strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		return trimmed
+	}
+
+	return backgroundImageSrc(stored)
 }

@@ -70,6 +70,12 @@ func (e *engine) appendBackgroundImage(
 	}
 	clip := clipRect{x: clipX, y: clipY, w: clipW, h: clipH}
 
+	// A clip-path shape on the same element keeps scroll behavior: its mask is
+	// baked against the element box at layout time and cannot follow a page
+	// anchor.
+	_, hasClipPathShape := parseClipPathShape(sty.effects().ClipPath, sty.FontSize)
+	pageStart, pageW, pageH, pageKnown := fixedPageOrigin(e, posY)
+
 	layerStart := len(dst)
 	for i := len(layers) - 1; i >= 0; i-- {
 		layer := strings.TrimSpace(layers[i])
@@ -77,20 +83,18 @@ func (e *engine) appendBackgroundImage(
 			continue
 		}
 
-		// A fixed layer is positioned against the viewport, not the box.
+		// A fixed layer is positioned against the page content box, not the
+		// element box (see background_fixed.go).
 		originX, originY, originW, originH := originX, originY, originW, originH
-		if backgroundAttachmentForLayer(sty.background().BackgroundAttachment, i) == backgroundAttachFixed &&
-			e.opts.Width > 0 && e.opts.Height > 0 {
-			// A full-page capture resizes the viewport to the page, so a box
-			// below the first screen still sits inside the viewport. Grow the
-			// anchor rectangle to reach the box bottom instead of letting the
-			// layer fall outside it and paint nothing.
-			originX, originY, originW, originH = 0, 0, e.opts.Width, math.Max(e.opts.Height, posY+height)
+		layerFixed := pageKnown && !hasClipPathShape &&
+			bgAttachmentIsFixed(sty.background().BackgroundAttachment, i)
+		if layerFixed {
+			originX, originY, originW, originH = 0, pageStart, pageW, pageH
 		}
 
 		if isGradientFunc(layer) {
 			dst = e.appendGradientLayer(
-				dst, sty, layer, i, originX, originY, originW, originH, repeatX, repeatY, clip,
+				dst, sty, layer, i, originX, originY, originW, originH, repeatX, repeatY, clip, layerFixed,
 			)
 
 			continue
@@ -125,8 +129,8 @@ func (e *engine) appendBackgroundImage(
 				destW, destH = imgW, imgH
 			}
 		}
-		destX, destY := resolveBackgroundPosition(
-			sty.background().BackgroundPosX, sty.background().BackgroundPosY, originX, originY, originW, originH, destW, destH,
+		destX, destY := resolveBackgroundPositionForStyle(
+			sty, originX, originY, originW, originH, destW, destH,
 		)
 
 		baseOp := (Op{
@@ -146,8 +150,17 @@ func (e *engine) appendBackgroundImage(
 			baseOp.setImage(filtered, ref.w, ref.h, "")
 		}
 
+		if layerFixed && destW > 0 && destH > 0 {
+			dst = appendFixedTemplate(
+				dst, baseOp, clip, destX, destY, destW, destH, pageStart, pageW, pageH, repeatX, repeatY,
+			)
+
+			continue
+		}
+
 		dst = tileBackgroundRepeat(
-			dst, baseOp, repeatX, repeatY, clip, destX, destY, destW, destH,
+			dst, baseOp, repeatX, repeatY, clip,
+			clipRect{x: originX, y: originY, w: originW, h: originH}, destX, destY, destW, destH,
 		)
 	}
 	// Clip every layer (including no-repeat / cover overflow) to background-clip.
@@ -167,7 +180,7 @@ func (e *engine) appendBackgroundImage(
 func (e *engine) appendGradientLayer(
 	dst []Op, sty *ResolvedStyle, layer string, layerIndex int,
 	originX, originY, originW, originH float64,
-	repeatX, repeatY string, clip clipRect,
+	repeatX, repeatY string, clip clipRect, layerFixed bool,
 ) []Op {
 	sizeSpec := backgroundSizeForLayer(sty.background().BackgroundSize, layerIndex)
 	destW, destH := resolveBackgroundSize(sizeSpec, originW, originH, originW, originH)
@@ -175,8 +188,8 @@ func (e *engine) appendGradientLayer(
 		destW, destH = originW, originH
 	}
 
-	destX, destY := resolveBackgroundPosition(
-		sty.background().BackgroundPosX, sty.background().BackgroundPosY, originX, originY, originW, originH, destW, destH,
+	destX, destY := resolveBackgroundPositionForStyle(
+		sty, originX, originY, originW, originH, destW, destH,
 	)
 	reqW, reqH := destW, destH
 	// A 1px strip stretched to the box would give a clip-path mask a single
@@ -213,7 +226,18 @@ func (e *engine) appendGradientLayer(
 		baseOp.setImage(filtered, imgW, imgH, "")
 	}
 
-	return tileBackgroundRepeat(dst, baseOp, repeatX, repeatY, clip, destX, destY, destW, destH)
+	if layerFixed && destW > 0 && destH > 0 {
+		// A fixed origin starts at the anchor page top, so originY is the
+		// page start the template anchor is measured from.
+		return appendFixedTemplate(
+			dst, baseOp, clip, destX, destY, destW, destH, originY, originW, originH, repeatX, repeatY,
+		)
+	}
+
+	return tileBackgroundRepeat(
+		dst, baseOp, repeatX, repeatY, clip,
+		clipRect{x: originX, y: originY, w: originW, h: originH}, destX, destY, destW, destH,
+	)
 }
 
 // backgroundSizeForLayer picks the comma-separated background-size token for
@@ -315,9 +339,32 @@ func resolveBackgroundSize(sizeSpec string, originW, originH, imgW, imgH float64
 		return w, h
 	}
 	if len(parts) >= 2 {
-		w := parseBgDim(parts[0], originW, imgW)
-		h := parseBgDim(parts[1], originH, imgH)
-		return w, h
+		widthAuto := parts[0] == "auto"
+		heightAuto := parts[1] == "auto"
+
+		switch {
+		case widthAuto && heightAuto:
+			return imgW, imgH
+		case widthAuto:
+			h := parseBgDim(parts[1], originH, imgH)
+			if imgH > 0 {
+				return imgW * (h / imgH), h
+			}
+
+			return imgW, h
+		case heightAuto:
+			w := parseBgDim(parts[0], originW, imgW)
+			if imgW > 0 {
+				return w, imgH * (w / imgW)
+			}
+
+			return w, imgH
+		default:
+			w := parseBgDim(parts[0], originW, imgW)
+			h := parseBgDim(parts[1], originH, imgH)
+
+			return w, h
+		}
 	}
 
 	return originW, originH
@@ -342,157 +389,286 @@ func parseBgDim(token string, containerDim, fallback float64) float64 {
 	return fallback
 }
 
+// resolveBackgroundPositionForStyle resolves the background position for one
+// element. background-position-block/inline share BackgroundPosX/Y with the
+// physical longhands (style_properties.go maps inline to X and block to Y),
+// so in a vertical writing mode the stored pair is swapped at resolve time:
+// the inline axis is physical Y and the block axis is physical X there.
+// Trade-off: physical x/y positions in vertical writing swap too, because
+// the shared fields cannot tell the two spellings apart. The exact fix is
+// separate logical fields in style.go plus a writing-mode-aware applier in
+// style_properties.go; until that lands, the swap covers the logical
+// longhands this row is about.
+func resolveBackgroundPositionForStyle(
+	sty *ResolvedStyle, originX, originY, originW, originH, destW, destH float64,
+) (float64, float64) {
+	specX, specY := sty.background().BackgroundPosX, sty.background().BackgroundPosY
+
+	if backgroundRepeatIsVerticalWritingMode(sty.positioning().WritingMode) {
+		specX, specY = specY, specX
+	}
+
+	return resolveBackgroundPosition(
+		specX, specY, originX, originY, originW, originH, destW, destH,
+	)
+}
+
 func resolveBackgroundPosition(
 	posSpecX, posSpecY string, originX, originY, originW, originH, destW, destH float64,
 ) (float64, float64) {
-	offX := 0.0
 	specX := strings.ToLower(strings.TrimSpace(posSpecX))
-	switch specX {
-	case "center", "50%":
-		offX = (originW - destW) / 2.0
-	case "right", "100%":
-		offX = originW - destW
-	case "left", "0%", "":
-		offX = 0
-	default:
-		if strings.HasSuffix(specX, "%") {
-			if val, err := strconv.ParseFloat(strings.TrimSuffix(specX, "%"), 64); err == nil {
-				offX = (originW - destW) * val / 100.0
-			}
-		} else if val, unit, ok := css.ParseLength(specX); ok {
-			if pt, converted := lengthToPt(val, unit, 12); converted {
-				offX = pt
-			}
+	specY := strings.ToLower(strings.TrimSpace(posSpecY))
+
+	// A combined 3- or 4-token position stored in one field (the form the
+	// style_properties.go split patch will produce from
+	// "right 10pt bottom 12pt") is split into per-axis specs here. The
+	// current applier keeps only the first two tokens, so this path is
+	// reached today only through the per-axis longhands.
+	if len(strings.Fields(specX)) >= 3 {
+		if x, y, ok := ParseBackgroundPosition(specX); ok {
+			specX, specY = x, y
+		}
+	} else if len(strings.Fields(specY)) >= 3 {
+		if x, y, ok := ParseBackgroundPosition(specY); ok {
+			specX, specY = x, y
 		}
 	}
 
-	offY := 0.0
-	specY := strings.ToLower(strings.TrimSpace(posSpecY))
-	switch specY {
-	case "center", "50%":
-		offY = (originH - destH) / 2.0
-	case "bottom", "100%":
-		offY = originH - destH
-	case "top", "0%", "":
-		offY = 0
-	default:
-		if strings.HasSuffix(specY, "%") {
-			if val, err := strconv.ParseFloat(strings.TrimSuffix(specY, "%"), 64); err == nil {
-				offY = (originH - destH) * val / 100.0
-			}
-		} else if val, unit, ok := css.ParseLength(specY); ok {
-			if pt, converted := lengthToPt(val, unit, 12); converted {
-				offY = pt
-			}
-		}
+	// Two-value keyword order may put the vertical keyword first
+	// ("bottom right"), and a lone vertical keyword ("top") leaves the
+	// implied center in the Y slot. Normalize the pair before the axis
+	// switches so those forms land on the intended axes.
+	if (specX == "top" || specX == "bottom") &&
+		(specY == "left" || specY == "right" || specY == "center" || specY == "") {
+		specX, specY = specY, specX
 	}
+
+	offX := backgroundAxisOffset(specX, originW, destW, true)
+	offY := backgroundAxisOffset(specY, originH, destH, false)
 
 	return originX + offX, originY + offY
 }
 
-// background-attachment:fixed is intentionally a no-op (no viewport scroll);
-// it paints as scroll. No paint change needed beyond documentation here;
-// tileBackgroundRepeat branches remain correct.
-//
-// Tiling is anchored on the positioned tile (destX/destY, resolved against
-// the background-origin positioning area) and covers the background-clip
-// painting area. The origin box is never a clip bound: a no-repeat image may
-// overflow the positioning area and paint out to the clip edge.
+// backgroundAxisOffset resolves one axis spec. A spec is a single token
+// (keyword, percentage, or length) or a keyword plus offset pair such as
+// "right 10pt" from the edge-offset position syntax: the offset moves the
+// tile inward from the named edge, with percentages taken over the free
+// space (area minus tile size), matching the plain percentage form.
+func backgroundAxisOffset(spec string, originDim, destDim float64, horizontal bool) float64 {
+	fields := strings.Fields(strings.ToLower(strings.TrimSpace(spec)))
+	free := originDim - destDim
+
+	if len(fields) == 2 {
+		if offset, ok := backgroundPairOffset(fields[1], free); ok {
+			switch fields[0] {
+			case backgroundStartKeyword(horizontal):
+				return offset
+			case backgroundEndKeyword(horizontal):
+				return free - offset
+			case "center":
+				return free/2.0 + offset
+			}
+		}
+
+		fields = fields[:1]
+	}
+
+	if len(fields) == 0 {
+		return 0
+	}
+
+	switch fields[0] {
+	case "center", "50%":
+		return free / 2.0
+	case backgroundEndKeyword(horizontal), "100%", "end":
+		return free
+	case backgroundStartKeyword(horizontal), "0%", "", "start":
+		return 0
+	default:
+		if strings.HasSuffix(fields[0], "%") {
+			if val, err := strconv.ParseFloat(strings.TrimSuffix(fields[0], "%"), 64); err == nil {
+				return free * val / 100.0
+			}
+
+			return 0
+		}
+
+		if val, unit, ok := css.ParseLength(fields[0]); ok {
+			if pt, converted := lengthToPt(val, unit, 12); converted {
+				return pt
+			}
+		}
+
+		return 0
+	}
+}
+
+func backgroundStartKeyword(horizontal bool) string {
+	if horizontal {
+		return "left"
+	}
+
+	return "top"
+}
+
+func backgroundEndKeyword(horizontal bool) string {
+	if horizontal {
+		return "right"
+	}
+
+	return "bottom"
+}
+
+// backgroundPairOffset resolves the offset token of an edge-offset pair.
+// Percentages are over the free space on that axis.
+func backgroundPairOffset(token string, free float64) (float64, bool) {
+	if strings.HasSuffix(token, "%") {
+		val, err := strconv.ParseFloat(strings.TrimSuffix(token, "%"), 64)
+		if err != nil {
+			return 0, false
+		}
+
+		return free * val / 100.0, true
+	}
+
+	val, unit, ok := css.ParseLength(token)
+	if !ok {
+		return 0, false
+	}
+
+	pt, converted := lengthToPt(val, unit, 12)
+
+	return pt, converted
+}
+
+// ParseBackgroundPosition splits a 1- to 4-token background-position value
+// into per-axis specs understood by resolveBackgroundPosition: a plain axis
+// token, or a keyword plus offset pair ("right 10pt"). It reports false for
+// values outside the position grammar the cascade gate accepts
+// (validBackgroundPositionValue). Exported for the style_properties.go
+// applier patch: that applier currently keeps only the first two tokens of
+// "right 10pt bottom 12pt", dropping the vertical pair entirely.
+func ParseBackgroundPosition(value string) (string, string, bool) {
+	toks := strings.Fields(strings.ToLower(strings.TrimSpace(value)))
+
+	switch len(toks) {
+	case 0:
+		return "", "", false
+	case 1:
+		return toks[0], "center", true
+	case 2:
+		return toks[0], toks[1], true
+	case 3:
+		return parseBackgroundPositionTriple(toks)
+	case 4:
+		return parseBackgroundPositionQuad(toks)
+	default:
+		return "", "", false
+	}
+}
+
+func backgroundKeywordAxis(token string) byte {
+	switch token {
+	case "left", "right":
+		return 'x'
+	case "top", "bottom":
+		return 'y'
+	case "center":
+		return 'c'
+	default:
+		return 0
+	}
+}
+
+func parseBackgroundPositionTriple(toks []string) (string, string, bool) {
+	first, second, third := toks[0], toks[1], toks[2]
+	firstAxis, secondAxis, thirdAxis := backgroundKeywordAxis(first),
+		backgroundKeywordAxis(second), backgroundKeywordAxis(third)
+
+	// "left 10pt top" and "10pt bottom 12pt": the offset pairs with the
+	// keyword next to it and the lone keyword owns the other axis.
+	if firstAxis == 'x' && secondAxis == 0 && thirdAxis == 'y' {
+		return first + " " + second, third, true
+	}
+
+	if firstAxis == 0 && secondAxis == 'y' && thirdAxis == 0 {
+		return first, second + " " + third, true
+	}
+
+	if firstAxis == 'y' && secondAxis == 0 && thirdAxis == 'x' {
+		return third, first + " " + second, true
+	}
+
+	// "left top 10pt": the trailing offset pairs with the vertical keyword.
+	if firstAxis == 'x' && secondAxis == 'y' && thirdAxis == 0 {
+		return first, second + " " + third, true
+	}
+
+	if firstAxis == 'y' && secondAxis == 'x' && thirdAxis == 0 {
+		return second + " " + third, first, true
+	}
+
+	return "", "", false
+}
+
+func parseBackgroundPositionQuad(toks []string) (string, string, bool) {
+	pairA := toks[0] + " " + toks[1]
+	pairB := toks[2] + " " + toks[3]
+	axisA := backgroundKeywordAxis(toks[0])
+	axisB := backgroundKeywordAxis(toks[2])
+
+	// Both offset tokens must be lengths or percentages, not keywords.
+	if backgroundKeywordAxis(toks[1]) != 0 || backgroundKeywordAxis(toks[3]) != 0 {
+		return "", "", false
+	}
+
+	switch {
+	case axisA == 'x' && axisB == 'y':
+		return pairA, pairB, true
+	case axisA == 'y' && axisB == 'x':
+		return pairB, pairA, true
+	case axisA == 'c' && axisB == 'y':
+		return pairA, pairB, true
+	case axisA == 'c' && axisB == 'x':
+		return pairB, pairA, true
+	case axisA == 'y' && axisB == 'c':
+		return pairB, pairA, true
+	case axisA == 'x' && axisB == 'c':
+		return pairA, pairB, true
+	default:
+		return "", "", false
+	}
+}
+
+// tileBackgroundRepeat lays out the tiles of one layer. Tiling is anchored on
+// the positioned tile (destX/destY, resolved against the background-origin
+// positioning area) and covers the background-clip painting area. space and
+// round distribute tiles over the positioning area (origin). The origin box is
+// never a clip bound: a no-repeat image may overflow the positioning area and
+// paint out to the clip edge.
 func tileBackgroundRepeat(
 	dst []Op, baseOp Op, repeatX, repeatY string,
-	clip clipRect, destX, destY, destW, destH float64,
+	clip, origin clipRect, destX, destY, destW, destH float64,
 ) []Op {
-	switch {
-	case repeatX == backgroundRepeatNoRepeat && repeatY == backgroundRepeatNoRepeat:
-		return appendBackgroundTileNoRepeat(dst, baseOp, clip)
-	case repeatX == backgroundRepeatRepeat && repeatY == backgroundRepeatNoRepeat:
-		return appendBackgroundTileRepeatX(dst, baseOp, clip, destX, destY, destW)
-	case repeatX == backgroundRepeatNoRepeat && repeatY == backgroundRepeatRepeat:
-		return appendBackgroundTileRepeatY(dst, baseOp, clip, destX, destY, destH)
-	case repeatX == backgroundRepeatRepeat && repeatY == backgroundRepeatRepeat:
-		return appendBackgroundTileRepeat(dst, baseOp, clip, destX, destY, destW, destH)
-	default:
-		dst = append(dst, baseOp)
-
-		return dst
-	}
-}
-
-func appendBackgroundTileNoRepeat(dst []Op, baseOp Op, clip clipRect) []Op {
-	op := baseOp
-	clipOpToPaintArea(&op, clip)
-
-	if op.W > 0 && op.H > 0 {
-		dst = append(dst, op)
-	}
-
-	return dst
-}
-
-func appendBackgroundTileRepeatX(dst []Op, baseOp Op, clip clipRect, destX, destY, destW float64) []Op {
-	if destW <= 0 {
-		dst = append(dst, baseOp)
-
-		return dst
-	}
-
-	end := clip.x + clip.w
-
-	for x, n := tileCoverStart(destX, clip.x, destW), 0; x < end && n < maxBackgroundTiles; x, n = x+destW, n+1 {
-		op := baseOp
-		op.X = x
-		op.Y = destY
-		clipOpToPaintArea(&op, clip)
-
-		if op.W > 0 && op.H > 0 {
-			dst = append(dst, op)
-		}
-	}
-
-	return dst
-}
-
-func appendBackgroundTileRepeatY(dst []Op, baseOp Op, clip clipRect, destX, destY, destH float64) []Op {
-	if destH <= 0 {
-		dst = append(dst, baseOp)
-
-		return dst
-	}
-
-	end := clip.y + clip.h
-
-	for y, n := tileCoverStart(destY, clip.y, destH), 0; y < end && n < maxBackgroundTiles; y, n = y+destH, n+1 {
-		op := baseOp
-		op.X = destX
-		op.Y = y
-		clipOpToPaintArea(&op, clip)
-
-		if op.W > 0 && op.H > 0 {
-			dst = append(dst, op)
-		}
-	}
-
-	return dst
-}
-
-func appendBackgroundTileRepeat(dst []Op, baseOp Op, clip clipRect, destX, destY, destW, destH float64) []Op {
 	if destW <= 0 || destH <= 0 {
-		dst = append(dst, baseOp)
-
-		return dst
+		return append(dst, baseOp)
 	}
 
-	endX := clip.x + clip.w
-	endY := clip.y + clip.h
-	startX := tileCoverStart(destX, clip.x, destW)
-	startY := tileCoverStart(destY, clip.y, destH)
+	axisX := backgroundTileAxis(repeatX, destX, origin.x, origin.w, clip.x, clip.w, destW)
+	axisY := backgroundTileAxis(repeatY, destY, origin.y, origin.h, clip.y, clip.h, destH)
 	emitted := 0
 
-	for y := startY; y < endY && emitted < maxBackgroundTiles; y += destH {
-		for x := startX; x < endX && emitted < maxBackgroundTiles; x += destW {
+	for yi := range axisY.count {
+		for xi := range axisX.count {
+			if emitted >= maxBackgroundTiles {
+				return dst
+			}
+
 			op := baseOp
-			op.X = x
-			op.Y = y
+			op.X = axisX.first + float64(xi)*axisX.step
+			op.W = axisX.size
+			op.Y = axisY.first + float64(yi)*axisY.step
+			op.H = axisY.size
 			clipOpToPaintArea(&op, clip)
 
 			if op.W > 0 && op.H > 0 {
@@ -503,6 +679,59 @@ func appendBackgroundTileRepeat(dst []Op, baseOp Op, clip clipRect, destX, destY
 	}
 
 	return dst
+}
+
+// bgTileAxis lays out the tiles on one axis: first tile origin, step between
+// tile origins, tile size, and tile count. Arithmetic only; no allocation.
+type bgTileAxis struct {
+	first float64
+	step  float64
+	size  float64
+	count int
+}
+
+// backgroundTileAxis resolves repeat, space, round and no-repeat on one axis.
+// space and round lay tiles out against the positioning area (areaStart,
+// areaLen); repeat covers the paint area (clipStart, clipLen) on the grid fixed
+// by the positioned tile at anchor.
+func backgroundTileAxis(
+	mode string, anchor, areaStart, areaLen, clipStart, clipLen, tile float64,
+) bgTileAxis {
+	switch mode {
+	case backgroundRepeatRepeat:
+		first := tileCoverStart(anchor, clipStart, tile)
+		count := int(math.Ceil((clipStart + clipLen - first) / tile))
+
+		if count < 1 {
+			count = 1
+		}
+
+		return bgTileAxis{first: first, step: tile, size: tile, count: count}
+	case "space":
+		count := int(math.Floor(areaLen / tile))
+
+		if count <= 1 {
+			// One tile at most fits whole: it keeps the positioned
+			// anchor and the clip cuts any overflow.
+			return bgTileAxis{first: anchor, step: tile, size: tile, count: 1}
+		}
+
+		gap := (areaLen - float64(count)*tile) / float64(count-1)
+
+		return bgTileAxis{first: areaStart, step: tile + gap, size: tile, count: count}
+	case borderRepeatRound:
+		count := int(math.Round(areaLen / tile))
+
+		if count < 1 {
+			count = 1
+		}
+
+		size := areaLen / float64(count)
+
+		return bgTileAxis{first: areaStart, step: size, size: size, count: count}
+	default: // no-repeat and unrecognized modes paint the one positioned tile
+		return bgTileAxis{first: anchor, step: tile, size: tile, count: 1}
+	}
 }
 
 // tileCoverStart returns the first tile position at or before coverStart on
@@ -609,6 +838,11 @@ func cropBackgroundImageOp(op *Op, origX, origY, origW, origH float64) {
 // backgroundImageSrc returns the fetch target for a layer. Accepts url("x"),
 // url('x'), url(x), or a bare path. empty / none / gradients yield "".
 func backgroundImageSrc(layer string) string {
+	// A bare data: URI carries commas that are not layer separators.
+	if trimmed := strings.TrimSpace(layer); strings.HasPrefix(strings.ToLower(trimmed), "data:") {
+		return strings.Trim(trimmed, `"'`)
+	}
+
 	layers := splitCommaLayers(layer)
 	if len(layers) > 1 {
 		layer = layers[0]

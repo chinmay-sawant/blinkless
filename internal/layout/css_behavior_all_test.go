@@ -199,26 +199,40 @@ func TestBehaviorAllBadTokenKeepsColor(t *testing.T) {
 	}
 }
 
-// TestBehaviorAllRevertDoesNotWalkOrigins: revert, revert-layer, and
-// revert-rule do not roll an author color or fill back to a user-agent or
-// parent value.
+// TestBehaviorAllRevertDoesNotWalkOrigins verifies revert and revert-layer
+// roll back author declarations (inheriting parent color and clearing author
+// background), while unsupported revert-rule leaves author declarations alone.
 func TestBehaviorAllRevertDoesNotWalkOrigins(t *testing.T) {
 	t.Parallel()
 
-	for _, keyword := range []string{"revert", "revert-layer", "revert-rule"} {
+	for _, keyword := range []string{"revert", "revert-layer"} {
 		res := allLayout(t,
 			"color: red; background-color: blue;",
 			"color: #ff00ff; background-color: #00ff00; all: "+keyword+";")
 
 		text := allText(t, allBoxOps(t, res))
-		if !allRGBNear(text, 1, 0, 1) {
-			t.Fatalf("all: %s text rgb = %.3f,%.3f,%.3f, want the author magenta",
+		if !allRGBNear(text, 1, 0, 0) {
+			t.Fatalf("all: %s text rgb = %.3f,%.3f,%.3f, want inherited red",
 				keyword, text.R, text.G, text.B)
 		}
 
-		fills := allFills(allBoxOps(t, res))
-		if len(fills) == 0 || !allRGBNear(fills[0], 0, 1, 0) {
-			t.Fatalf("all: %s fill = %v, want the author green", keyword, fills)
+		if fills := allFills(allBoxOps(t, res)); len(fills) != 0 {
+			t.Fatalf("all: %s fill = %v, want no author fill", keyword, fills)
 		}
+	}
+
+	res := allLayout(t,
+		"color: red; background-color: blue;",
+		"color: #ff00ff; background-color: #00ff00; all: revert-rule;")
+
+	text := allText(t, allBoxOps(t, res))
+	if !allRGBNear(text, 1, 0, 1) {
+		t.Fatalf("all: revert-rule text rgb = %.3f,%.3f,%.3f, want the author magenta",
+			text.R, text.G, text.B)
+	}
+
+	fills := allFills(allBoxOps(t, res))
+	if len(fills) == 0 || !allRGBNear(fills[0], 0, 1, 0) {
+		t.Fatalf("all: revert-rule fill = %v, want the author green", fills)
 	}
 }
