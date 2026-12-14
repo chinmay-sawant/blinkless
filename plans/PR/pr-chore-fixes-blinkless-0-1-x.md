@@ -4,7 +4,7 @@
 
 This PR must merge first. skialess, ownframe and gowkhtmltopdf depend on it. See sibling PRs for skialess, ownframe, gowkhtmltopdf.
 
-The downstream repos pin blinkless commit `e3130fa` by pseudo-version in `go.mod`. Please use a **merge commit or a rebase merge, not a squash**. A squash creates a new commit and `e3130fa` is no longer reachable from master. Then every downstream `go.mod` pin has to be redone against the merged commit.
+The downstream repos pin blinkless commit `778ccf6` by pseudo-version in `go.mod`. Please use a **merge commit or a rebase merge, not a squash**. A squash creates a new commit and `778ccf6` is no longer reachable from master. Then every downstream `go.mod` pin has to be redone against the merged commit.
 
 ---
 
@@ -24,7 +24,7 @@ The downstream repos pin blinkless commit `e3130fa` by pseudo-version in `go.mod
 
 ## Changes
 
-### 1. The six latest engine fixes
+### 1. The engine fixes since the first review
 
 | Commit | Fix | Before | After |
 |--------|-----|--------|-------|
@@ -34,6 +34,8 @@ The downstream repos pin blinkless commit `e3130fa` by pseudo-version in `go.mod
 | `4909663` | An empty `clip-path` drops its mask group (`clip_path_empty.go`) | `inset(50%)`, `circle(0)` or a degenerate polygon paints nothing, but blinkless still wrapped the element in a mask group. skialess cannot buffer a masked group across a fixed or z-indexed band, so a visually-hidden label in a fixed header sent the page to the bitmap path. | At pop time, when the box size is known, the group made for the clip-path alone is removed: its ops are deactivated and its markers and group links cleared. A blend mode, filter or backdrop filter on the same element keeps its group. |
 | `7a9cdf6` | `box-decoration-break: slice` cuts at line breaks (`inline_slice_chrome.go`) | A wrapped inline kept the full padding and border on every fragment, the same as `clone`. | `slice` lays the element out unbroken and cuts it at the breaks. The first fragment keeps the start chrome, the last keeps the end chrome, and a cut edge loses its border and rounded corners. The line breaker measures the reduced widths, wrap and hyphen splits mark their new cut edges, and under `direction: rtl` the start edge is the right edge. Also records this session's fixes in the changelog and moves the group marker code out of `layout.go` and the inline chrome painter out of `inline_paint.go` so the over-limit files do not grow. |
 | `e3130fa` | Narrower coalescing guard | The guard added with `slice` stopped any item with slice chrome from merging into an item of another element, including a counter or marker run that used to share its box. | It applies only when both items are slice chrome of different elements. Two adjacent spans keep their own boxes and everything else merges as before. |
+| `b7afd3d` | A patched element keeps its paint order among positioned elements (`blend_group_scope.go`, `relayout_ancestor_paint.go`) | A hover patch laid out one element alone and numbered its positioned ancestors from 1. A row inside a fixed sidebar got a lower `PositionedSeq` than the sidebar's own background and painted under it, so the row vanished on hover in ownframe's vector replay path. | A full layout numbers positioned elements 256 apart and records the numbers on each box. A patch reuses its ancestors' numbers and numbers its own subtree one apart inside the gap after its base, so spliced ops sort between the earlier and later untouched ones, even when a tooltip adds or removes positioned elements. Same commit repoints four catalog rows at renamed symbols and regenerates the compatibility matrix, which fixes the CI job "claim, catalog, and matrix gates". Tests: `layout/relayout_positioned_seq_test.go`; the existing tooltip and batch parity tests caught my first, simpler numbering. |
+| `778ccf6` | Plain text no longer builds a feature string per run (`text_kerning.go`) | `5a4ff3b` made `kernTextWidth` call `textShapingFeaturesRequested` for every style whose kerning is not `normal`. It built the full OpenType feature string (a map, a builder, three `strings.Fields` slices) per text run. A large redraw went from 2,219 to 12,900 allocations per op and failed ownframe's performance gate. | The check returns false at once when no variant property or `font-feature-settings` is set. `LargeRedraw` is back to 2,208 allocs/op. Tests: `internal/layout/text_shaping_features_test.go` holds the early exit to the full computation and requires zero allocations for a default style. |
 
 ### 2. Pagination and print exports for the PDF backend
 
@@ -65,10 +67,12 @@ The downstream repos pin blinkless commit `e3130fa` by pseudo-version in `go.mod
 
 ---
 
-## All commits (21, oldest listed last)
+## All commits (23, oldest listed last)
 
 | Commit | Message |
 |--------|---------|
+| `778ccf6` | perf(layout): skip the feature string when a style requests no shaping features |
+| `b7afd3d` | fix(layout): keep positioned paint order when a patch is spliced into a full layout |
 | `e3130fa` | fix(layout): only keep separate slice elements apart when coalescing |
 | `7a9cdf6` | feat(layout): box-decoration-break slice cuts the fragment edges at line breaks |
 | `4909663` | fix(layout): drop the mask group of a clip-path that clips everything |
@@ -111,13 +115,13 @@ The downstream repos pin blinkless commit `e3130fa` by pseudo-version in `go.mod
 | Item | Migration |
 |------|-----------|
 | `Op.ZIndex` type is `int32` | Callers that assigned a wider int need a conversion. skialess, ownframe and gowkhtmltopdf are updated in their sibling PRs. |
-| Pins | Downstream `go.mod` files pin `e3130fa`. Merge without squashing (see top). |
+| Pins | Downstream `go.mod` files pin `778ccf6`. Merge without squashing (see top). |
 
 ---
 
 ## Test plan
 
-Seen passing in this tree during the work (not re-run for this PR body, except claim-scan):
+Seen passing in this tree after the last commit (`778ccf6`): `make test`, `make golden`, `make lint`, `make claim-scan` and `make matrix-check` exit 0. CI on this PR at `778ccf6`: lint, test + build, race, fuzz smoke, wasm contract, modules + govulncheck and "claim, catalog, and matrix gates" all pass.
 
 - [x] `make test`
 - [x] `make lint` (0 issues, `size-check` clean)
