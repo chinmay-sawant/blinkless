@@ -986,8 +986,9 @@ type engine struct {
 	nextStackCtx int32
 	zItemOK      bool
 	// posSeq stamps ops with the innermost positioned element; posSeqNext
-	// numbers them in document order.
-	posSeq, posSeqNext int
+	// numbers them in document order, posSeqStep apart (0 means
+	// posSeqStride, see blend_group_scope.go).
+	posSeq, posSeqNext, posSeqStep int
 	// absCBStack holds the padding boxes of the open containing-block
 	// ancestors (abs_cb_frame.go). absCBHeightUnknown marks the next
 	// out-of-flow build as one whose containing-block height is still auto.
@@ -1323,57 +1324,6 @@ func (e *engine) checkContext() bool {
 	}
 
 	return false
-}
-
-// blendScope captures the state pushZ overrides for one element so popZ can
-// restore it and close the element's group.
-type blendScope struct {
-	prevZ          int
-	prevZSet       bool
-	prevPositioned bool
-	prevPosSeq     int
-	prevBlendMode  string
-	prevGroup      *BlendGroup
-	prevGroupOwner *ResolvedStyle
-	// beginMark is the op index of this element's begin marker, -1 when the
-	// element creates no group.
-	beginMark int
-}
-
-// pushZ enters one element's stacking and compositing scope, emitting the
-// group begin marker when masking, blending, isolation, or backdrop filtering creates a group.
-// style is the element's resolved style; pushZ reads it without copying the
-// record, and owner is the same pointer that identifies the element.
-func (e *engine) pushZ(style *ResolvedStyle, owner *ResolvedStyle) blendScope {
-	prev := blendScope{
-		prevZ:          e.zIndex,
-		prevZSet:       e.zIndexSet,
-		prevPositioned: e.positioned,
-		prevPosSeq:     e.posSeq,
-		prevBlendMode:  e.blendMode,
-		prevGroup:      e.blendGroup,
-		prevGroupOwner: e.blendGroupOwner,
-		beginMark:      -1,
-	}
-	if style.Position == positionAbsolute || style.Position == positionFixed ||
-		style.Position == positionRelative || style.Position == positionSticky {
-		e.positioned = true
-		e.posSeqNext++
-		e.posSeq = e.posSeqNext
-	}
-
-	zApplies := style.Position != "" && style.Position != positionStatic || e.zItemOK
-	e.zItemOK = false
-
-	e.enterStackingContext(style, initiatesBlendGroup(style), zApplies)
-	e.stampPushZ(style, zApplies)
-	e.enterBlendIsolation(style, owner)
-
-	if e.blendGroup != prev.prevGroup {
-		prev.beginMark = e.addGroupMark(e.blendGroup, groupMarkBegin)
-	}
-
-	return prev
 }
 
 // enterStackingContext applies CSS stacking-context creation: an explicit
@@ -1954,6 +1904,13 @@ type box struct {
 	stickyRightSet  bool
 	stickyBottomSet bool
 	stickyLeftSet   bool
+	// posSeqBase and posSeq are the positioned numbering this box got in the
+	// full layout: the counter before it and its own number (0 when it is not
+	// positioned). A standalone relayout reuses them so the ops it splices in
+	// sort against the untouched ops with the same numbers. posSeqSet is
+	// false for a box no full layout has numbered.
+	posSeqBase, posSeq int32
+	posSeqSet          bool
 	// opStart/opEnd bound the inclusive range of e.ops indices that this
 	// box's subtree emitted. opEnd < opStart means the box emitted nothing
 	// (e.g. boxes built during a noEmit measure pass).

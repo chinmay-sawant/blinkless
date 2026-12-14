@@ -47,6 +47,19 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   intentionally ignored (`scripts/css-catalog-map.py:781-784`).
 
 ### Fixed
+- **A patched element keeps its paint order among positioned elements.** A
+  hover or class patch lays out one element on its own and splices its ops into
+  the full layout's. The patch numbered its positioned ancestors from one, so a
+  row inside a fixed sidebar got a lower `PositionedSeq` than the sidebar's own
+  background and painted underneath it: the row vanished on hover. A full
+  layout now numbers positioned elements 256 apart and records the numbers on
+  each box. A patch reuses its ancestors' numbers and numbers its own subtree
+  one apart inside the gap after its base, so the spliced ops sort after every
+  earlier untouched element and before every later one, even when the subtree
+  gains or loses positioned elements such as a tooltip
+  (`internal/layout/blend_group_scope.go`,
+  `internal/layout/relayout_ancestor_paint.go`). Tests:
+  `layout/relayout_positioned_seq_test.go`.
 - **`box-decoration-break: slice` cuts at the line breaks.** A wrapped inline
   now keeps its start padding and border only on its first fragment and its
   end padding and border only on its last. A cut edge loses its border and its

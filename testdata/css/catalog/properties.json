@@ -7300,13 +7300,12 @@
         "internal/layout/placed.go",
         "layout/layout.go",
         "internal/layout/declared_shapes.go",
-        "internal/layout/shapes_column_edges.go",
         "internal/layout/multicol.go",
         "internal/layout/gap_rules.go"
       ],
       "handlers": [
         "applyDeclaredProps",
-        "emitColumnRuleEdges"
+        "emitColumnRules"
       ],
       "tests": [
         {
@@ -7316,6 +7315,10 @@
         {
           "file": "layout/declared_shapes_test.go",
           "name": "TestDeclaredShapesGrammar"
+        },
+        {
+          "file": "internal/layout/multicol_test.go",
+          "name": "TestMulticolVisibilityAllPaintsGapOnly"
         }
       ],
       "status": "implemented",
@@ -12692,11 +12695,11 @@
       "tests": [
         {
           "file": "internal/layout/inline_initial_letter_test.go",
-          "name": "TestInitialLetterWrapNoneDoesNotExclude"
+          "name": "TestInitialLetterWrapKeywordsDiverge"
         },
         {
           "file": "internal/layout/css_behavior_remaining_test.go",
-          "name": "TestBehaviorInitialLetterWrapAllExcludesLaterLines"
+          "name": "TestBehaviorInitialLetterWrapKeywordsShareRectangle"
         }
       ],
       "status": "implemented",
