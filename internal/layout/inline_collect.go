@@ -1449,6 +1449,7 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 			!cur.img && !prev.img && !cur.forceBreak &&
 			cur.href == prev.href &&
 			cur.chrome == prev.chrome &&
+			(!cur.sliceChrome || cur.decorID == prev.decorID) &&
 			!cur.rubyAnnot && !prev.rubyAnnot &&
 			sameInlineStyle(prev.style, cur.style)
 
@@ -1466,8 +1467,19 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 			if prev.chrome {
 				// Each collected word includes its own inline padding/border in
 				// w. A coalesced run paints one shared chrome box, so remove the
-				// duplicate chrome contributed by the newly merged item.
-				prev.w -= e.inlineChromeLeft(prev.style) + e.inlineChromeRight(prev.style)
+				// duplicate chrome: an edge both items still carry is counted
+				// once, and the run keeps an edge when either item has it. A
+				// slice cut may already have removed one or both.
+				if !prev.noLeft && !cur.noLeft {
+					prev.w -= e.inlineChromeLeft(prev.style)
+				}
+
+				if !prev.noRight && !cur.noRight {
+					prev.w -= e.inlineChromeRight(prev.style)
+				}
+
+				prev.noLeft = prev.noLeft && cur.noLeft
+				prev.noRight = prev.noRight && cur.noRight
 			}
 
 			prev.marginR = cur.marginR

@@ -126,13 +126,13 @@ func (e *engine) paintInlineDecorationBreak(
 		return
 	}
 
-	boxX, boxY, boxW, boxH := e.inlineDecorationBox(item.style, leftX, baseline, ascent, descent, contentWidth)
+	boxX, boxY, boxW, boxH := e.inlineDecorationBox(item, leftX, baseline, ascent, descent, contentWidth)
 	if boxW <= 0 || boxH <= 0 {
 		return
 	}
 
 	if e.expandInlineDecorationFill(item.decorID, boxX, boxY, boxW, boxH) {
-		e.paintInlineDecorationBorder(item.style, boxX, boxY, boxW, boxH)
+		e.paintInlineDecorationBorder(item, boxX, boxY, boxW, boxH)
 
 		return
 	}
@@ -156,15 +156,17 @@ func (e *engine) paintFirstInlineFragment(
 
 // inlineDecorationBox is the border box paintInlineChrome uses for one fragment.
 func (e *engine) inlineDecorationBox(
-	style *ResolvedStyle, leftX, baseline, ascent, descent, contentWidth float64,
+	item *inlineItem, leftX, baseline, ascent, descent, contentWidth float64,
 ) (float64, float64, float64, float64) {
+	style := item.style
+	chromeL, chromeR := e.itemChromeLR(item)
 	top := e.inlineChromeTop(style)
 	bottom := e.inlineChromeBottom(style)
 	lineHeight := e.lineHeightOf(style) * e.scale
 	extra := (lineHeight - ascent - descent) / two
 	boxY := baseline - ascent - extra - top
 	boxH := ascent + extra + top + descent + extra + bottom
-	boxW := contentWidth + e.inlineChromeLeft(style) + e.inlineChromeRight(style)
+	boxW := contentWidth + chromeL + chromeR
 
 	return leftX, boxY, boxW, boxH
 }
@@ -227,12 +229,15 @@ func growDecorFill(paintOp *Op, boxX, boxY, boxW, boxH float64) {
 
 // paintInlineDecorationBorder paints the border of one slice fragment.
 // The background stays the fill opened on the first fragment of its line.
-func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, boxW, boxH float64) {
+func (e *engine) paintInlineDecorationBorder(item *inlineItem, boxX, boxY, boxW, boxH float64) {
+	style := item.style
 	if style == nil || !inlineHasBorder(style) {
 		return
 	}
 
 	radii, radiiY := usedBorderRadiiXY(style, boxW, boxH)
+	radii, radiiY = cutCornerRadii(radii, radiiY, item.noLeft, item.noRight)
+
 	if hasRoundedRadii(radii) && uniformRoundedBorder(style) {
 		side := style.borders().BorderTop
 		stroke := Op{
@@ -241,6 +246,7 @@ func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, b
 			Width: e.scalePt(borderPaint(side)), Radius: uniformRadius(radii),
 			RadiusTopLeft: radii[0], RadiusTopRight: radii[1],
 			RadiusBottomRight: radii[2], RadiusBottomLeft: radii[3],
+			StrokeMask: cutStrokeMask(item.noLeft, item.noRight),
 		}
 		stampOneOpRadiiY(&stroke, radiiY)
 		e.add(stroke)
@@ -248,7 +254,9 @@ func (e *engine) paintInlineDecorationBorder(style *ResolvedStyle, boxX, boxY, b
 		return
 	}
 
-	for _, paintOp := range e.borderOps(style, boxX, boxY, boxW, boxH) {
+	for _, paintOp := range e.appendBorderOpsSides(
+		nil, style, boxX, boxY, boxW, boxH, true, !item.noRight, true, !item.noLeft,
+	) {
 		e.add(paintOp)
 	}
 }

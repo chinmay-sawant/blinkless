@@ -47,6 +47,38 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   intentionally ignored (`scripts/css-catalog-map.py:781-784`).
 
 ### Fixed
+- **`box-decoration-break: slice` cuts at the line breaks.** A wrapped inline
+  now keeps its start padding and border only on its first fragment and its
+  end padding and border only on its last. A cut edge loses its border and its
+  rounded corners, and the line breaker measures the reduced widths. Before,
+  slice painted the full chrome on every fragment, the same as `clone`. The
+  start edge is the right edge under `direction: rtl`
+  (`internal/layout/inline_slice_chrome.go`). Tests:
+  `layout/box_decoration_slice_test.go`.
+- **A clip-path that clips everything no longer opens a mask group.** An
+  element whose clip-path has no area (`inset(50%)`, `circle(0)`, a degenerate
+  polygon) paints nothing, so its ops are now deactivated and its group
+  markers removed at pop time. A blend mode, filter or backdrop filter on the
+  same element keeps its group. This keeps a visually-hidden label inside a
+  fixed or z-indexed band replayable by painters that cannot buffer a masked
+  group across it (`internal/layout/clip_path_empty.go`). Tests:
+  `layout/clip_path_empty_test.go`.
+- **Blurred box-shadow layers stay circular.** `stampOneOpRadiiY` overwrote the
+  Y radii of every chrome fill with the box's, so a layer whose X radius had
+  grown by its blur expand became elliptical. An op that already carries Y
+  radii keeps them (`internal/layout/border_radius.go`). Tests:
+  `layout/box_shadow_circular_test.go`.
+- **`rule-visibility-items` sets both axes.** The shorthand only reached the row
+  axis. It now expands to `column-rule-visibility-items` and
+  `row-rule-visibility-items` (`internal/layout/style_gap_rules.go`). Tests:
+  `layout/rule_visibility_shorthand_test.go`.
+- **A visible overflow axis clips when the other axis does.** `overflow-x:
+  hidden` alone now clips y too, as css-overflow-3 computes visible to auto;
+  `clip` does not force it (`internal/layout/overflow_clip.go`).
+- **`text-emphasis-position` accepts a side keyword.** `under left` and `left
+  under` are valid (`[ over | under ] && [ right | left ]?`)
+  (`internal/layout/style_decoration_valid.go`). Tests:
+  `layout/text_emphasis_position_test.go`.
 - **Parallel SVG tests use the Canvas lock.** Production rasterization holds
   `canvasSem` while it rewrites SVG input (`internal/svg/raster.go:389-417`).
   The parallel tests now take the same lock around `emulatePresentation`

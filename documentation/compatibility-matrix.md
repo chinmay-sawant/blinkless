@@ -247,7 +247,7 @@ An implemented status is not a browser-parity or parser-conformance claim. Rende
 | `border-top-width` | <border-width> \| inherit | `internal/layout/style_properties.go` | `TestBehaviorBorderTopWidthEmittedStrokeWidth` |
 | `border-width` | <border-width>{1,4} \| inherit | `internal/layout/style_properties.go` | `TestTransparentBorderPaintsNothing` |
 | `bottom` | <length> \| <percentage> \| auto \| inherit | `internal/layout/style_properties.go` | `TestBackgroundPositionUsesCSSPxIntrinsicSize`, `TestCaptionSideParse`, `TestBehaviorBottomShiftsRelativeBox` |
-| `box-decoration-break` | slice \| clone | `internal/layout/style_advanced_props.go`, `internal/layout/inline_decoration_break.go` | `TestWaveCBoxDecorationBreak`, `TestBehaviorBoxDecorationBreakClonePaintsEachFragment` |
+| `box-decoration-break` | slice \| clone | `internal/layout/style_advanced_props.go`, `internal/layout/inline_decoration_break.go`, `internal/layout/inline_slice_chrome.go`, `internal/layout/inline_chrome_paint.go` | `TestWaveCBoxDecorationBreak`, `TestBehaviorBoxDecorationBreakClonePaintsEachFragment`, `TestBoxDecorationBreakSliceCutsTheBreakEdges`, `TestBoxDecorationBreakSliceSquaresCutCorners` |
 | `box-shadow` | none \| <shadow># | `internal/layout/style_paint_props.go` | `TestBehaviorBoxShadowPaintsOffsetFill` |
 | `box-shadow-blur` | <length [0,∞]># | `internal/layout/style_paint_props.go` | `TestBehaviorBoxShadowBlurExpandsLayers` |
 | `box-shadow-color` | <color># | `internal/layout/style_paint_props.go` | `TestBehaviorBoxShadowColorPaintsLayer` |

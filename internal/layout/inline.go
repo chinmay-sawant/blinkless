@@ -67,7 +67,12 @@ type inlineItem struct {
 	thumbImg          bool // img inside a collapsed wiki figure; outer frame owns L/R/T
 	chrome            bool // text belongs to an inline element with its own decoration
 	decorID           int  // owning inline element for box-decoration-break; 0 paints alone
-	noSplit           bool // vertical writing-mode run must remain one rotated line
+	// Slice chrome (inline_slice_chrome.go): cutStart and cutEnd mark an item
+	// that is not its element's first or last, noLeft and noRight are those
+	// cuts as physical edges, and edgesCut records that the width was reduced.
+	sliceChrome, cutStart, cutEnd bool
+	noLeft, noRight, edgesCut     bool
+	noSplit                       bool // vertical writing-mode run must remain one rotated line
 	// Wrap-break flags (css-text-4 lite, wrap_break.go): the first/last item
 	// of an element with wrap-before/after: avoid carry the boundary flags,
 	// and every item of a wrap-inside: avoid group that fits one line carries
@@ -127,6 +132,7 @@ func (e *engine) collectAndPrepareInlineItems(
 	}
 
 	items = e.applyWhiteSpaceTrim(items, blockStyle)
+	markSliceChrome(items)
 
 	return items
 }
@@ -910,6 +916,8 @@ func (e *engine) chunkParts(item inlineItem, chunks []string) []inlineItem {
 		out = append(out, part)
 	}
 
+	markSplitEdges(out)
+
 	return out
 }
 
@@ -1147,6 +1155,8 @@ func (e *engine) emitLine(
 		blockStyle.positioning().WritingMode == writingModeVerticalRL && textAlign != cssTextAlignJustify {
 		textAlign = floatRight
 	}
+
+	e.cutSliceEdges(line)
 
 	// Coalesce adjacent same-style text runs into one op so text and image
 	// paint advances match layout (avoids word-by-word gaps). Skip when
