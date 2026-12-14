@@ -179,13 +179,34 @@ const (
 // "normal", "light", and "only light" return false. Custom idents never reach
 // here because normalizeColorScheme drops them.
 func colorSchemeHasDark(scheme string) bool {
-	for _, token := range strings.Fields(strings.ToLower(scheme)) {
-		if token == colorSchemeDark {
+	// Walk the tokens in place. The value is read for every element and
+	// every layout, so building a lowered copy and a field slice here showed
+	// up as two allocations per call on the redraw path.
+	for len(scheme) > 0 {
+		start := 0
+		for start < len(scheme) && isColorSchemeSpace(scheme[start]) {
+			start++
+		}
+
+		end := start
+		for end < len(scheme) && !isColorSchemeSpace(scheme[end]) {
+			end++
+		}
+
+		if strings.EqualFold(scheme[start:end], colorSchemeDark) {
 			return true
 		}
+
+		scheme = scheme[end:]
 	}
 
 	return false
+}
+
+// isColorSchemeSpace reports the ASCII white space that separates
+// color-scheme tokens.
+func isColorSchemeSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
 }
 
 // defaultCanvasForScheme returns the used canvas fill for a color-scheme

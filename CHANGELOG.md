@@ -47,6 +47,16 @@ Work after tag `v0.1.14`, in PR #65 and PR #66. Full release note in
   intentionally ignored (`scripts/css-catalog-map.py:781-784`).
 
 ### Fixed
+- **Restyle and layout allocate as little as before the cascade work.** Four
+  per-call costs added in the cascade and stacking-context commits are gone.
+  `colorSchemeHasDark` walks the value in place instead of lowering it and
+  splitting it into a slice. The stacking-scope stack opens with room for 32
+  scopes instead of growing from nil on every layout. `css.collect` no longer
+  captures its whole options struct in a closure, which put the struct on the
+  heap even when no `PageBoxViewport` was set. An element with no visible
+  column rule keeps the shared initial columns group instead of copying it to
+  record its text color. A click redraw in ownframe drops from 219 to 208
+  allocs/op (the pre-cascade stack: 209) and `CSSApply` is back to 18.
 - **Plain text no longer builds a feature string per run.** Since the shaping
   hints landed, `kernTextWidth` asked `textShapingFeaturesRequested` for every
   style whose font-kerning is not `normal`, and that answered by building the

@@ -20,8 +20,17 @@ func (e *engine) stampPushZ(style *ResolvedStyle, zApplies bool) {
 		frame.id = e.nextStackCtx
 	}
 
+	if e.stackCtxs == nil {
+		// Typical pages nest a few dozen scopes at most. One allocation here
+		// replaces the 1, 2, 4, 8... growth that every layout used to pay.
+		e.stackCtxs = make([]stackCtxFrame, 0, stackCtxFrameCap)
+	}
+
 	e.stackCtxs = append(e.stackCtxs, frame)
 }
+
+// stackCtxFrameCap is the starting capacity of the engine's scope stack.
+const stackCtxFrameCap = 32
 
 // stampPopZ leaves the innermost pushZ scope.
 func (e *engine) stampPopZ() {

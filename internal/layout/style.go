@@ -902,8 +902,11 @@ func applyRawToUsed(
 	// CSS zoom scales every absolute length by own times ancestor zoom.
 	applyZoomScaled(sty, parent, raw)
 
-	// Resolve currentColor for column-rule-color after color has settled.
-	if sty.columns().ColumnRuleStyle != "" && !sty.columns().ColumnRuleColorSet {
+	// Resolve currentColor for column-rule-color after color has settled. A
+	// rule whose style is none never paints, and writing the color anyway
+	// made every element's columns group differ from the shared initial one,
+	// costing a heap copy per element on every restyle.
+	if rs := sty.columns().ColumnRuleStyle; rs != "" && rs != cssDisplayNone && !sty.columns().ColumnRuleColorSet {
 		sty.editColumns().ColumnRuleColor = sty.Color
 	}
 

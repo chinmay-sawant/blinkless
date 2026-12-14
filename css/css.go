@@ -278,9 +278,12 @@ func collect(
 		resources = prepare.NewResourceContext(loader, base, page)
 	}
 	var pageBoxVP func([]*icss.Stylesheet) (float64, float64)
-	if opts.PageBoxViewport != nil {
+	// The closure captures only the callback. Capturing opts itself would
+	// move the whole options struct to the heap on every call, including the
+	// common one where no callback is set.
+	if resolveBox := opts.PageBoxViewport; resolveBox != nil {
 		pageBoxVP = func(inline []*icss.Stylesheet) (float64, float64) {
-			return opts.PageBoxViewport(pageRulesFromSheets(inline))
+			return resolveBox(pageRulesFromSheets(inline))
 		}
 	}
 
