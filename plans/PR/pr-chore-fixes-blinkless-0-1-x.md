@@ -174,4 +174,13 @@ Generated with `bash scripts/pr-diff-stat.sh origin/master` before this body fil
 | `.txt` | 1 | 9 | 5 |
 | **Total** | **244** | **20186** | **1812** |
 
+## Sibling PRs
+
+Merge in this order, with merge commits (not squash):
+
+1. blinkless: https://github.com/chinmay-sawant/blinkless/pull/76 (this PR)
+2. skialess: https://github.com/chinmay-sawant/skialess/pull/1
+3. ownframe: https://github.com/chinmay-sawant/ownframe/pull/161
+4. gowkhtmltopdf: https://github.com/chinmay-sawant/gowkhtmltopdf/pull/96
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
