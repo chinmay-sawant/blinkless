@@ -15,6 +15,7 @@ type PrintBox struct {
 	X, Y, W, H       float64
 	Tag              string
 	ID               string
+	WKTarget         string // data-wk-target, the TOC entry anchor
 	Display          string
 	FlexWrap         string
 	Position         string
@@ -36,6 +37,10 @@ type PrintBox struct {
 	IsTableCell      bool
 	Fixed            bool
 	Sticky           bool
+	StickyID         int
+	StickyInsets     [4]float64 // top, right, bottom, left in points
+	StickySet        [4]bool    // true when the matching inset is not auto
+	Overflow         string     // sticky scrollport selector (overflow keyword)
 	HasCalloutChrome bool
 }
 
@@ -71,21 +76,25 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 
 		idx := len(meta.Boxes)
 		pb := PrintBox{
-			ParentIndex: parentIdx,
-			OpStart:     node.opStart,
-			OpEnd:       node.opEnd,
-			X:           node.x,
-			Y:           node.y,
-			W:           node.w,
-			H:           node.height,
-			IsTable:     node.kind == boxKindTable,
-			IsTableCell: node.kind == boxKindCell,
-			Sticky:      node.sticky,
+			ParentIndex:  parentIdx,
+			OpStart:      node.opStart,
+			OpEnd:        node.opEnd,
+			X:            node.x,
+			Y:            node.y,
+			W:            node.w,
+			H:            node.height,
+			IsTable:      node.kind == boxKindTable,
+			IsTableCell:  node.kind == boxKindCell,
+			Sticky:       node.sticky,
+			StickyID:     node.stickyID,
+			StickyInsets: [4]float64{node.stickyTop, node.stickyRight, node.stickyBottom, node.stickyLeft},
+			StickySet:    [4]bool{node.stickyTopSet, node.stickyRightSet, node.stickyBottomSet, node.stickyLeftSet},
 		}
 
 		if node.node != nil {
 			pb.Tag = strings.ToLower(node.node.Name)
 			pb.ID = node.node.Attribute("id")
+			pb.WKTarget = node.node.Attribute("data-wk-target")
 			pb.IsThead = pb.Tag == "thead" || (pb.IsTableCell && cellInThead(node.node))
 			pb.IsTableRow = pb.Tag == "tr"
 		}
@@ -97,6 +106,7 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			pb.Display = node.style.Display
 			pb.FlexWrap = flx.FlexWrap
 			pb.Position = node.style.Position
+			pb.Overflow = node.style.Overflow
 			pb.Float = node.style.Float
 			pb.PageName = frag.PageName
 			pb.BreakBefore = frag.PageBreakBefore

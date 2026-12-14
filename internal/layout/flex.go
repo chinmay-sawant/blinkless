@@ -288,6 +288,10 @@ func (e *engine) buildFlex(node *html.Node, sty *ResolvedStyle, availW, x, posY 
 	previousCB, parentCB := e.setFlowCB(sty)
 	defer func() { e.flowCB = previousCB }()
 
+	if popCB := e.pushAbsCB(sty, contentX, contentW, posY+curY); popCB != nil {
+		defer popCB()
+	}
+
 	dir := sty.flex().FlexDirection
 	if dir == "" {
 		dir = fxRow
@@ -395,19 +399,18 @@ func (e *engine) flushFlexDeferredOutOfFlow(
 	}
 
 	absTop := posY + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
-	absCBX, absCBW, absOriginY, icb := e.flowAbsCBPtr(boxNode, sty, flowKids, deferred, contentX, contentW, absTop)
+	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(boxNode, sty, flowKids, deferred, contentX, contentW, absTop)
 	parentHeight := e.applyHeightConstraints(sty, flowBottom+e.scalePt(sty.PaddingBottom))
-	cbHeight := parentHeight - (absOriginY - posY)
-
-	if icb {
-		cbHeight = e.opts.Height
-	}
+	cbHeight, known := e.absCBHeight(icb, frame, parentHeight-(absOriginY-posY), posY, parentHeight)
 
 	if cbHeight < 0 {
 		cbHeight = 0
 	}
 
+	e.absStaticX, e.absStaticY, e.absStaticSet = contentX, absTop, true
+	e.absCBHeightUnknown = !known
 	e.flushDeferredFlowChildren(boxNode, deferred, cbHeight, absCBW, absCBX, absOriginY)
+	e.absStaticSet, e.absCBHeightUnknown = false, false
 }
 
 func (e *engine) flowFlexRow(
@@ -2185,12 +2188,15 @@ func (e *engine) flowFlexColumn(
 // (right/bottom when the corresponding auto flags are set). position:sticky
 // boxes are tagged by tagSticky (see sticky.go) and get their StickyID
 // reapplied during chrome repaint.
-func (e *engine) applyRelativeOffset(boxNode *box) {
+func (e *engine) applyRelativeOffset(boxNode *box, cbW float64) {
 	if boxNode == nil || boxNode.style.Position != "relative" {
 		return
 	}
 
-	sty := boxNode.style
+	// Percentages resolve against the parent content box; a vertical one
+	// needs a definite parent height and is auto otherwise.
+	cbH := e.containingBlockHeight()
+	sty := e.styleWithResolvedInsets(boxNode.style, cbW, cbH, cbH >= 0)
 	deltaX, deltaY := 0.0, 0.0
 
 	if !sty.positioning().LeftAuto {
@@ -2204,6 +2210,8 @@ func (e *engine) applyRelativeOffset(boxNode *box) {
 	} else if !sty.positioning().BottomAuto {
 		deltaY = -e.scalePt(sty.positioning().Bottom)
 	}
+
+	boxNode.relDX, boxNode.relDY = deltaX, deltaY
 
 	if deltaX == 0 && deltaY == 0 {
 		return

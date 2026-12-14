@@ -1212,6 +1212,8 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 			blendScope = e.pushInlineBlend(item.style)
 		}
 
+		opsBefore := len(e.ops)
+
 		switch {
 		case item.blockBox != nil:
 			leftX = e.emitInlineBlock(
@@ -1232,6 +1234,10 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 			}
 
 			leftX = e.emitInlineText(boxNode, item, leftX, paintBaseline, justifyGap, idx < len(line)-1, &und)
+		}
+
+		if item.blockBox == nil {
+			e.shiftInlineRelative(item.style, opsBefore, item.img)
 		}
 
 		if pushedBlend {

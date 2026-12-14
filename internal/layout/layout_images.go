@@ -468,7 +468,9 @@ func (e *engine) paintReplacedImage(
 
 	inlineLevel := sty.Display == cssDisplayInline || sty.Display == cssDisplayInlineBlock ||
 		sty.Display == displayInlineFlex || sty.Display == displayInlineGrid || sty.Display == ""
-	if sty.Float == cssDisplayNone && inlineLevel && !e.isGridOrFlexItem(boxNode.node) {
+	// An absolute or fixed box is blockified: it paints itself, not a line.
+	if sty.Float == cssDisplayNone && inlineLevel && !isOutOfFlowNode(boxNode.node, &sty) &&
+		!e.isGridOrFlexItem(boxNode.node) {
 		return
 	}
 

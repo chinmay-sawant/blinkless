@@ -53,6 +53,10 @@ func Relayout(
 	// gating, over an untouched tree: the collected sheets and font registry
 	// stay valid. This skips the loader, the DOM walk, and media re-gating.
 	sameViewport := doc.widthPx == width && doc.heightPx == height
+	vwPt, vhPt := 0.0, 0.0
+	if sameViewport {
+		vwPt, vhPt = doc.viewportWidthPt, doc.viewportHeightPt
+	}
 	if doc.version == doc.root.SheetVersion() &&
 		(sameViewport || (doc.cache != nil && !doc.cache.HasViewportGating())) {
 		sheets := doc.sheets
@@ -61,17 +65,19 @@ func Relayout(
 		}
 
 		return &Document{
-			root:     doc.root,
-			sheets:   sheets,
-			registry: doc.registry,
-			media:    kind,
-			widthPx:  width,
-			heightPx: height,
-			state:    icss.MatchState{Focus: focus, Hover: hover, Active: active},
-			extra:    doc.extra,
-			cache:    doc.cache,
-			version:  doc.version,
-			states:   doc.states,
+			root:             doc.root,
+			sheets:           sheets,
+			registry:         doc.registry,
+			media:            kind,
+			widthPx:          width,
+			heightPx:         height,
+			viewportWidthPt:  vwPt,
+			viewportHeightPt: vhPt,
+			state:            icss.MatchState{Focus: focus, Hover: hover, Active: active},
+			extra:            doc.extra,
+			cache:            doc.cache,
+			version:          doc.version,
+			states:           doc.states,
 
 			restrictNetwork: doc.restrictNetwork,
 			baseURL:         doc.baseURL,

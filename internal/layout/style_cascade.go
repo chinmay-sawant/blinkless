@@ -752,6 +752,8 @@ func boxShorthandLonghands(prop string) [4]string {
 		return [4]string{"padding-top", "padding-right", "padding-bottom", "padding-left"}
 	case borderProperty:
 		return [4]string{"border-top", "border-right", "border-bottom", "border-left"}
+	case insetKeyword:
+		return [4]string{"top", "right", "bottom", "left"}
 	default:
 		return [4]string{}
 	}
@@ -983,6 +985,11 @@ func expandLogicalMarginPadding(prop, value string) ([]logicalPropDecl, bool) {
 
 func expandLogicalInset(prop, value string) ([]logicalPropDecl, bool) {
 	switch prop {
+	case cssPropInsetInline, cssPropInsetInlineStart, cssPropInsetInlineEnd:
+		// The inline sides swap in a right-to-left box, and the direction is
+		// only known in the resolved-style pass (applyLogicalInset), like the
+		// logical margin and padding sides.
+		return nil, false
 	case cssPropInsetBlock:
 		start, end, ok := logicalPair(value)
 		if !ok {
@@ -990,21 +997,10 @@ func expandLogicalInset(prop, value string) ([]logicalPropDecl, bool) {
 		}
 
 		return []logicalPropDecl{{"top", start}, {"bottom", end}}, true
-	case cssPropInsetInline:
-		start, end, ok := logicalPair(value)
-		if !ok {
-			return nil, false
-		}
-
-		return []logicalPropDecl{{"left", start}, {"right", end}}, true
 	case cssPropInsetBlockStart:
 		return []logicalPropDecl{{"top", value}}, true
 	case cssPropInsetBlockEnd:
 		return []logicalPropDecl{{"bottom", value}}, true
-	case cssPropInsetInlineStart:
-		return []logicalPropDecl{{"left", value}}, true
-	case cssPropInsetInlineEnd:
-		return []logicalPropDecl{{"right", value}}, true
 	default:
 		return nil, false
 	}
@@ -1069,8 +1065,9 @@ func expandBoxShorthand(prop, value string) ([4]string, bool) {
 	var values [4]string
 
 	switch prop {
-	case marginProperty, paddingProperty:
-		// 1–4 space-separated sides (CSS box shorthand).
+	case marginProperty, paddingProperty, insetKeyword:
+		// 1–4 space-separated sides (CSS box shorthand). inset joins them so
+		// it competes with top/right/bottom/left in source order.
 	case borderProperty:
 		// border: <width> <style> <color> applies the same value to every side.
 		// Expand so it competes with border-top/right/bottom/left longhands
@@ -1112,50 +1109,40 @@ func applyCascadeWin(
 	// prop is already lowercase: sheet and inline declarations are folded by
 	// css.parseDeclarations and the UA table is hard-coded lowercase.
 	cur, ok := wins[prop]
-	if !ok {
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: important,
-		}
-
+	if ok && !cascadeCandidateBeats(cur, ids, classes, types, order, layer, important) {
 		return
 	}
 
+	// An invalid declaration is dropped when the sheet is parsed, so it must
+	// not displace a winner. See cascadeCandidateValid.
+	if ok && !cascadeCandidateValid(prop, cur.value, value) {
+		return
+	}
+
+	wins[prop] = cascadeWin{
+		value: value, ids: ids, classes: classes, types: types,
+		order: order, layer: layer, important: important,
+	}
+}
+
+// cascadeCandidateBeats reports whether a declaration with the given rank
+// outranks the current winner: importance first, then layer, then
+// specificity and source order.
+func cascadeCandidateBeats(
+	cur cascadeWin, ids, classes, types, order, layer int, important bool,
+) bool {
 	// !important is a higher cascade layer than normal (any origin here).
 	if important != cur.important {
-		if !important {
-			return
-		}
-
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: true,
-		}
-
-		return
+		return important
 	}
 
 	// Layer order: unlayered (0) beats every ranked layer; among ranked
 	// layers, the later-declared (higher rank) beats the earlier.
 	if layer != cur.layer {
-		if !layerBeats(layer, cur.layer) {
-			return
-		}
-
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: important,
-		}
-
-		return
+		return layerBeats(layer, cur.layer)
 	}
 
-	if specificityBeats([4]int{cur.ids, cur.classes, cur.types, 0}, ids, classes, types, order, cur.order) {
-		wins[prop] = cascadeWin{
-			value: value, ids: ids, classes: classes, types: types,
-			order: order, layer: layer, important: important,
-		}
-	}
+	return specificityBeats([4]int{cur.ids, cur.classes, cur.types, 0}, ids, classes, types, order, cur.order)
 }
 
 // layerBeats reports whether the candidate @layer rank outranks the current

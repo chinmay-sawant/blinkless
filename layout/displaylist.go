@@ -120,6 +120,9 @@ type PrintBox = ilayout.PrintBox
 // paginating PDF backend on top of Display.Ops.
 type PaginationMeta = ilayout.PaginationMeta
 
+// AnchorVisiblePair is one anchor-visible target and its anchor.
+type AnchorVisiblePair = ilayout.AnchorVisiblePair
+
 // GlyphBasis describes the local direction and scale of a projected text run.
 type GlyphBasis = ilayout.GlyphBasis
 
@@ -260,6 +263,12 @@ type Display struct {
 	// properties populated when Options.IncludePagination is true.
 	Pagination *PaginationMeta
 
+	// AnchorVisible lists absolute boxes with position-visibility
+	// anchor-visible and their anchors as PaginationMeta.Boxes indices.
+	// Populated with Pagination; the backend hides a target whose painted
+	// pages share no page with its anchor.
+	AnchorVisible []AnchorVisiblePair
+
 	// result keeps the placement this display list was built from. A host
 	// that edits the tree and asks for one element's patch hands it back to
 	// the engine, so the engine re-places that element inside the layout it
@@ -395,6 +404,11 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 
 	// CSS perspective is resolved in Blinkless. The public list carries the
 	// resulting paths and text basis, leaving consumers with drawing geometry.
+	if options.IncludePagination {
+		// Print backends take the baked affine flatten, not the projective quad.
+		ilayout.DropProjectiveTransforms(res.Ops)
+	}
+
 	if err := ilayout.FinalizeDisplayOps(res.Ops); err != nil {
 		return nil, fmt.Errorf("layout: display geometry: %w", err)
 	}
@@ -402,7 +416,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 	// Canvas height is the taller of the content and the requested minimum.
 	// A zero request does not raise the canvas.
 	canvasPt := res.Height
-	if minPt := float64(styled.HeightPx) * cssPxToPt; minPt > canvasPt {
+	if _, minPt := displayViewportPt(styled); styled.HeightPx > 0 && minPt > canvasPt {
 		canvasPt = minPt
 	}
 
@@ -411,6 +425,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 	displayList := newDisplay(res, styled.Sheets, canvasPt, forced, keep, zoom, options.RetainState)
 	if options.IncludePagination {
 		displayList.Pagination = ilayout.ExtractPaginationMeta(res)
+		displayList.AnchorVisible = ilayout.ExtractAnchorVisible(res)
 	}
 
 	if !options.RetainState {
@@ -861,16 +876,18 @@ func displayLayoutOptions(
 	widthPt, heightPt float64,
 ) ilayout.Options {
 	return ilayout.Options{
-		Width:      widthPt,
-		Height:     heightPt,
-		Font:       font,
-		Registry:   styled.Registry,
-		Sheets:     styled.Sheets,
-		Media:      styled.Media,
-		State:      styled.State,
-		Images:     options.Images,
-		Zoom:       options.Zoom,
-		Background: !options.NoBackground,
+		Width:                 widthPt,
+		Height:                heightPt,
+		Font:                  font,
+		Registry:              styled.Registry,
+		Sheets:                styled.Sheets,
+		Media:                 styled.Media,
+		State:                 styled.State,
+		Images:                options.Images,
+		Zoom:                  options.Zoom,
+		Background:            !options.NoBackground,
+		NormalLineHeightRatio: options.NormalLineHeightRatio,
+		PaginatedPDF:     options.IncludePagination,
 	}
 }
 
@@ -932,6 +949,19 @@ func printFitZoom(media string, widthPt, contentX float64) (float64, bool) {
 // styled document. An unset width falls back to fallbackViewportPx, and an
 // unset height uses that resolved width.
 func displayViewportPt(styled pubstate.Styled) (float64, float64) {
+	if styled.ViewportWidthPt > 0 {
+		heightPt := styled.ViewportHeightPt
+		if heightPt <= 0 {
+			heightPt = float64(styled.HeightPx) * cssPxToPt
+		}
+
+		if heightPt <= 0 {
+			heightPt = styled.ViewportWidthPt
+		}
+
+		return styled.ViewportWidthPt, heightPt
+	}
+
 	widthPx := float64(styled.WidthPx)
 	if widthPx <= 0 {
 		widthPx = fallbackViewportPx

@@ -56,6 +56,10 @@ const lineHeightStepEpsilon = 1e-6
 // text node resolves the same face, size, and zoom, so repeats share one
 // entry instead of each redoing the rounding math.
 func (e *engine) normalLineHeight(style *ResolvedStyle) float64 {
+	if e.opts.NormalLineHeightRatio > 0 {
+		return e.opts.NormalLineHeightRatio * style.FontSize
+	}
+
 	face := e.faceFor(style)
 	if face == nil || face.UnitsPerEm() <= 0 {
 		return defaultLineHeightRatio * style.FontSize

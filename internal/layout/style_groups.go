@@ -704,8 +704,14 @@ type stylePositioning struct {
 	RightAuto  bool
 	BottomAuto bool
 	LeftAuto   bool
-	ZIndex     int
-	ZIndexSet  bool
+	// *Pct hold a pure percentage offset as a fraction (0.1 for 10%) when
+	// *IsPct is set; the matching point field is then 0. Layout resolves it
+	// against the containing block (width for left/right, height for
+	// top/bottom), which the cascade cannot know.
+	TopPct, RightPct, BottomPct, LeftPct         float64
+	TopIsPct, RightIsPct, BottomIsPct, LeftIsPct bool
+	ZIndex                                       int
+	ZIndexSet                                    bool
 	// WritingMode is CSS writing-mode ("horizontal-tb" | "vertical-rl" | "vertical-lr").
 	WritingMode string
 	// Direction is CSS direction ("ltr" | "rtl").

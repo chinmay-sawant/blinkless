@@ -290,6 +290,10 @@ func (e *engine) flowChildrenPtr(
 	// region cut to the post-hook below.
 	namedFlowFrame := e.namedFlowBegin(parent, &children, sty, contentX, posY, curY)
 
+	if popCB := e.pushAbsCB(sty, contentX, contentW, posY+curY); popCB != nil {
+		defer popCB()
+	}
+
 	// contain: paint clips descendant paint to the padding box. Stamp the box
 	// so the existing overflow:clip pass (overflow_clip.go) applies it.
 	e.stampContainmentClip(parent, sty)
@@ -407,21 +411,20 @@ func (e *engine) finishDeferredFlowChildren(
 	parent *box, sty *ResolvedStyle, children, deferred []*html.Node,
 	contentX, contentW, absTop, posY, curY float64,
 ) {
-	absCBX, absCBW, absOriginY, icb := e.flowAbsCBPtr(parent, sty, children, deferred, contentX, contentW, absTop)
+	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(parent, sty, children, deferred, contentX, contentW, absTop)
 
 	parentHeight := e.applyHeightConstraints(sty, curY+e.scalePt(sty.PaddingBottom))
-	cbHeight := parentHeight - (absOriginY - posY)
-
-	if icb {
-		// The initial containing block's height is the viewport height.
-		cbHeight = e.opts.Height
-	}
+	// The initial containing block's height is the viewport height.
+	cbHeight, known := e.absCBHeight(icb, frame, parentHeight-(absOriginY-posY), posY, parentHeight)
 
 	if cbHeight < 0 {
 		cbHeight = 0
 	}
 
+	e.absStaticX, e.absStaticY, e.absStaticSet = contentX, absTop, true
+	e.absCBHeightUnknown = !known
 	e.flushDeferredFlowChildren(parent, deferred, cbHeight, absCBW, absCBX, absOriginY)
+	e.absStaticSet, e.absCBHeightUnknown = false, false
 }
 
 // flowKeepsTrailingMargin reports whether the final child margin stays inside
@@ -448,16 +451,12 @@ func flowKeepsTrailingMargin(sty *ResolvedStyle, sizeContained bool) bool {
 func (e *engine) flowAbsCBPtr(
 	parent *box, sty *ResolvedStyle, children []*html.Node, deferred []*html.Node,
 	contentX, contentW, absOriginY float64,
-) (float64, float64, float64, bool) {
+) (float64, float64, float64, bool, *absCBFrame) {
 	absCBX, absCBW := contentX, contentW
 
-	paddingBoxCB := sty.effects().HasTransform || containsLayout(sty) || containsPaint(sty)
-
-	if sty.Position == positionRelative && !paddingBoxCB {
-		if e.deferredNeedsPaddingBox(deferred) || e.relativeAbsChildNeedsPaddingBox(children) {
-			paddingBoxCB = true
-		}
-	}
+	// CSS 2.1 10.1: any positioned, transformed or contained box is the
+	// containing block for absolute descendants, measured at its padding box.
+	paddingBoxCB := establishesAbsCBPtr(sty)
 
 	if paddingBoxCB {
 		// A positioned or transformed element uses its padding box as the
@@ -466,7 +465,13 @@ func (e *engine) flowAbsCBPtr(
 		absOriginY -= e.scalePt(sty.PaddingTop)
 		absCBW = contentW + e.scalePt(sty.PaddingLeft) + e.scalePt(sty.PaddingRight)
 
-		return absCBX, absCBW, absOriginY, false
+		return absCBX, absCBW, absOriginY, false, nil
+	}
+
+	// A static wrapper between the positioned ancestor and the child: the
+	// containing block is the nearest positioned ancestor's padding box.
+	if frame := e.nearestAbsCB(); frame != nil {
+		return frame.x, frame.w, frame.originY, false, frame
 	}
 
 	// CSS 2.1 §10.1: with no positioned ancestor, absolute descendants anchor
@@ -477,10 +482,10 @@ func (e *engine) flowAbsCBPtr(
 			width = contentW
 		}
 
-		return 0, width, 0, true
+		return 0, width, 0, true, nil
 	}
 
-	return absCBX, absCBW, absOriginY, false
+	return absCBX, absCBW, absOriginY, false, nil
 }
 
 // deferredNeedsPaddingBox reports whether the deferred out-of-flow children
@@ -519,7 +524,7 @@ func (e *engine) relativeAbsChildNeedsPaddingBox(children []*html.Node) bool {
 // the parent is the root body and neither it nor any ancestor is positioned,
 // transformed, or a containment box.
 func (e *engine) absAnchorsToICB(parent *box) bool {
-	if parent == nil || parent.node == nil || parent.node.Name != htmlBodyName {
+	if parent == nil || parent.node == nil {
 		return false
 	}
 
@@ -596,6 +601,9 @@ func (e *engine) flushDeferredFlowChildren(
 		e.absCBHeights = make(map[*html.Node]float64, len(deferred))
 	}
 
+	staticSet := e.absStaticSet
+	sx, sy := e.absStaticX, e.absStaticY
+
 	for _, target := range deferred {
 		e.absCBHeights[target] = cbHeight
 	}
@@ -607,7 +615,14 @@ func (e *engine) flushDeferredFlowChildren(
 	}
 
 	for _, target := range deferred {
+		e.absStaticX, e.absStaticY, e.absStaticSet = sx, sy, staticSet
+		if staticY, ok := e.absStaticYs[target]; ok && staticSet {
+			e.absStaticY = staticY
+			delete(e.absStaticYs, target)
+		}
+
 		ab := e.build(target, absCBW, absCBX, absOriginY)
+		e.absStaticSet = false
 
 		if ab != nil && parent != nil {
 			parent.children = append(parent.children, ab)
@@ -639,6 +654,7 @@ func (e *engine) flowOneChild(
 		// Defer out-of-flow boxes so they paint above in-flow content
 		// (absolute overlays sit on top of later siblings' text).
 		deferred = append(deferred, node)
+		e.recordAbsStaticY(node, posY+curY)
 		idx++
 	case isFlowFloat(node, cst):
 		curY = floats.clearFloats(cst.positioning().Clear, posY, curY)
@@ -1932,4 +1948,15 @@ func collapseMargins(acc, boxN float64) float64 {
 	}
 
 	return boxN
+}
+
+// recordAbsStaticY remembers where an out-of-flow child would have sat in
+// flow (the running block offset when it was met), so an auto top/bottom keeps
+// that static position once the containing block moves to the padding box.
+func (e *engine) recordAbsStaticY(node *html.Node, curY float64) {
+	if e.absStaticYs == nil {
+		e.absStaticYs = make(map[*html.Node]float64)
+	}
+
+	e.absStaticYs[node] = curY
 }

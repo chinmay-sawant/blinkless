@@ -59,13 +59,13 @@ func applyAnchorInset(style *ResolvedStyle, prop, value string) bool {
 
 	switch prop {
 	case cssVerticalAlignTop:
-		positioning.AnchorTop, positioning.Top, positioning.TopAuto = raw, 0, true
+		positioning.AnchorTop, positioning.Top, positioning.TopAuto, positioning.TopIsPct = raw, 0, true, false
 	case floatRight:
-		positioning.AnchorRight, positioning.Right, positioning.RightAuto = raw, 0, true
+		positioning.AnchorRight, positioning.Right, positioning.RightAuto, positioning.RightIsPct = raw, 0, true, false
 	case cssVerticalAlignBottom:
-		positioning.AnchorBottom, positioning.Bottom, positioning.BottomAuto = raw, 0, true
+		positioning.AnchorBottom, positioning.Bottom, positioning.BottomAuto, positioning.BottomIsPct = raw, 0, true, false
 	case floatLeft:
-		positioning.AnchorLeft, positioning.Left, positioning.LeftAuto = raw, 0, true
+		positioning.AnchorLeft, positioning.Left, positioning.LeftAuto, positioning.LeftIsPct = raw, 0, true, false
 	default:
 		return false
 	}

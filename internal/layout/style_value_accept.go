@@ -242,6 +242,10 @@ func cssWideKeyword(value string) bool {
 // not model yet; rejecting a valid value would break layout, while the
 // applier already drops an invalid one.
 func declarationValueAccepted(prop, value string) bool {
+	if accepted, handled := grammarDeclarationValueAccepted(prop, value); handled {
+		return accepted
+	}
+
 	if accepted, handled := specialDeclarationValueAccepted(prop, value); handled {
 		return accepted
 	}
@@ -2091,5 +2095,12 @@ func hyphenateCharacterValueAccepted(value string) bool {
 		return true
 	}
 
-	return len(strings.Fields(trimmed)) == 1
+	// A <string>: one quoted token. A bare word is invalid.
+	if len(trimmed) < 2 {
+		return false
+	}
+
+	quote := trimmed[0]
+
+	return (quote == '"' || quote == '\'') && trimmed[len(trimmed)-1] == quote
 }

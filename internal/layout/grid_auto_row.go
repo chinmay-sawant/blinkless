@@ -439,6 +439,7 @@ func (e *engine) stretchGridItemToHeight(itemBox *box, style ResolvedStyle, heig
 		return
 	}
 
+	e.zItemOK = true
 	scope := e.pushZ(&style, itemBox.style)
 	e.prependChrome(chromeAt, itemBox, &style, itemBox.x, itemBox.y, itemBox.w, height)
 	e.popZ(scope, nil)

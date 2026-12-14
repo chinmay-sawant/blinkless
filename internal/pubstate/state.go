@@ -20,7 +20,11 @@ type Styled struct {
 	Media    string
 	WidthPx  int
 	HeightPx int
-	State    css.MatchState
+	// ViewportWidthPt and ViewportHeightPt, when positive, give the exact
+	// viewport in points and override WidthPx and HeightPx for layout.
+	ViewportWidthPt  float64
+	ViewportHeightPt float64
+	State            css.MatchState
 }
 
 // The readers are package state because html, css, and layout cannot share

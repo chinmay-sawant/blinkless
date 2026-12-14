@@ -30,9 +30,9 @@ import (
 // out anywhere in the document are visible and shifted boxes carry their
 // backgrounds and borders. Maps are built locally per pass; no engine fields.
 //
-// Non-goal, scrollport: this tree has no scroll offset, so
-// position-visibility anchor-visible is stored and treated exactly like
-// anchor-valid on this canvas until a scroll offset exists.
+// position-visibility anchor-visible hides the box when its anchor is
+// missing (here) or sits on a different printed page (ExtractAnchorVisible
+// exports the pairs; the paginating backend decides after page assignment).
 
 const (
 	anchorNameProp         = "anchor-name"
@@ -832,7 +832,7 @@ func findTargetAnchor(
 	name := strings.TrimSpace(target.style.positioning().PositionAnchor)
 
 	if isAnchorDashedIdent(name) {
-		candidates := inScopeAnchorBoxes(anchorMap[name], target.node, name, styles)
+		candidates := withoutBox(inScopeAnchorBoxes(anchorMap[name], target.node, name, styles), target)
 		if len(candidates) == 0 {
 			return nil
 		}
@@ -861,7 +861,7 @@ func findTargetAnchor(
 	count := 0
 
 	for anchorName, boxes := range anchorMap {
-		for _, b := range inScopeAnchorBoxes(boxes, target.node, anchorName, styles) {
+		for _, b := range withoutBox(inScopeAnchorBoxes(boxes, target.node, anchorName, styles), target) {
 			count++
 
 			single = b
@@ -873,6 +873,28 @@ func findTargetAnchor(
 	}
 
 	return single
+}
+
+// withoutBox drops one box from a candidate list: a box never anchors itself.
+func withoutBox(boxes []*box, drop *box) []*box {
+	for i, b := range boxes {
+		if b != drop {
+			continue
+		}
+
+		out := make([]*box, 0, len(boxes)-1)
+		out = append(out, boxes[:i]...)
+
+		for _, rest := range boxes[i+1:] {
+			if rest != drop {
+				out = append(out, rest)
+			}
+		}
+
+		return out
+	}
+
+	return boxes
 }
 
 // inScopeAnchorBoxes keeps only boxes whose anchor name is visible to target.
@@ -1345,9 +1367,6 @@ func (e *engine) resolveAnchorPositions(root *box) {
 	}
 
 	anchorMap := buildAnchorMap(root, e.styles)
-	if len(anchorMap) == 0 {
-		return
-	}
 
 	hidden := map[*box]struct{}{}
 
@@ -1404,6 +1423,16 @@ func (e *engine) placeAnchorTarget(target *box, anchorMap map[string][]*box, cb 
 
 	anchor := findTargetAnchor(target, anchorMap, e.styles)
 	if anchor == nil {
+		// anchor-valid and anchor-visible need a resolvable anchor: a named
+		// anchor that does not exist hides the box.
+		vis := sty.positioning().PositionVisibility
+		if e.opts.PaginatedPDF && isAnchorDashedIdent(strings.TrimSpace(sty.positioning().PositionAnchor)) &&
+			(positionVisibilityHas(vis, "anchor-valid") || positionVisibilityHas(vis, "anchor-visible")) {
+			hideAnchorBox(e, target)
+
+			return true
+		}
+
 		return false
 	}
 

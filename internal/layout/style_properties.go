@@ -233,19 +233,19 @@ func applyPositionGroup(
 	case cssVerticalAlignTop:
 		positioning := style.editPositioning()
 		positioning.AnchorTop = ""
-		positioning.Top, positioning.TopAuto = marginLenAuto(value, fsize, ctx.viewportH)
+		setInsetSide(positioning, posSideTop, value, fsize, ctx.viewportH)
 	case floatRight:
 		positioning := style.editPositioning()
 		positioning.AnchorRight = ""
-		positioning.Right, positioning.RightAuto = marginLenAuto(value, fsize, ctx.viewportW)
+		setInsetSide(positioning, posSideRight, value, fsize, ctx.viewportW)
 	case cssVerticalAlignBottom:
 		positioning := style.editPositioning()
 		positioning.AnchorBottom = ""
-		positioning.Bottom, positioning.BottomAuto = marginLenAuto(value, fsize, ctx.viewportH)
+		setInsetSide(positioning, posSideBottom, value, fsize, ctx.viewportH)
 	case floatLeft:
 		positioning := style.editPositioning()
 		positioning.AnchorLeft = ""
-		positioning.Left, positioning.LeftAuto = marginLenAuto(value, fsize, ctx.viewportW)
+		setInsetSide(positioning, posSideLeft, value, fsize, ctx.viewportW)
 	default:
 		return false
 	}
@@ -929,28 +929,32 @@ func assignLogicalInset(style *ResolvedStyle, prop, value string, fsize, viewpor
 		start, end, parsed := logicalPair(value)
 		if parsed {
 			positioning := style.editPositioning()
-			positioning.Top, positioning.TopAuto = marginLenAuto(start, fsize, viewportH)
-			positioning.Bottom, positioning.BottomAuto = marginLenAuto(end, fsize, viewportH)
+			setInsetSide(positioning, posSideTop, start, fsize, viewportH)
+			setInsetSide(positioning, posSideBottom, end, fsize, viewportH)
 		}
 	case cssPropInsetInline:
 		start, end, parsed := logicalPair(value)
 		if parsed {
 			positioning := style.editPositioning()
-			positioning.Left, positioning.LeftAuto = marginLenAuto(start, fsize, viewportW)
-			positioning.Right, positioning.RightAuto = marginLenAuto(end, fsize, viewportW)
+			if positioning.Direction == cssDirectionRTL {
+				start, end = end, start
+			}
+
+			setInsetSide(positioning, posSideLeft, start, fsize, viewportW)
+			setInsetSide(positioning, posSideRight, end, fsize, viewportW)
 		}
 	case cssPropInsetBlockStart:
 		positioning := style.editPositioning()
-		positioning.Top, positioning.TopAuto = marginLenAuto(value, fsize, viewportH)
+		setInsetSide(positioning, posSideTop, value, fsize, viewportH)
 	case cssPropInsetBlockEnd:
 		positioning := style.editPositioning()
-		positioning.Bottom, positioning.BottomAuto = marginLenAuto(value, fsize, viewportH)
+		setInsetSide(positioning, posSideBottom, value, fsize, viewportH)
 	case cssPropInsetInlineStart:
 		positioning := style.editPositioning()
-		positioning.Left, positioning.LeftAuto = marginLenAuto(value, fsize, viewportW)
+		setInsetSide(positioning, inlineInsetSide(positioning, false), value, fsize, viewportW)
 	case cssPropInsetInlineEnd:
 		positioning := style.editPositioning()
-		positioning.Right, positioning.RightAuto = marginLenAuto(value, fsize, viewportW)
+		setInsetSide(positioning, inlineInsetSide(positioning, true), value, fsize, viewportW)
 	}
 }
 
@@ -974,10 +978,10 @@ func applyInsetShorthand(style *ResolvedStyle, value string, fsize, viewportW, v
 	}
 
 	positioning := style.editPositioning()
-	positioning.Top, positioning.TopAuto = marginLenAuto(top, fsize, viewportH)
-	positioning.Right, positioning.RightAuto = marginLenAuto(right, fsize, viewportW)
-	positioning.Bottom, positioning.BottomAuto = marginLenAuto(bottom, fsize, viewportH)
-	positioning.Left, positioning.LeftAuto = marginLenAuto(left, fsize, viewportW)
+	setInsetSide(positioning, posSideTop, top, fsize, viewportH)
+	setInsetSide(positioning, posSideRight, right, fsize, viewportW)
+	setInsetSide(positioning, posSideBottom, bottom, fsize, viewportH)
+	setInsetSide(positioning, posSideLeft, left, fsize, viewportW)
 }
 
 func logicalPair(value string) (string, string, bool) {

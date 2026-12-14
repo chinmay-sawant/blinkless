@@ -238,15 +238,16 @@ func TestBorderLimit(t *testing.T) {
 	wantParts(t, "corners", corners["top"], [2]float64{0, 10}, [2]float64{90, 100})
 }
 
-// TestColumnRuleVisibilityItemsAround: around adds a column rule on each
-// content edge, between keeps only the gap rules.
+// TestColumnRuleVisibilityItemsAround: outer content edges are not gaps
+// (css-gaps-1 3.4), so around and all paint the same single gap rule as
+// between and normal. The text is anonymous so it splits across both columns.
 func TestColumnRuleVisibilityItemsAround(t *testing.T) {
 	t.Parallel()
 
 	count := func(vis string) int {
 		page := fmt.Sprintf(`<!DOCTYPE html><html><body style="margin:0"><div style="column-count:2;`+
-			`column-gap:20px;column-rule:3px solid #c00;%s;width:200px"><p>one two three four five six `+
-			`seven eight nine ten eleven twelve</p></div></body></html>`, vis)
+			`column-gap:20px;column-rule:3px solid #c00;%s;width:200px">one two three four five six `+
+			`seven eight nine ten eleven twelve</div></body></html>`, vis)
 		display := renderDisplay(t, page, "")
 		n := 0
 
@@ -267,8 +268,8 @@ func TestColumnRuleVisibilityItemsAround(t *testing.T) {
 		t.Errorf("between = %d normal = %d, want 1 gap rule", between, normal)
 	}
 
-	if around != 3 || all != 3 {
-		t.Errorf("around = %d all = %d, want gap plus two edges", around, all)
+	if around != 1 || all != 1 {
+		t.Errorf("around = %d all = %d, want the single gap rule (outer edges never paint)", around, all)
 	}
 }
 

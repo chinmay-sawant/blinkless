@@ -9,19 +9,8 @@ func (e *engine) inlineBlockPlacementDelta(
 	relX, relY := 0.0, 0.0
 
 	if item.blockBox != nil && item.blockBox.style != nil && item.blockBox.style.Position == positionRelative {
-		sty := item.blockBox.style
-
-		if !sty.positioning().LeftAuto {
-			relX = e.scalePt(sty.positioning().Left)
-		} else if !sty.positioning().RightAuto {
-			relX = -e.scalePt(sty.positioning().Right)
-		}
-
-		if !sty.positioning().TopAuto {
-			relY = e.scalePt(sty.positioning().Top)
-		} else if !sty.positioning().BottomAuto {
-			relY = -e.scalePt(sty.positioning().Bottom)
-		}
+		// applyRelativeOffset stamped the resolved offset on the box.
+		relX, relY = item.blockBox.relDX, item.blockBox.relDY
 	}
 
 	dx := leftX + relX - item.blockBox.x

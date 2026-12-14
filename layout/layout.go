@@ -210,6 +210,11 @@ type Options struct {
 	// Negative, NaN, or infinite values return an error.
 	Zoom float64
 
+	// NormalLineHeightRatio, when positive, makes line-height:normal resolve
+	// to ratio * font-size (for example 1.2) instead of the face's rounded
+	// hhea ascent, descent, and line gap. Zero keeps the face metrics.
+	NormalLineHeightRatio float64
+
 	// NoBackground suppresses background color and background image paint
 	// operations when true. The zero value (false) paints backgrounds.
 	NoBackground bool
