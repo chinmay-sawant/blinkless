@@ -173,3 +173,21 @@ func TestBoxDecorationBreakSliceRTLStartsOnTheRight(t *testing.T) {
 		t.Error("rtl first fragment has its border on the left, want the right (inline-start)")
 	}
 }
+
+// TestAdjacentSlicedSpansKeepTheirOwnBoxes: two separate elements with the same
+// style are two boxes, each with its own start and end chrome. Coalescing merges
+// runs of one element, never the end of one element into the start of the next.
+func TestAdjacentSlicedSpansKeepTheirOwnBoxes(t *testing.T) {
+	t.Parallel()
+
+	span := `<span style="background:#c96;padding:0 8px;border:2px solid #333">word</span>`
+	display := displayOf(t, `<html><body style="margin:0"><div style="width:400px;font-size:12px">`+span+span+`</div></body></html>`)
+
+	if got := len(fills(display)); got != 2 {
+		t.Errorf("two adjacent spans paint %d background boxes, want 2", got)
+	}
+
+	if got := sideBorders(display); got != 4 {
+		t.Errorf("two adjacent spans paint %d side borders, want 4", got)
+	}
+}

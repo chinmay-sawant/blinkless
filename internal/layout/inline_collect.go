@@ -1449,7 +1449,7 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 			!cur.img && !prev.img && !cur.forceBreak &&
 			cur.href == prev.href &&
 			cur.chrome == prev.chrome &&
-			(!cur.sliceChrome || cur.decorID == prev.decorID) &&
+			!(cur.sliceChrome && prev.sliceChrome && cur.decorID != prev.decorID) &&
 			!cur.rubyAnnot && !prev.rubyAnnot &&
 			sameInlineStyle(prev.style, cur.style)
 
