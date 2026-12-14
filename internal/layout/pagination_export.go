@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -62,6 +63,15 @@ type PrintBox struct {
 	PaddingLeft, PaddingTop             float64
 	BorderLeft, BorderTop, BorderBottom float64
 	BorderBoxSizing                     bool
+
+	// Heading and CSS bookmark metadata for PDF outline / TOC builders.
+	HeadingText         string
+	Class               string
+	BookmarkLevel       int
+	BookmarkLevelSet    bool
+	BookmarkLabel       string
+	BookmarkLabelSet    bool
+	BookmarkStateClosed bool
 }
 
 // PaginationMeta carries the lightweight box tree and root print properties
@@ -171,6 +181,8 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			}
 			pb.HasCalloutChrome = (bdr.BorderRadius > 0 || bdr.BorderRadiusPercent > 0 || node.style.BGColor[3] > 0) &&
 				bdr.BorderLeft.Style == solidKeyword && bdr.BorderLeft.Width > 2
+
+			populatePrintBoxBookmark(&pb, node.node, node.style)
 		}
 
 		meta.Boxes = append(meta.Boxes, pb)
@@ -221,4 +233,54 @@ func copyIntoAttrValues(list string, node *html.Node) map[string]string {
 	}
 
 	return out
+}
+
+func isPrintHeadingTag(tag string) bool {
+	switch tag {
+	case "h1", "h2", "h3", "h4", "h5", "h6":
+		return true
+	default:
+		return false
+	}
+}
+
+func populatePrintBoxBookmark(pb *PrintBox, node *html.Node, style *ResolvedStyle) {
+	if pb == nil || style == nil {
+		return
+	}
+
+	if style.CustomProps != nil {
+		if raw, ok := style.CustomProps[bookmarkLevelCustomKey]; ok {
+			if lvl, err := strconv.Atoi(raw); err == nil && lvl > 0 {
+				pb.BookmarkLevel = lvl
+				pb.BookmarkLevelSet = true
+			}
+		}
+
+		if state, ok := style.CustomProps[bookmarkStateCustomKey]; ok && state == "closed" {
+			pb.BookmarkStateClosed = true
+		}
+	}
+
+	if !pb.BookmarkLevelSet && style.Declared != nil &&
+		strings.EqualFold(strings.TrimSpace(style.Declared.BookmarkLevel), "none") {
+		pb.BookmarkLevel = 0
+		pb.BookmarkLevelSet = true
+	}
+
+	if node != nil && (isPrintHeadingTag(pb.Tag) || pb.BookmarkLevelSet) {
+		text := node.TextContent()
+		pb.HeadingText = text
+		pb.Class = node.Attribute("class")
+
+		if style.CustomProps != nil {
+			if rawLabel, ok := style.CustomProps[bookmarkLabelCustomKey]; ok {
+				label, keep := parseBookmarkLabelValue(rawLabel, text)
+				pb.BookmarkLabelSet = true
+				if keep {
+					pb.BookmarkLabel = label
+				}
+			}
+		}
+	}
 }

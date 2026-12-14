@@ -100,6 +100,53 @@ func (d *Document) Find(elementID string) (Element, bool) {
 	}, true
 }
 
+// Title returns the text content of the first <title> element, or "".
+func (d *Document) Title() string {
+	if d == nil || d.root == nil {
+		return ""
+	}
+
+	d.stateMu.RLock()
+	defer d.stateMu.RUnlock()
+
+	return d.root.TextContentOf("title")
+}
+
+// Lang returns the lang (or xml:lang) attribute on the document root or <html>
+// element, or "" when unset.
+func (d *Document) Lang() string {
+	if d == nil || d.root == nil {
+		return ""
+	}
+
+	d.stateMu.RLock()
+	defer d.stateMu.RUnlock()
+
+	if d.root.Type == html.ElementNode {
+		if l := d.root.Attribute("lang"); l != "" {
+			return l
+		}
+
+		if l := d.root.Attribute("xml:lang"); l != "" {
+			return l
+		}
+	}
+
+	for _, child := range d.root.Children {
+		if child.Type == html.ElementNode && child.Name == "html" {
+			if l := child.Attribute("lang"); l != "" {
+				return l
+			}
+
+			if l := child.Attribute("xml:lang"); l != "" {
+				return l
+			}
+		}
+	}
+
+	return ""
+}
+
 // cachedFind returns the validated cached element for elementID while holding
 // the read lock. A miss, a stale entry, or a detached node falls through to
 // the authoritative walk in Find.

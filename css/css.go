@@ -120,6 +120,10 @@ type Options struct {
 	// FontPaths names directories or .ttf/.otf files to index into the base
 	// font registry before @font-face rules are merged.
 	FontPaths []string
+	// PageBoxViewport, when non-nil, resolves inline @page rules into the
+	// printable content box (in points) before evaluating <link media> and
+	// @import media queries.
+	PageBoxViewport func(rules []PageRule) (widthPt, heightPt float64)
 }
 
 // Parse parses one stylesheet.
@@ -273,12 +277,19 @@ func collect(
 
 		resources = prepare.NewResourceContext(loader, base, page)
 	}
+	var pageBoxVP func([]*icss.Stylesheet) (float64, float64)
+	if opts.PageBoxViewport != nil {
+		pageBoxVP = func(inline []*icss.Stylesheet) (float64, float64) {
+			return opts.PageBoxViewport(pageRulesFromSheets(inline))
+		}
+	}
+
 	sheetOpts := prepare.SheetOptions{
 		ViewportW:       viewportPt(opts.ViewportWidthPt, opts.WidthPx),
 		ViewportH:       viewportPt(opts.ViewportHeightPt, opts.HeightPx),
 		MediaType:       kind,
 		ObjectIndex:     0,
-		PageBoxViewport: nil,
+		PageBoxViewport: pageBoxVP,
 		Cache:           cache,
 	}
 
