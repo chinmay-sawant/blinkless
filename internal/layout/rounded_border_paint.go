@@ -70,25 +70,25 @@ func (e *engine) appendMixedRoundedBorderPaths(
 	ops := growChromeOps(dst, 4)
 
 	if tW > 0 && !bTop.Transparent {
-		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 0, splitTL, 1, 1, 0, splitTR)
+		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 0, splitTL, 1, splitTR)
 		if op, ok := roundedBorderPolyOp(pts, bTop.Color); ok {
 			ops = append(ops, op)
 		}
 	}
 	if rW > 0 && !bRight.Transparent {
-		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 1, splitTR, 1, 2, 0, splitBR)
+		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 1, splitTR, 2, splitBR)
 		if op, ok := roundedBorderPolyOp(pts, bRight.Color); ok {
 			ops = append(ops, op)
 		}
 	}
 	if bW > 0 && !bBottom.Transparent {
-		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 2, splitBR, 1, 3, 0, splitBL)
+		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 2, splitBR, 3, splitBL)
 		if op, ok := roundedBorderPolyOp(pts, bBottom.Color); ok {
 			ops = append(ops, op)
 		}
 	}
 	if lW > 0 && !bLeft.Transparent {
-		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 3, splitBL, 1, 0, 0, splitTL)
+		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 3, splitBL, 0, splitTL)
 		if op, ok := roundedBorderPolyOp(pts, bLeft.Color); ok {
 			ops = append(ops, op)
 		}
@@ -165,14 +165,14 @@ func appendArcSamples(
 
 func buildRoundedBorderSidePoly(
 	outerPt, innerPt func(corner int, t float64) DisplayPoint,
-	c0 int, c0Start, c0End float64,
-	c1 int, c1Start, c1End float64,
+	c0 int, c0Start float64,
+	c1 int, c1End float64,
 ) []DisplayPoint {
 	pts := make([]DisplayPoint, 0, 4*roundedBorderArcSteps+4)
-	pts = appendArcSamples(pts, outerPt, c0, c0Start, c0End)
-	pts = appendArcSamples(pts, outerPt, c1, c1Start, c1End)
-	pts = appendArcSamples(pts, innerPt, c1, c1End, c1Start)
-	pts = appendArcSamples(pts, innerPt, c0, c0End, c0Start)
+	pts = appendArcSamples(pts, outerPt, c0, c0Start, 1)
+	pts = appendArcSamples(pts, outerPt, c1, 0, c1End)
+	pts = appendArcSamples(pts, innerPt, c1, c1End, 0)
+	pts = appendArcSamples(pts, innerPt, c0, 1, c0Start)
 
 	return pts
 }
@@ -204,14 +204,14 @@ func roundedBorderPolyOp(pts []DisplayPoint, clr [3]float64) (Op, bool) {
 	}
 
 	op := Op{
-		Kind: OpPath,
-		X:    minX,
-		Y:    minY,
-		W:    w,
-		H:    h,
-		R:    clr[0],
-		G:    clr[1],
-		B:    clr[2],
+		Kind:  OpPath,
+		X:     minX,
+		Y:     minY,
+		W:     w,
+		H:     h,
+		R:     clr[0],
+		G:     clr[1],
+		B:     clr[2],
 		Alpha: 1,
 	}
 	op.setCornerPath(cornerShapePathCommands(pts), false)

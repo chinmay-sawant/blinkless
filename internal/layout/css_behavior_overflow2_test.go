@@ -508,15 +508,15 @@ func TestBehaviorBoxShadowBlurExpandsLayers(t *testing.T) {
 
 	item := boxByID(t, blurred, "item")
 	edgeX, edgeY := item.x+pxToPt(8)+pxToPt(1), item.y+pxToPt(8)+item.height/2
-	clear := 1.0
+	remaining := 1.0
 
 	for _, fill := range blurFills {
 		if edgeX >= fill.X && edgeX <= fill.X+fill.W && edgeY >= fill.Y && edgeY <= fill.Y+fill.H {
-			clear *= 1 - fill.Alpha
+			remaining *= 1 - fill.Alpha
 		}
 	}
 
-	if got := 1 - clear; got < 0.35 || got > 0.65 {
+	if got := 1 - remaining; got < 0.35 || got > 0.65 {
 		t.Errorf("alpha at the shadow edge = %.2f, want about 0.5", got)
 	}
 }

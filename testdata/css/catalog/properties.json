@@ -1625,7 +1625,7 @@
         "internal/layout/style_all.go"
       ],
       "handlers": [
-        "expandAllDeclaration"
+        "applyAllProps"
       ],
       "tests": [
         {

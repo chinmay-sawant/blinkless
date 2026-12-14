@@ -248,12 +248,12 @@ func validLogicalBorderShorthand(style *ResolvedStyle, value string) bool {
 			return true
 		}
 
-		if validLogicalBorderStyleToken(token) {
-			// any border-style keyword, hidden included
-		} else if validLogicalBorderWidthToken(token) {
-			// width token
-		} else if _, parsed := parseUsedColor(token, style.Color); !parsed {
-			return false
+		// A token is valid as a border-style keyword (hidden included), a
+		// width, or a color; anything else rejects the shorthand.
+		if !validLogicalBorderStyleToken(token) && !validLogicalBorderWidthToken(token) {
+			if _, parsed := parseUsedColor(token, style.Color); !parsed {
+				return false
+			}
 		}
 
 		start = next

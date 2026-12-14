@@ -124,7 +124,7 @@ func applyMathFontSize(node *html.Node, parent, sty *ResolvedStyle, raw map[stri
 // applyMathOperatorSpace adds the operator spacing of a binary or relation
 // operator that sits between two siblings.
 func applyMathOperatorSpace(node *html.Node, sty *ResolvedStyle) {
-	space := 0.0
+	var space float64
 
 	switch strings.TrimSpace(node.TextContent()) {
 	case "+", "-", "−", "±", "×", "÷", "*":
@@ -197,7 +197,8 @@ func applyMathScriptShift(node *html.Node, parent, sty *ResolvedStyle) {
 		count++
 	}
 
-	shift := 0.0
+	var shift float64
+
 	em := parent.FontSize
 
 	switch {

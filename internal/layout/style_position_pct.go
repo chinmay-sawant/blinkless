@@ -60,32 +60,6 @@ func pureInsetPercent(value string) (float64, bool) {
 	return n / 100, true
 }
 
-// resolveInsetPct returns the point offsets for a box whose containing block
-// padding box is cbW by cbH. Offsets without a percentage are unchanged.
-// It returns a copy of the positioning group only when something resolves.
-func (e *engine) resolveInsetPct(sty *ResolvedStyle, cbW, cbH float64) (left, right, top, bottom float64) {
-	pos := sty.positioning()
-	left, right, top, bottom = pos.Left, pos.Right, pos.Top, pos.Bottom
-
-	if pos.LeftIsPct {
-		left = pos.LeftPct * cbW / e.scale
-	}
-
-	if pos.RightIsPct {
-		right = pos.RightPct * cbW / e.scale
-	}
-
-	if pos.TopIsPct {
-		top = pos.TopPct * cbH / e.scale
-	}
-
-	if pos.BottomIsPct {
-		bottom = pos.BottomPct * cbH / e.scale
-	}
-
-	return left, right, top, bottom
-}
-
 // parentIsFlexOrGrid reports whether node's parent is a flex or grid
 // container, the only static parents whose children honor z-index.
 func (e *engine) parentIsFlexOrGrid(node *html.Node) bool {

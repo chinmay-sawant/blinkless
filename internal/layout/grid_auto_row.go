@@ -246,7 +246,7 @@ func (e *engine) layoutAutoRowGrid(
 
 		colXs := gridColLefts(contentX, cols, columnGap, contentW, sty.flex().JustifyContent)
 		for idx := rowStart; idx < rowEnd; idx++ {
-			item := e.buildAutoRowItem(&placed[idx], cols, colXs, columnGap, posY, rowTop, containerJustify)
+			item := e.buildAutoRowItem(&placed[idx], cols, colXs, posY, rowTop, containerJustify)
 			if item.b == nil {
 				continue
 			}
@@ -322,9 +322,9 @@ func autoRowUsedHeight(curY float64, numRows int, rowYs, rows []float64) float64
 // chrome that a later stretch must replace. It returns a zero item when the
 // build produced no box.
 func (e *engine) buildAutoRowItem(
-	page *gridCell, cols, colXs []float64, columnGap, posY, rowTop float64, containerJustify string,
+	page *gridCell, cols, colXs []float64, posY, rowTop float64, containerJustify string,
 ) autoRowBuiltItem {
-	cellW, cellX := gridCellExtentAt(cols, colXs, columnGap, *page)
+	cellW, cellX := gridCellExtentAt(cols, colXs, *page)
 	child := e.stylePtr(page.n)
 	justify := gridItemJustifyPtr(child, containerJustify)
 	buildW := gridItemBuildWidthPtr(e, page.n, child, justify, cellW)

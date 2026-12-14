@@ -15,6 +15,18 @@ func maskDemo(maskType string) []byte {
 		`<rect width="140" height="38" fill="#1f4b99" mask="url(#k)"/></svg>`, maskType))
 }
 
+// alpha8 folds one 16-bit RGBA channel to 8 bits. RGBA channels top at
+// 0xffff, so the shift already fits uint8; the clamp keeps the conversion
+// provably in range for any caller value.
+func alpha8(a uint32) uint8 {
+	hi := a >> 8
+	if hi > 0xff {
+		return 0xff
+	}
+
+	return uint8(hi)
+}
+
 func maskAlphaAt(t *testing.T, data []byte, x int) uint8 {
 	t.Helper()
 
@@ -31,7 +43,7 @@ func maskAlphaAt(t *testing.T, data []byte, x int) uint8 {
 	bd := img.Bounds()
 	_, _, _, a := img.At(bd.Min.X+x*bd.Dx()/w, bd.Min.Y+bd.Dy()/2).RGBA()
 
-	return uint8(a >> 8)
+	return alpha8(a)
 }
 
 func TestSVGMaskTypeAlphaVersusLuminance(t *testing.T) {

@@ -1036,7 +1036,7 @@ func expandLogicalInset(prop, value string) ([]logicalPropDecl, bool) {
 	}
 }
 
-func expandLogicalBorder(prop, value string) ([]logicalPropDecl, bool) {
+func expandLogicalBorder(_, _ string) ([]logicalPropDecl, bool) {
 	// Logical sides depend on direction and writing mode, known only in the
 	// resolved-style pass. Keep declarations raw for applyLogicalBorderProps
 	// instead of freezing them to horizontal-ltr physical sides here,

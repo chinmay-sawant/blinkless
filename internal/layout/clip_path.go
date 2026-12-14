@@ -812,7 +812,8 @@ func (s clipPathShape) insetCornerContains(x, y, w, h float64) bool {
 		}
 
 		centerX, centerY := corner[0], corner[1]
-		inCornerX, inCornerY := false, false
+
+		var inCornerX, inCornerY bool
 
 		if i == 0 || i == 3 {
 			centerX += radX

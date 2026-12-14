@@ -6,7 +6,6 @@ import (
 	"github.com/chinmay-sawant/blinkless/internal/css"
 )
 
-
 // BackgroundShorthandLayer is one comma-separated layer of a background
 // shorthand value, with the tokens the cascade expansion does not read
 // today broken out per longhand. Empty fields mean the shorthand did not

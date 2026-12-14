@@ -186,11 +186,6 @@ func anchorSideCoord(side string, insetIdx int, vertical bool, anchor *box) (flo
 	return 0, false
 }
 
-// anchorInsetCoord resolves one anchor(<side>) call to a canvas coordinate.
-func anchorInsetCoord(raw string, vertical bool, anchor *box) (float64, bool) {
-	return evalAnchorCall(raw, -1, vertical, anchor, 0, 0)
-}
-
 // evalAnchorCall resolves one anchor(...) call. When insetIdx is 0..3 it
 // returns the inset distance from the matching containing-block edge; when
 // insetIdx < 0 it returns the raw canvas coordinate.
@@ -549,18 +544,6 @@ func (p *anchorCalcParser) convertUnit(num float64, unit string) (float64, bool)
 	default:
 		return 0, false
 	}
-}
-
-// anchorInsetGeometry returns the target top-left for anchor() insets. The
-// axis with no anchor() inset keeps fallbackX / fallbackY.
-func anchorInsetGeometry(
-	in anchorInsets, anchor, target *box, fallbackX, fallbackY float64,
-) (float64, float64, bool) {
-	x, y, _, _, _, _, ok := anchorInsetGeometryWithCB(
-		in, anchor, target, 0, 0, 1e6, 1e6, fallbackX, fallbackY, 12, 1,
-	)
-
-	return x, y, ok
 }
 
 // anchorInsetGeometryWithCB resolves anchor()/anchor-size()/calc() insets

@@ -391,7 +391,7 @@ func (e *engine) resolveFlexContentHeight(sty *ResolvedStyle, contentW, curY, pa
 // from buildFlex so the row/column dispatch stays within the statement
 // budget; the sequencing is unchanged.
 func (e *engine) flushFlexDeferredOutOfFlow(
-	boxNode *box, sty *ResolvedStyle, flowKids, deferred []*html.Node,
+	boxNode *box, sty *ResolvedStyle, _, deferred []*html.Node,
 	contentX, contentW, flowBottom, posY float64,
 ) {
 	if len(deferred) == 0 {
@@ -399,7 +399,7 @@ func (e *engine) flushFlexDeferredOutOfFlow(
 	}
 
 	absTop := posY + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
-	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(boxNode, sty, flowKids, deferred, contentX, contentW, absTop)
+	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(boxNode, sty, contentX, contentW, absTop)
 	parentHeight := e.applyHeightConstraints(sty, flowBottom+e.scalePt(sty.PaddingBottom))
 	cbHeight, known := e.absCBHeight(icb, frame, parentHeight-(absOriginY-posY), posY, parentHeight)
 

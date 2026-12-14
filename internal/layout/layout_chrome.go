@@ -643,10 +643,10 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 
 	for i := range chrome {
 		chrome[i].bindEmptyExtra()
-		chrome[i].ZIndex = int32(e.zIndex)
+		chrome[i].ZIndex = clampInt32(e.zIndex)
 		chrome[i].ZIndexSet = e.zIndexSet
 		chrome[i].Positioned = e.positioned
-		chrome[i].PositionedSeq = int32(e.posSeq)
+		chrome[i].PositionedSeq = clampInt32(e.posSeq)
 		chrome[i].stampStackCtx(e)
 		if e.blendGroup != nil {
 			chrome[i].setBlendGroup(e.blendGroup)

@@ -891,7 +891,7 @@ func displayLayoutOptions(
 		Zoom:                  options.Zoom,
 		Background:            !options.NoBackground,
 		NormalLineHeightRatio: options.NormalLineHeightRatio,
-		PaginatedPDF:     options.IncludePagination,
+		PaginatedPDF:          options.IncludePagination,
 	}
 }
 

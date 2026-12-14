@@ -89,6 +89,18 @@ func TestSvgLeftoversInlineNoDuplicate(t *testing.T) {
 	}
 }
 
+// alpha8 folds one 16-bit RGBA channel to 8 bits. RGBA channels top at
+// 0xffff, so the shift already fits uint8; the clamp keeps the conversion
+// provably in range for any caller value.
+func alpha8(a uint32) uint8 {
+	hi := a >> 8
+	if hi > 0xff {
+		return 0xff
+	}
+
+	return uint8(hi)
+}
+
 func TestSvgDominantBaselineAndMaskTypeRaster(t *testing.T) {
 	t.Parallel()
 
@@ -163,7 +175,7 @@ func TestSvgDominantBaselineAndMaskTypeRaster(t *testing.T) {
 		bd := img.Bounds()
 		_, _, _, a := img.At(bd.Min.X+130*bd.Dx()/140, bd.Min.Y+bd.Dy()/2).RGBA()
 
-		return uint8(a >> 8)
+		return alpha8(a)
 	}
 
 	alphaRight := maskRightAlpha("alpha")

@@ -1324,16 +1324,3 @@ func columnRuleGapPaints(style *ResolvedStyle, occupied []bool, hasMore bool, i 
 		return left && right
 	}
 }
-
-// columnRuleCapInset resolves one column-rule cap inset for a multicol
-// rule. A percentage has no crossing gap to resolve against at a cap, so it
-// is a no-op, matching gapRuleInsetOffset for a cap endpoint (see
-// gap_rules.go). Junction insets and overlap-join extend into a junction,
-// and a multicol line has none.
-func (e *engine) columnRuleCapInset(inset ruleInset) float64 {
-	if inset.Percent || inset.OverlapJoin {
-		return 0
-	}
-
-	return e.scalePt(inset.Value)
-}

@@ -8,9 +8,13 @@
 # calls, so CI fails when this list drifts from the tree.
 internal/html/html.go	2022
 internal/html/tree.go	2123
-internal/layout/flex.go	2210
-internal/layout/inline_paint.go	2277
-internal/layout/layout.go	2791
-internal/layout/relayout_subtree.go	3459
-internal/layout/style_value_accept.go	2094
+internal/layout/anchor_position.go	2119
+internal/layout/flex.go	2309
+internal/layout/inline_paint.go	2313
+internal/layout/layout.go	2917
+internal/layout/layout_svg.go	2068
+internal/layout/relayout_subtree.go	3463
+internal/layout/style_intern_gen.go	2013
+internal/layout/style_properties.go	2026
+internal/layout/style_value_accept.go	2129
 internal/layout/transform.go	2059

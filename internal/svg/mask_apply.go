@@ -404,7 +404,12 @@ func maskedLayer(
 		for x := range bounds.Dx() {
 			li := layer.PixOffset(x, y)
 			ma := uint32(alphaNRGBA.Pix[alphaNRGBA.PixOffset(x, y)+3])
-			layer.Pix[li+3] = uint8((uint32(layer.Pix[li+3])*ma + maskOpaqueChannel/2) / maskOpaqueChannel)
+			blended := (uint32(layer.Pix[li+3])*ma + maskOpaqueChannel/2) / maskOpaqueChannel
+			if blended > maskOpaqueChannel {
+				blended = maskOpaqueChannel
+			}
+
+			layer.Pix[li+3] = uint8(blended)
 		}
 	}
 

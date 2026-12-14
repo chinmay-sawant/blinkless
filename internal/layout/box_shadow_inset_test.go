@@ -30,7 +30,7 @@ func TestInsetBoxShadowSmoothFalloff(t *testing.T) {
 		a := 0.0
 		for _, op := range shadowOps {
 			if x >= op.X && x <= op.X+op.W && y >= op.Y && y <= op.Y+op.H {
-				a = a + op.Alpha*(1-a)
+				a += op.Alpha * (1 - a)
 			}
 		}
 		return a

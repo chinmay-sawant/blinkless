@@ -152,10 +152,10 @@ func (e *engine) layoutStandardGrid(
 		// effect is advancing the run-local sticky/group ID counters, whose
 		// absolute values nothing persists, so cells are placed directly and
 		// each item is built once.
-		pboxes = placeGridItemsLocked(e, placed, cols, colXs, columnGap)
+		pboxes = placeGridItemsLocked(e, placed, cols, colXs)
 	} else {
 		pboxes = measureGridPreferredHeights(
-			e, placed, cols, colXs, columnGap, rowGap, curY, posY, rows, lockedRows,
+			e, placed, cols, colXs, rowGap, curY, posY, rows, lockedRows,
 		)
 	}
 
@@ -546,29 +546,10 @@ func gridColLefts(contentX float64, cols []float64, columnGap, contentW float64,
 
 // gridCellExtentAt returns the content width and x offset for one placed cell
 // using precomputed column start positions (which include justify-content).
-func gridCellExtentAt(cols, colXs []float64, columnGap float64, page gridCell) (float64, float64) {
+func gridCellExtentAt(cols, colXs []float64, page gridCell) (float64, float64) {
 	curX := colXs[page.col]
 	endCol := page.col + page.colSpan - 1
 	contW := colXs[endCol] + cols[endCol] - curX
-
-	return contW, curX
-}
-
-// gridCellExtent returns the content width and x offset for one placed cell.
-func gridCellExtent(cols []float64, columnGap, contentX float64, page gridCell) (float64, float64) {
-	contW := 0.0
-
-	curX := contentX
-	for j := range page.col {
-		curX += cols[j] + columnGap
-	}
-
-	for j := range page.colSpan {
-		contW += cols[page.col+j]
-		if j > 0 {
-			contW += columnGap
-		}
-	}
 
 	return contW, curX
 }
@@ -583,7 +564,6 @@ func placeGridItemsLocked(
 	eng *engine,
 	placed []gridCell,
 	cols, colXs []float64,
-	columnGap float64,
 ) []gridPlacedBox {
 	pboxes := make([]gridPlacedBox, 0, len(placed))
 
@@ -595,7 +575,7 @@ func placeGridItemsLocked(
 			return nil
 		}
 
-		contW, curX := gridCellExtentAt(cols, colXs, columnGap, page)
+		contW, curX := gridCellExtentAt(cols, colXs, page)
 		pboxes = append(pboxes, gridPlacedBox{
 			gridCell: page,
 			b:        nil,
@@ -614,7 +594,7 @@ func measureGridPreferredHeights(
 	eng *engine,
 	placed []gridCell,
 	cols, colXs []float64,
-	columnGap, rowGap, curY, posY float64,
+	rowGap, curY, posY float64,
 	rows []float64,
 	definiteRows bool,
 ) []gridPlacedBox {
@@ -628,7 +608,7 @@ func measureGridPreferredHeights(
 			return nil
 		}
 
-		contW, curX := gridCellExtentAt(cols, colXs, columnGap, page)
+		contW, curX := gridCellExtentAt(cols, colXs, page)
 		prefH := measureGridItemPrefH(eng, page.n, contW, curX, posY+curY)
 
 		pboxes = append(pboxes, gridPlacedBox{

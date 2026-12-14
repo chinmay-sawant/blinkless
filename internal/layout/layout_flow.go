@@ -408,10 +408,10 @@ func (e *engine) sizeContainedHeight(sty *ResolvedStyle) float64 {
 // finishDeferredFlowChildren resolves the containing block of the deferred
 // out-of-flow children and lays them out.
 func (e *engine) finishDeferredFlowChildren(
-	parent *box, sty *ResolvedStyle, children, deferred []*html.Node,
+	parent *box, sty *ResolvedStyle, _, deferred []*html.Node,
 	contentX, contentW, absTop, posY, curY float64,
 ) {
-	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(parent, sty, children, deferred, contentX, contentW, absTop)
+	absCBX, absCBW, absOriginY, icb, frame := e.flowAbsCBPtr(parent, sty, contentX, contentW, absTop)
 
 	parentHeight := e.applyHeightConstraints(sty, curY+e.scalePt(sty.PaddingBottom))
 	// The initial containing block's height is the viewport height.
@@ -438,18 +438,15 @@ func flowKeepsTrailingMargin(sty *ResolvedStyle, sizeContained bool) bool {
 	return sty.PaddingBottom > 0 || sty.borders().BorderBottom.Width > 0 || establishesBFC(sty)
 }
 
-// flowAbsCB resolves the containing block for absolute/fixed descendants:
-// the padding box when the parent is positioned, transformed, or applies
-// layout/paint containment (CSS Containment makes both containment kinds a
 // flowAbsCBPtr resolves the containing block for absolute/fixed descendants:
-// the padding box for positioned/transformed containers, the initial
-// containing block when the root body has no containing-block ancestor, else
-// the content box. absOriginY is the content edge at flow entry. icb reports
-// an initial-containing-block origin so the caller can use the viewport height.
-// deferred carries the out-of-flow children found by the flow loop; when one
-// of them already forces the padding box the full children re-walk is skipped.
+// the padding box for positioned/transformed/contained containers, the
+// nearest positioned ancestor frame, the initial containing block when the
+// root body has no containing-block ancestor, else the content box.
+// absOriginY is the content edge at flow entry; this helper shifts it for
+// the padding-box case. icb reports an initial-containing-block origin so
+// the caller can use the viewport height.
 func (e *engine) flowAbsCBPtr(
-	parent *box, sty *ResolvedStyle, children []*html.Node, deferred []*html.Node,
+	parent *box, sty *ResolvedStyle,
 	contentX, contentW, absOriginY float64,
 ) (float64, float64, float64, bool, *absCBFrame) {
 	absCBX, absCBW := contentX, contentW
@@ -486,37 +483,6 @@ func (e *engine) flowAbsCBPtr(
 	}
 
 	return absCBX, absCBW, absOriginY, false, nil
-}
-
-// deferredNeedsPaddingBox reports whether the deferred out-of-flow children
-// already force a relative parent's padding box as their containing block.
-// It scans only the deferred list (typically a handful of overlays) so the
-// common absolute-overlay case skips the full children re-walk in
-// relativeAbsChildNeedsPaddingBox. The condition mirrors that helper exactly.
-func (e *engine) deferredNeedsPaddingBox(deferred []*html.Node) bool {
-	for _, child := range deferred {
-		childStyle := e.stylePtr(child)
-		if childStyle.Position == positionAbsolute &&
-			(!childStyle.positioning().BottomAuto || (childStyle.Height < 0 && childStyle.HeightPercent < 0)) {
-			return true
-		}
-	}
-
-	return false
-}
-
-// relativeAbsChildNeedsPaddingBox reports whether a relative parent's
-// containing block must be its padding box for the given absolute children.
-func (e *engine) relativeAbsChildNeedsPaddingBox(children []*html.Node) bool {
-	for _, child := range children {
-		childStyle := e.stylePtr(child)
-		if childStyle.Position == positionAbsolute &&
-			(!childStyle.positioning().BottomAuto || (childStyle.Height < 0 && childStyle.HeightPercent < 0)) {
-			return true
-		}
-	}
-
-	return false
 }
 
 // absAnchorsToICB reports whether parent's absolute descendants have no

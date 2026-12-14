@@ -984,7 +984,7 @@ type engine struct {
 	// context so nested contexts paint as a unit (see stack_ctx.go).
 	stackCtxs    []stackCtxFrame
 	nextStackCtx int32
-	zItemOK bool
+	zItemOK      bool
 	// posSeq stamps ops with the innermost positioned element; posSeqNext
 	// numbers them in document order.
 	posSeq, posSeqNext int
@@ -1257,6 +1257,21 @@ type chromeEntry struct {
 	b   *box
 }
 
+// clampInt32 bounds v to the int32 range the display list carries for
+// z-index and positioned-sequence stamps. A parsed z-index can exceed
+// int32; the painted order only needs the clamped extreme.
+func clampInt32(v int) int32 {
+	if v > math.MaxInt32 {
+		return math.MaxInt32
+	}
+
+	if v < math.MinInt32 {
+		return math.MinInt32
+	}
+
+	return int32(v)
+}
+
 func (e *engine) add(paintOp Op) {
 	if e.checkContext() || e.noEmit {
 		return
@@ -1269,10 +1284,10 @@ func (e *engine) add(paintOp Op) {
 
 	if !e.noEmit {
 		paintOp.bindEmptyExtra()
-		paintOp.ZIndex = int32(e.zIndex)
+		paintOp.ZIndex = clampInt32(e.zIndex)
 		paintOp.ZIndexSet = e.zIndexSet
 		paintOp.Positioned = e.positioned
-		paintOp.PositionedSeq = int32(e.posSeq)
+		paintOp.PositionedSeq = clampInt32(e.posSeq)
 		paintOp.stampStackCtx(e)
 
 		if e.blendGroup != nil {
@@ -1430,10 +1445,10 @@ func (e *engine) addGroupMark(group *BlendGroup, mark uint8) int {
 	markOp := Op{
 		ID:            e.nextOpID,
 		Kind:          OpUnknown,
-		ZIndex:        int32(e.zIndex),
+		ZIndex:        clampInt32(e.zIndex),
 		ZIndexSet:     e.zIndexSet,
 		Positioned:    e.positioned,
-		PositionedSeq: int32(e.posSeq),
+		PositionedSeq: clampInt32(e.posSeq),
 	}
 	markOp.stampStackCtx(e)
 	markOp.setGroupMark(group, mark)

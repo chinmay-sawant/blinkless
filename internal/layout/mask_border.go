@@ -117,8 +117,6 @@ func maskGroupRequested(style *ResolvedStyle) bool {
 // attachMaskDescriptors records the element's mask and mask-border frames on
 // its group. A family whose used source is none keeps a nil pointer.
 func (e *engine) attachMaskDescriptors(group *BlendGroup, style *ResolvedStyle) {
-	if style != nil {
-	}
 	if style == nil {
 		return
 	}
