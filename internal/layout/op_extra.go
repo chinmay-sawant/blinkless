@@ -110,6 +110,20 @@ func (op *Op) detachExtra() *opExtra {
 	return op.opExtra
 }
 
+// ownExtraCopy replaces a shared payload pointer with a private struct copy
+// without deep-copying slice payloads. Copying an Op value shares *opExtra;
+// callers that keep multiple mutable ops (background tiles) call this before
+// writing so one op's payload update cannot touch siblings. Shared Image,
+// Path, and CornerPath values stay read-only until replaced.
+func (op *Op) ownExtraCopy() {
+	if op.opExtra == nil || op.opExtra == emptyExtra {
+		return
+	}
+
+	cp := *op.opExtra
+	op.opExtra = &cp
+}
+
 func (op Op) detachedExtraCopy() *opExtra {
 	if op.opExtra == nil || op.opExtra == emptyExtra {
 		return new(opExtra)

@@ -47,10 +47,11 @@ const (
 )
 
 // imageContainingWidth is the width used by percentage/max-width image
-// constraints. imgMaxW is set by inline, float, table-cell, and grid-cell
-// layout; the viewport is the fallback for ordinary block images. During an
-// intrinsic sizing pass with no definite containing block (imgCBIndefinite)
-// there is no width to resolve against and zero reports auto.
+// constraints. imgMaxW is set by block flow, inline, float, table-cell, and
+// grid-cell layout to the immediate containing block content width; the
+// viewport is the fallback for ordinary block images. During an intrinsic
+// sizing pass with no definite containing block (imgCBIndefinite) there is no
+// width to resolve against and zero reports auto.
 func (e *engine) imageContainingWidth() float64 {
 	if e.imgCBIndefinite {
 		return 0
@@ -108,7 +109,12 @@ func (e *engine) usedImageSize(
 		size.w = e.scalePt(style.Width)
 	}
 
-	if cssH {
+	if style.HeightPercent >= 0 {
+		if cbH := e.containingBlockHeight(); cbH >= 0 {
+			size.h = cbH * style.HeightPercent / oneHundred
+			cssH = true
+		}
+	} else if cssH {
 		size.h = e.scalePt(style.Height)
 	}
 

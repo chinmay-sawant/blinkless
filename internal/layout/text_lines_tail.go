@@ -281,37 +281,47 @@ func (e *engine) emitFadedTextRuns(
 	}
 
 	shaped := transformInlineText(stripSoftHyphens(item.text), item.style.inlineText().TextTransform)
-	paintSize := size
-	paintBaseline := baseline
-
-	if scText, sc := synthesizeSmallCapsText(item.style, shaped); sc != 1 {
-		shaped = scText
-		paintSize = size * sc
+	segments, _ := synthesizeSmallCapsRuns(item.style, shaped)
+	if len(segments) == 0 {
+		segments = []smallCapsTextRun{{text: shaped, scale: 1}}
 	}
 
-	if posScale, posShift := synthesizePositionAdjust(item.style, paintSize); posScale != 1 || posShift != 0 {
-		paintSize *= posScale
-		paintBaseline += posShift
+	type fadedGlyph struct {
+		r        rune
+		size     float64
+		baseline float64
 	}
 
-	scaleRatio := 1.0
-	if size > 0 && paintSize != size {
-		scaleRatio = paintSize / size
+	glyphs := make([]fadedGlyph, 0, len(shaped))
+
+	for _, segment := range segments {
+		segmentSize := size * segment.scale
+		paintSize := segmentSize
+		paintBaseline := baseline
+
+		if posScale, posShift := synthesizePositionAdjust(item.style, segmentSize); posScale != 1 || posShift != 0 {
+			paintSize *= posScale
+			paintBaseline += posShift
+		}
+
+		for _, runeValue := range segment.text {
+			glyphs = append(glyphs, fadedGlyph{r: runeValue, size: paintSize, baseline: paintBaseline})
+		}
 	}
 
-	zone := paintSize * fadeZoneEm
+	zone := size * fadeZoneEm
 	child := item.style.Color
 	penX := leftX
 	cum := 0.0
 
 	var prev rune
 
-	for _, shapedRune := range shaped {
-		runeW := e.measureRuneFace(shapedRune, item.style) * scaleRatio
+	for _, glyph := range glyphs {
+		runeW := e.measurePlainTextWidth(string(glyph.r), item.style, face, glyph.size)
 		gap := 0.0
 
 		if prev != 0 {
-			gap = textAutospaceGap(item.style, prev, shapedRune, item.style.FontSize*e.scale)
+			gap = textAutospaceGap(item.style, prev, glyph.r, item.style.FontSize*e.scale)
 		}
 
 		center := cum + gap + runeW/fadeHalfDivisor
@@ -319,13 +329,13 @@ func (e *engine) emitFadedTextRuns(
 
 		if alpha > fadeMinAlpha {
 			textOp := Op{ //nolint:exhaustruct // intentional zero fields
-				Kind: OpText, X: penX + gap, Y: paintBaseline, W: runeW, H: item.h,
-				Text: string(shapedRune), Font: face, Size: paintSize,
+				Kind: OpText, X: penX + gap, Y: glyph.baseline, W: runeW, H: item.h,
+				Text: string(glyph.r), Font: face, Size: glyph.size,
 				InkDescent:    descent,
 				LetterSpacing: item.style.inlineText().LetterSpacing * e.scale,
 				Bold:          item.style.FontWeight >= fontWeightBoldValue,
 				R:             child[0], G: child[1], B: child[2],
-				RotateDeg: inlineRunRotation(item.style, string(shapedRune)),
+				RotateDeg: inlineRunRotation(item.style, string(glyph.r)),
 			}
 			if alpha < fadeFullAlphaThreshold {
 				textOp.Alpha = alpha
@@ -336,7 +346,7 @@ func (e *engine) emitFadedTextRuns(
 
 		penX += gap + runeW
 		cum += gap + runeW
-		prev = shapedRune
+		prev = glyph.r
 	}
 
 	if item.href != "" && cum > 0 {

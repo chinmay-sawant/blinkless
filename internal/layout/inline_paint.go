@@ -367,13 +367,12 @@ func (e *engine) emitInlineTextRun(
 	if shaped == "" {
 		shaped = transformInlineText(raw, item.style.inlineText().TextTransform)
 	}
+	if runs, active := synthesizeSmallCapsRuns(item.style, shaped); active {
+		e.emitInlineSmallCapsRun(item, run, runs, leftX, baseline, size, ascent, descent)
+		return
+	}
 	paintSize := size
 	paintBaseline := baseline
-	if scText, sc := synthesizeSmallCapsText(item.style, shaped); sc != 1 {
-		shaped = scText
-		raw = scText
-		paintSize = size * sc
-	}
 	if posScale, posShift := synthesizePositionAdjust(item.style, paintSize); posScale != 1 || posShift != 0 {
 		paintSize *= posScale
 		paintBaseline += posShift
@@ -423,6 +422,102 @@ func (e *engine) emitInlineTextRun(
 	if item.href != "" {
 		e.add((Op{
 			Kind: OpLinkURI, X: textX, Y: baseline - ascent, W: textWidth,
+			H: ascent + descent,
+		}).withURI(item.href))
+	}
+}
+
+// smallCapsPaintPiece is one positioned synthetic small-caps segment.
+type smallCapsPaintPiece struct {
+	text     string
+	size     float64
+	width    float64
+	baseline float64
+}
+
+// emitInlineSmallCapsRun paints a single face run split into full-size
+// capitals and scaled uppercase pairs, preserving each segment's advance and
+// alignment.
+func (e *engine) emitInlineSmallCapsRun(
+	item *inlineItem, run faceRun, runs []smallCapsTextRun,
+	leftX, baseline, size, ascent, descent float64,
+) {
+	pieces := make([]smallCapsPaintPiece, 0, len(runs))
+	totalWidth := 0.0
+
+	for _, segment := range runs {
+		segmentSize := size * segment.scale
+		paintSize := segmentSize
+		paintBaseline := baseline
+
+		if posScale, posShift := synthesizePositionAdjust(item.style, segmentSize); posScale != 1 || posShift != 0 {
+			paintSize *= posScale
+			paintBaseline += posShift
+		}
+
+		baseWidth := e.measurePlainTextWidth(segment.text, item.style, run.face, segmentSize)
+		width := baseWidth
+		if segmentSize > 0 && paintSize != segmentSize {
+			width = baseWidth * (paintSize / segmentSize)
+		}
+
+		pieces = append(pieces, smallCapsPaintPiece{
+			text: segment.text, size: paintSize, width: width, baseline: paintBaseline,
+		})
+		totalWidth += width
+	}
+
+	textX := leftX
+	textDelta := totalWidth - run.w
+
+	switch item.style.TextAlign {
+	case floatRight:
+		textX -= textDelta
+	case fxCenter:
+		textX -= textDelta / two
+	}
+
+	widthScale := fontWidthScale(item.style)
+	letterSpacing := item.style.inlineText().LetterSpacing * e.scale
+	rotateDeg := e.noteRotatedRun(item, run, totalWidth)
+	if widthScale != 1 && rotateDeg != 0 {
+		letterSpacing *= widthScale
+	}
+
+	if item.style.inlineText().TextShadowSet {
+		cursor := textX
+
+		for _, piece := range pieces {
+			shadowRun := faceRun{text: piece.text, face: run.face, w: piece.width}
+			e.emitTextShadowRuns(item, shadowRun, cursor, piece.baseline, piece.width, piece.size, descent)
+			cursor += piece.width
+		}
+	}
+
+	cursor := textX
+	for _, piece := range pieces {
+		textOp := decorateTextOp(Op{
+			Kind: OpText, X: cursor, Y: piece.baseline, W: piece.width, H: item.h,
+			Text: piece.text, Font: run.face, Size: piece.size,
+			InkDescent:    descent,
+			LetterSpacing: letterSpacing,
+			Bold:          item.style.FontWeight >= fontWeightBoldValue,
+			R:             item.style.Color[0], G: item.style.Color[1], B: item.style.Color[2],
+			RotateDeg: rotateDeg,
+		}, item.style)
+		if widthScale != 1 && textOp.RotateDeg == 0 && !textOp.XformSet {
+			textOp.setXform(Matrix2D{A: widthScale, D: 1})
+		}
+
+		textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, piece.baseline)
+		textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
+		e.add(textOp)
+		cursor += piece.width
+	}
+
+	if item.href != "" {
+		e.add((Op{
+			Kind: OpLinkURI, X: textX, Y: baseline - ascent, W: totalWidth,
 			H: ascent + descent,
 		}).withURI(item.href))
 	}
@@ -1671,8 +1766,25 @@ func (e *engine) measureTextFace(cssSheet string, sty *ResolvedStyle) float64 {
 }
 
 // measureTextFaceUncached sums per-rune advances for cssSheet without
-// consulting the string cache.
+// consulting the string cache. Synthetic small caps measure each segment at
+// its own scale so mixed-case width matches the painted glyph sizes.
 func (e *engine) measureTextFaceUncached(cssSheet string, sty *ResolvedStyle, primary *pdf.Font, size float64) float64 {
+	if runs, active := synthesizeSmallCapsRuns(sty, cssSheet); active {
+		total := 0.0
+
+		for _, run := range runs {
+			total += e.measurePlainTextWidth(run.text, sty, primary, size*run.scale)
+		}
+
+		return total
+	}
+
+	return e.measurePlainTextWidth(cssSheet, sty, primary, size)
+}
+
+// measurePlainTextWidth measures text at size without applying synthetic
+// small-caps again. Callers pass already-transformed segment text.
+func (e *engine) measurePlainTextWidth(cssSheet string, sty *ResolvedStyle, primary *pdf.Font, size float64) float64 {
 	lstyle := sty.inlineText().LetterSpacing * e.scale
 	wstyle := sty.inlineText().WordSpacing * e.scale
 
@@ -1820,17 +1932,25 @@ func (e *engine) splitTextByFace(cssSheet string, sty *ResolvedStyle) []faceRun 
 			continue
 		}
 
+		renderRune := runic
+		runeSize := size
+
+		if out, scale, active := synthesizeSmallCapsRune(sty, runic); active {
+			renderRune = out
+			runeSize *= scale
+		}
+
 		face := primary
-		if isRuneWhitespace(runic) {
+		if isRuneWhitespace(renderRune) {
 			face = primary
-		} else if primary.GlyphID(runic) == 0 {
-			face = e.faceForRuneFallback(sty, runic, primary)
+		} else if primary.GlyphID(renderRune) == 0 {
+			face = e.faceForRuneFallback(sty, renderRune, primary)
 			if face == nil {
 				face = e.font
 			}
 		}
 
-		gap := auto.gap(prev, runic, size)
+		gap := auto.gap(prev, renderRune, runeSize)
 
 		if current != nil && face != current {
 			runs = append(runs, faceRun{
@@ -1852,7 +1972,7 @@ func (e *engine) splitTextByFace(cssSheet string, sty *ResolvedStyle) []faceRun 
 
 		current = face
 		if face != nil {
-			width += scaledAdvance(face, size, runic)
+			width += scaledAdvance(face, runeSize, renderRune)
 		}
 
 		width += gap
@@ -1862,7 +1982,7 @@ func (e *engine) splitTextByFace(cssSheet string, sty *ResolvedStyle) []faceRun 
 			spaceCount++
 		}
 
-		prev = runic
+		prev = renderRune
 	}
 
 	if current != nil {
@@ -1964,8 +2084,24 @@ func primaryFaceRunValue(cssSheet string, primary *pdf.Font, width float64, pain
 }
 
 // primaryRunWidth sums the advances, autospace gaps, and letter/word spacing
-// of one primary-face run.
+// of one primary-face run. Synthetic small caps measure each same-scale
+// segment at its scaled size so mixed-case geometry matches paint.
 func (e *engine) primaryRunWidth(primary *pdf.Font, paintText string, sty *ResolvedStyle, size float64) float64 {
+	if runs, active := synthesizeSmallCapsRuns(sty, paintText); active {
+		total := 0.0
+
+		for _, run := range runs {
+			total += e.primaryPlainRunWidth(primary, run.text, sty, size*run.scale)
+		}
+
+		return total
+	}
+
+	return e.primaryPlainRunWidth(primary, paintText, sty, size)
+}
+
+// primaryPlainRunWidth sums advances for already-transformed text at size.
+func (e *engine) primaryPlainRunWidth(primary *pdf.Font, paintText string, sty *ResolvedStyle, size float64) float64 {
 	// One autospace read and one scaled-face lookup serve every boundary in this run.
 	auto := autospaceForRun(sty)
 	primaryScaled := pdf.SharedScaledFace(primary, size)

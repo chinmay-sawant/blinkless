@@ -2,6 +2,7 @@
 package layout
 
 import (
+	"math"
 	"path/filepath"
 	"testing"
 
@@ -42,6 +43,57 @@ func TestFontSynthesisSmallCapsUppercases(t *testing.T) {
 	}
 	if got := joinedPaintText(resNone); got != "ag" {
 		t.Fatalf("small-caps none paint text %q, want ag", got)
+	}
+}
+
+func TestFontSynthesisSmallCapsMixedCaseKeepsOriginalCapitals(t *testing.T) {
+	t.Parallel()
+
+	cssSheet := sheet(t, `
+.shorthand { font-variant: small-caps; font-size: 13pt; }
+.longhand { font-variant-caps: small-caps; font-size: 13pt; }
+.none { font-variant-caps: small-caps; font-synthesis-small-caps: none; font-size: 13pt; }
+`)
+	for _, class := range []string{"shorthand", "longhand"} {
+		res := layoutHTML(t, `<html><body><p class="`+class+`" style="margin:0">Variant Text AB</p></body></html>`, cssSheet)
+
+		expected := map[string]float64{
+			"V": 13, "ARIANT": 10.4, " T": 13, "EXT": 10.4, " AB": 13,
+		}
+		seen := map[string]bool{}
+		lineY := -1.0
+
+		for _, op := range opsOfKind(res, OpText) {
+			size, ok := expected[op.Text]
+			if !ok {
+				t.Fatalf("%s: unexpected text op %q", class, op.Text)
+			}
+			if math.Abs(op.Size-size) > 0.01 {
+				t.Errorf("%s: %q size = %.2f, want %.2f", class, op.Text, op.Size, size)
+			}
+			if lineY < 0 {
+				lineY = op.Y
+			} else if math.Abs(op.Y-lineY) > 0.01 {
+				t.Errorf("%s: %q wrapped to y=%.2f, want one line at y=%.2f", class, op.Text, op.Y, lineY)
+			}
+			seen[op.Text] = true
+		}
+
+		for text := range expected {
+			if !seen[text] {
+				t.Errorf("%s: missing %q segment", class, text)
+			}
+		}
+
+		if got := joinedPaintText(res); got != "VARIANT TEXT AB" {
+			t.Errorf("%s: painted text = %q, want %q", class, got, "VARIANT TEXT AB")
+		}
+	}
+
+	none := layoutHTML(t, `<html><body><p class="none" style="margin:0">Variant Text AB</p></body></html>`, cssSheet)
+	noneOps := opsOfKind(none, OpText)
+	if len(noneOps) != 1 || noneOps[0].Text != "Variant Text AB" || math.Abs(noneOps[0].Size-13) > 0.01 {
+		t.Fatalf("synthesis none ops = %+v, want one full-size mixed-case run", noneOps)
 	}
 }
 

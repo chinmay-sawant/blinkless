@@ -1184,7 +1184,7 @@ func setFourBorderStyle(style *ResolvedStyle, value string) {
 
 	for idx := range count {
 		s := strings.ToLower(strings.TrimSpace(val[idx]))
-		if s != solidKeyword && s != borderStyleDashed && s != borderStyleDotted {
+		if s != solidKeyword && s != borderStyleDashed && s != borderStyleDotted && s != borderStyleDouble {
 			s = cssDisplayNone
 		}
 
@@ -1263,7 +1263,7 @@ func applyBorderStyleColorProps(style *ResolvedStyle, prop, value string, parent
 
 func setBorderStyleSide(side *border, value string) {
 	s := strings.ToLower(strings.TrimSpace(value))
-	if s != solidKeyword && s != borderStyleDashed && s != borderStyleDotted {
+	if s != solidKeyword && s != borderStyleDashed && s != borderStyleDotted && s != borderStyleDouble {
 		s = cssDisplayNone
 	}
 

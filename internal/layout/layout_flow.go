@@ -262,6 +262,16 @@ func (e *engine) flowChildrenPtr(
 	previousWM := e.flowWritingMode
 	e.flowWritingMode = sty.positioning().WritingMode
 
+	// Replaced children resolve percentage widths and auto max-width clamps
+	// against the immediate block containing block content width, not an outer
+	// table cell, inline context, or the viewport.
+	previousImgMax := e.imgMaxW
+	if contentW > 0 {
+		e.imgMaxW = contentW
+	}
+
+	defer func() { e.imgMaxW = previousImgMax }()
+
 	// Gradient text paint takes its rectangle once every line of this block is
 	// placed. A <br> or an inline-level break splits the block's content into
 	// several inline runs, each laid out on its own, and fill-break must see all

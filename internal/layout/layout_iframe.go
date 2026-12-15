@@ -185,7 +185,46 @@ func (e *engine) measureOptedInEmbedded(node *html.Node, contentW float64) (floa
 		return 0, 0, false
 	}
 
-	return res.MaxContentX, res.Height, true
+	return embeddedContentRightEdge(res, contentW), res.Height, true
+}
+
+// embeddedContentRightEdge returns the rightmost painted edge of an embedded
+// document. Result.MaxContentX floors at the laid-out viewport width, which
+// would hide a content-width frame narrower than the initial containing
+// block (for example a 60px box in a 100px frame). The canvas background is
+// not content.
+func embeddedContentRightEdge(res *Result, fallback float64) float64 {
+	if res == nil {
+		return fallback
+	}
+
+	maxX := 0.0
+
+	for i := range res.Ops {
+		op := &res.Ops[i]
+		if op.IsCanvasBackground() {
+			continue
+		}
+
+		switch op.Kind {
+		case OpFillRect, OpStrokeRect, OpLine, OpImage, OpPath, OpText, OpBullet, OpGridRun:
+			if ext := op.X + op.W; ext > maxX {
+				maxX = ext
+			}
+		default:
+			continue
+		}
+	}
+
+	if maxX <= 0 {
+		return fallback
+	}
+
+	if fallback > 0 && maxX > fallback {
+		return fallback
+	}
+
+	return maxX
 }
 
 func (e *engine) iframeEmbeddedSource(node *html.Node) (string, bool) {
@@ -250,15 +289,17 @@ func embeddedStyleSheets(root *html.Node) []*css.Stylesheet {
 func (e *engine) collectIframeItem(node *html.Node, sty *ResolvedStyle, out *[]inlineItem) {
 	opStart := len(e.ops)
 	frameBox := e.buildIframeBox(node, *sty, e.inlineCBW, 0, 0)
-	opEnd := len(e.ops)
+	opEnd := len(e.ops) - 1
 
 	if frameBox == nil {
 		return
 	}
 
+	frameBox.opStart, frameBox.opEnd = opStart, opEnd
+
 	*out = append(*out, inlineItem{
 		img: true, w: frameBox.w, h: frameBox.height, style: e.stylePtr(node),
-		blockBox: frameBox, opStart: opStart, opEnd: opEnd,
+		blockBox: frameBox, opStart: opStart, opEnd: opEnd + 1,
 		marginL: e.scalePt(sty.MarginLeft), marginR: e.scalePt(sty.MarginRight),
 		marginT: e.scalePt(sty.MarginTop), marginB: e.scalePt(sty.MarginBottom),
 		marginBaseline: true,

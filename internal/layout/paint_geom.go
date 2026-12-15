@@ -18,6 +18,8 @@ func opRadii(op *Op) [4]float64 {
 	return [4]float64{op.RadiusTopLeft, op.RadiusTopRight, op.RadiusBottomRight, op.RadiusBottomLeft}
 }
 
+const borderStyleDouble = "double"
+
 func isDashedOrDottedStyle(style string) bool {
 	return style == borderStyleDashed || style == borderStyleDotted
 }

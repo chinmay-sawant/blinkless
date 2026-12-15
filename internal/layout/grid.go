@@ -118,13 +118,19 @@ func (e *engine) layoutStandardGrid(
 		return boxNode
 	}
 
-	if canBuildSingleColumnGrid(e, *sty, placed, cols) {
+	// Default/normal align-content stretches auto rows to fill a definite
+	// container height. Send those grids through the general path so rows
+	// are stretched before item align-items/align-self offsets run.
+	rowStretch := contentH >= 0 && !e.gridHeightFromOverride(boxNode.node, sty) &&
+		gridAlignContentStretches(sty.flex().AlignContent)
+
+	if !rowStretch && canBuildSingleColumnGrid(e, *sty, placed, cols) {
 		return e.layoutSingleColumnGrid(
 			boxNode, *sty, placed, cols, columnGap, contentX, contentW, curY, posY, contentH, contentStart,
 		)
 	}
 
-	if canBuildAutoRowGrid(e, *sty, placed, cols) {
+	if !rowStretch && canBuildAutoRowGrid(e, *sty, placed, cols) {
 		return e.layoutAutoRowGrid(
 			boxNode, *sty, placed, cols, columnGap, rowGap, contentX, contentW,
 			curY, posY, contentH, contentStart,
@@ -157,6 +163,10 @@ func (e *engine) layoutStandardGrid(
 		pboxes = measureGridPreferredHeights(
 			e, placed, cols, colXs, rowGap, curY, posY, rows, lockedRows,
 		)
+	}
+
+	if !lockedRows && rowStretch {
+		stretchAutoGridRows(rows, rowGap, contentH)
 	}
 
 	if e.noEmit {
@@ -702,6 +712,63 @@ func emitGridBoxes(
 	}
 
 	return rowYs
+}
+
+// gridAlignContentStretches reports whether align-content stretches auto
+// tracks. Grid default (empty) and normal both behave as stretch.
+func gridAlignContentStretches(align string) bool {
+	return align == "" || align == "normal" || align == fxStretch
+}
+
+// gridHeightFromOverride reports whether node's definite height comes only
+// from a transient layout style override (for example, a grid item stretched
+// to its parent's row height). That height is not author-declared on the
+// container, so auto-row stretch must not switch the grid onto the general
+// path for it.
+func (e *engine) gridHeightFromOverride(node *html.Node, sty *ResolvedStyle) bool {
+	if e == nil || node == nil || sty == nil || len(e.styleOverrides) == 0 {
+		return false
+	}
+
+	overridden := false
+	for i := len(e.styleOverrides) - 1; i >= 0; i-- {
+		if e.styleOverrides[i].node == node {
+			overridden = true
+
+			break
+		}
+	}
+
+	if !overridden || (sty.Height < 0 && sty.HeightPercent < 0) {
+		return false
+	}
+
+	base := e.styles[node]
+
+	return base != nil && base.Height < 0 && base.HeightPercent < 0
+}
+
+// stretchAutoGridRows expands auto row tracks equally to fill the remaining
+// definite content height, matching align-content normal/stretch.
+func stretchAutoGridRows(rows []float64, rowGap, contentH float64) {
+	if len(rows) == 0 || contentH < 0 {
+		return
+	}
+
+	tracksH := rowGap * float64(len(rows)-1)
+	for _, h := range rows {
+		tracksH += h
+	}
+
+	free := contentH - tracksH
+	if free <= layoutEpsilon {
+		return
+	}
+
+	each := free / float64(len(rows))
+	for i := range rows {
+		rows[i] += each
+	}
 }
 
 // applyGridAlignContentOffsets shifts row track positions in place so free
