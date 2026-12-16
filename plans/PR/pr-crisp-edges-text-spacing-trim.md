@@ -50,7 +50,7 @@
 
 | Area | Impact |
 |------|--------|
-| **Performance** | A crisp SVG is rasterized at 1x, so it costs less than the supersampled raster. Other SVGs are unchanged. Text with adjacent fullwidth punctuation under `normal` or `trim-all` gets extra items. Not benchmarked. |
+| **Performance** | A crisp SVG is rasterized at 1x instead of the supersampled size, so it should cost less. Text with adjacent fullwidth punctuation under `normal` or `trim-all` gets extra items. Nothing was benchmarked. |
 | **Memory** | Smaller rasters for `crispEdges` documents. |
 | **Behavior / correctness** | `crispEdges` polygons and paths are hard-edged. `normal` and `trim-all` trim adjacent punctuation. Output for documents that use neither is unchanged. |
 | **API / CLI** | New exported `svg.WantsCrispEdges`. No CLI change. |
