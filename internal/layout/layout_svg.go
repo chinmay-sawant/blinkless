@@ -2016,19 +2016,6 @@ func svgCSSPathData(decls *svgStyleDecls) (string, bool) {
 	return svgGeometryPathData(decls.prop("d"))
 }
 
-// svgClipPathValueValid reports whether a clip-path declaration value parses:
-// none, a url() reference, or a basic shape.
-func svgClipPathValueValid(value string) bool {
-	lower := strings.ToLower(strings.TrimSpace(value))
-	if lower == "none" || (strings.HasPrefix(lower, "url(") && strings.HasSuffix(lower, ")")) {
-		return true
-	}
-
-	_, ok := parseClipPathShape(value, 16)
-
-	return ok
-}
-
 // lastValid returns the value of the last declaration of prop that valid
 // accepts, or "" when none does.
 func (d *svgStyleDecls) lastValid(prop string, valid func(string) bool) string {
