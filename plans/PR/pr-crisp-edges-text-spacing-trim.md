@@ -126,4 +126,9 @@ See `testdata/properties/img/prop-042.png`, `prop-047.png`, `prop-048.png` and `
 
 ## Diff stat by extension
 
-@@TABLE@@
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 43 | 2844 | 91 |
+| `.json` | 1 | 8 | 4 |
+| `.md` | 2 | 132 | 3 |
+| **Total** | **46** | **2984** | **98** |
