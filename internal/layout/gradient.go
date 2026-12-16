@@ -798,6 +798,8 @@ const (
 	halfPixel      = 0.5
 	degToRadFactor = 180.0
 	maxRGBFloat    = 255.0
+
+	gradientSubSamples = 4
 )
 
 var gradBufPool = sync.Pool{
@@ -853,29 +855,52 @@ func rasterizeLinearGradient(lin *linearGradientSpec, imgW, imgH int, linear boo
 		period = 1
 	}
 
+	// Each pixel averages gradientSubSamples samples across its footprint
+	// along the gradient line, so a band thinner than one pixel (a 1px
+	// hard-stop guide drawn at a fractional scale) still tints its row
+	// instead of falling between sample points.
+	footprint := (math.Abs(sinA) + math.Abs(cosA)) / length
+
 	for y := range imgH {
 		dy := (float64(y) + halfPixel) - centerY
 
 		for x := range imgW {
 			dx := (float64(x) + halfPixel) - centerX
 			proj := dx*sinA - dy*cosA
-			t := halfPixel + proj/length
+			base := halfPixel + proj/length
 
-			if lin.repeating {
-				t = math.Mod(t-firstPos, period)
-				if t < 0 {
-					t += period
+			var sumR, sumG, sumB, sumA float64
+
+			for k := range gradientSubSamples {
+				t := base + ((float64(k)+halfPixel)/gradientSubSamples-halfPixel)*footprint
+
+				if lin.repeating {
+					t = math.Mod(t-firstPos, period)
+					if t < 0 {
+						t += period
+					}
+
+					t += firstPos
 				}
 
-				t += firstPos
+				cr, cg, cb, ca := sampleStopsWithInterp(stops, t, linear)
+				ca = clamp01(ca)
+				sumR += clamp01(cr) * ca
+				sumG += clamp01(cg) * ca
+				sumB += clamp01(cb) * ca
+				sumA += ca
 			}
 
-			cr, cg, cb, ca := sampleStopsWithInterp(stops, t, linear)
+			var outR, outG, outB float64
+			if sumA > 0 {
+				outR, outG, outB = sumR/sumA, sumG/sumA, sumB/sumA
+			}
+
 			img.SetNRGBA(x, y, color.NRGBA{
-				R: uint8(math.Round(clamp01(cr) * maxRGBFloat)),
-				G: uint8(math.Round(clamp01(cg) * maxRGBFloat)),
-				B: uint8(math.Round(clamp01(cb) * maxRGBFloat)),
-				A: uint8(math.Round(clamp01(ca) * maxRGBFloat)),
+				R: uint8(math.Round(outR * maxRGBFloat)),
+				G: uint8(math.Round(outG * maxRGBFloat)),
+				B: uint8(math.Round(outB * maxRGBFloat)),
+				A: uint8(math.Round(sumA / gradientSubSamples * maxRGBFloat)),
 			})
 		}
 	}

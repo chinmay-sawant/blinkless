@@ -1594,12 +1594,7 @@ func (e *engine) emitEmphasisDot(
 
 	switch {
 	case isTriangle:
-		// triangle emphasis: keep visible as square with slight offset
-		// (true triangle would need path ops; square is distinguishable and visible)
-		e.add(Op{
-			Kind: OpFillRect, X: centerX, Y: dotY, W: dotD, H: dotD,
-			R: red, G: green, B: blue, Alpha: 1,
-		})
+		e.add(emphasisTriangleOp(centerX, dotY, dotD, isOpen, red, green, blue))
 	case isOpen:
 		e.add(Op{
 			Kind: OpStrokeRect, X: centerX, Y: dotY, W: dotD, H: dotD,
@@ -1611,6 +1606,27 @@ func (e *engine) emitEmphasisDot(
 			R: red, G: green, B: blue, Alpha: 1, Radius: radius,
 		})
 	}
+}
+
+// emphasisTriangleOp builds a text-emphasis triangle as a path op: apex up,
+// base on the bottom edge of the dotD square. Open marks are stroked, filled
+// marks are filled.
+func emphasisTriangleOp(left, top, dotD float64, isOpen bool, red, green, blue float64) Op {
+	cmds := []PathCmd{
+		{Verb: PathMoveTo, Pts: [3]DisplayPoint{{X: left + dotD/two, Y: top}}},
+		{Verb: PathLineTo, Pts: [3]DisplayPoint{{X: left + dotD, Y: top + dotD}}},
+		{Verb: PathLineTo, Pts: [3]DisplayPoint{{X: left, Y: top + dotD}}},
+		{Verb: PathClose},
+	}
+
+	op := Op{Kind: OpPath, X: left, Y: top, W: dotD, H: dotD, R: red, G: green, B: blue, Alpha: 1}
+	if isOpen {
+		op.Width = emphasisOpenStrokeWidth
+	}
+
+	op.setCornerPath(cmds, isOpen)
+
+	return op
 }
 
 // ellipsisAvail resolves the width budget for text-overflow ellipsis from the
