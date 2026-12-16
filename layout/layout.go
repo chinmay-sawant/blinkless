@@ -224,6 +224,13 @@ type Options struct {
 	// paginating PDF backends. Off by default so image-only callers pay zero
 	// extra allocation.
 	IncludePagination bool
+
+	// SkipBoxes leaves Display.Boxes nil. A host that paints from the
+	// operations and the pagination metadata, and never reads Boxes, sets it
+	// to skip building one Box per placed element (the largest per-element
+	// allocation of the display list). Element patching needs Boxes, so it
+	// cannot be combined with RetainState.
+	SkipBoxes bool
 }
 
 // CullWindow bounds the vertical band in CSS pixels that DisplayListOptions

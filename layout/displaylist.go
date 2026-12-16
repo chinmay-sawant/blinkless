@@ -426,7 +426,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 
 	forced, keep := ilayout.PageBreaks(res, heightPt)
 
-	displayList := newDisplay(res, styled.Sheets, canvasPt, forced, keep, zoom, options.RetainState)
+	displayList := newDisplay(res, styled.Sheets, canvasPt, forced, keep, zoom, options.RetainState, options.SkipBoxes && !options.RetainState)
 	if options.IncludePagination {
 		displayList.Pagination = ilayout.ExtractPaginationMeta(res)
 		displayList.AnchorVisible = ilayout.ExtractAnchorVisible(res)
@@ -538,13 +538,16 @@ func releaseBoxSlice(scratch []Box) {
 	boxSlicePool.Put(header)
 }
 
-func collectPlacedBoxes(res *ilayout.Result, zoom float64) ([]Box, []int) {
+func collectPlacedBoxes(res *ilayout.Result, zoom float64, skipBoxes bool) ([]Box, []int) {
 	boxCount := 0
 	if res != nil {
 		boxCount = res.BoxCount()
 	}
 
-	boxes := rentBoxSlice(boxCount)
+	var boxes []Box
+	if !skipBoxes {
+		boxes = rentBoxSlice(boxCount)
+	}
 
 	var parents []int
 
@@ -555,9 +558,11 @@ func collectPlacedBoxes(res *ilayout.Result, zoom float64) ([]Box, []int) {
 	options := ilayout.WalkPlacedOptions{IncludeText: true, LayoutScale: zoom}
 
 	ilayout.WalkPlacedWithOptions(res, options, func(item *ilayout.PlacedElement) {
-		idx := len(boxes)
-		boxes = append(boxes, Box{})
-		fillBoxFrom(&boxes[idx], item)
+		if !skipBoxes {
+			idx := len(boxes)
+			boxes = append(boxes, Box{})
+			fillBoxFrom(&boxes[idx], item)
+		}
 
 		parents = append(parents, item.ParentIndex)
 	})
@@ -601,8 +606,9 @@ func newDisplay(
 	keep [][2]float64,
 	zoom float64,
 	retain bool,
+	skipBoxes bool,
 ) *Display {
-	boxes, parents := collectPlacedBoxes(res, zoom)
+	boxes, parents := collectPlacedBoxes(res, zoom, skipBoxes)
 	owners, order := emitOwnersAndOrder(res, parents)
 
 	if parents != nil {
