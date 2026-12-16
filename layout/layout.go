@@ -231,6 +231,13 @@ type Options struct {
 	// allocation of the display list). Element patching needs Boxes, so it
 	// cannot be combined with RetainState.
 	SkipBoxes bool
+
+	// PaginationVisitor, with IncludePagination, receives each pagination
+	// box as it is built instead of Display.Pagination.Boxes holding all of
+	// them. The PrintBox is reused after the call returns, so copy what you
+	// keep. Display.Pagination.Count still reports how many boxes were
+	// visited.
+	PaginationVisitor func(meta *PaginationMeta, idx int, box *PrintBox)
 }
 
 // CullWindow bounds the vertical band in CSS pixels that DisplayListOptions

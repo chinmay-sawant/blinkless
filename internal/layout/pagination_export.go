@@ -77,21 +77,38 @@ type PrintBox struct {
 // PaginationMeta carries the lightweight box tree and root print properties
 // that a paginating PDF backend needs on top of Display.Ops.
 type PaginationMeta struct {
-	Boxes           []PrintBox
+	// Boxes holds one PrintBox per box in preorder. It is empty when a
+	// PaginationVisitor consumed the boxes instead.
+	Boxes []PrintBox
+	// Count is the number of boxes walked, whether or not they were kept.
+	Count           int
 	RootColorScheme string
 	RootColorAdjust string
 }
 
+// PaginationVisitor receives each box as the walk builds it, in the same
+// preorder and with the same index Boxes would use. The PrintBox is reused
+// for the next box, so a visitor copies out anything it keeps. The root
+// color fields of meta are already set.
+type PaginationVisitor func(meta *PaginationMeta, idx int, box *PrintBox)
+
 // ExtractPaginationMeta snapshots the box tree and pagination flags from res
 // before res is released. Returns nil when res or res.root is nil.
-func ExtractPaginationMeta(res *Result) *PaginationMeta {
+//
+// With a non-nil visit, boxes are handed to it one at a time and meta.Boxes
+// stays empty, so a large document never holds one PrintBox per box at once.
+func ExtractPaginationMeta(res *Result, visit PaginationVisitor) *PaginationMeta {
 	if res == nil || res.root == nil {
 		return nil
 	}
 
-	meta := &PaginationMeta{
-		Boxes: make([]PrintBox, 0, len(res.boxes)),
+	meta := &PaginationMeta{}
+	if visit == nil {
+		meta.Boxes = make([]PrintBox, 0, len(res.boxes))
 	}
+
+	// scratch is reused for every box so the visitor path allocates none.
+	var scratch PrintBox
 
 	if res.root.style != nil {
 		meta.RootColorScheme = res.root.style.containment().ColorScheme
@@ -104,8 +121,10 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			return
 		}
 
-		idx := len(meta.Boxes)
-		pb := PrintBox{
+		idx := meta.Count
+		meta.Count++
+
+		scratch = PrintBox{
 			ParentIndex:  parentIdx,
 			OpStart:      node.opStart,
 			OpEnd:        node.opEnd,
@@ -120,6 +139,7 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			StickyInsets: [4]float64{node.stickyTop, node.stickyRight, node.stickyBottom, node.stickyLeft},
 			StickySet:    [4]bool{node.stickyTopSet, node.stickyRightSet, node.stickyBottomSet, node.stickyLeftSet},
 		}
+		pb := &scratch
 
 		pb.DOMIndex = -1
 
@@ -182,10 +202,14 @@ func ExtractPaginationMeta(res *Result) *PaginationMeta {
 			pb.HasCalloutChrome = (bdr.BorderRadius > 0 || bdr.BorderRadiusPercent > 0 || node.style.BGColor[3] > 0) &&
 				bdr.BorderLeft.Style == solidKeyword && bdr.BorderLeft.Width > 2
 
-			populatePrintBoxBookmark(&pb, node.node, node.style)
+			populatePrintBoxBookmark(pb, node.node, node.style)
 		}
 
-		meta.Boxes = append(meta.Boxes, pb)
+		if visit != nil {
+			visit(meta, idx, pb)
+		} else {
+			meta.Boxes = append(meta.Boxes, *pb)
+		}
 
 		for _, child := range node.children {
 			walk(child, idx)

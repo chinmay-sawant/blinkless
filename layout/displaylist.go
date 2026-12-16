@@ -428,7 +428,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 
 	displayList := newDisplay(res, styled.Sheets, canvasPt, forced, keep, zoom, options.RetainState, options.SkipBoxes && !options.RetainState)
 	if options.IncludePagination {
-		displayList.Pagination = ilayout.ExtractPaginationMeta(res)
+		displayList.Pagination = ilayout.ExtractPaginationMeta(res, ilayout.PaginationVisitor(options.PaginationVisitor))
 		displayList.AnchorVisible = ilayout.ExtractAnchorVisible(res)
 	}
 
