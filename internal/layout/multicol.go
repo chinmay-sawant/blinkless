@@ -566,19 +566,55 @@ func (e *engine) flowMulticolSegment(
 
 	// Single anonymous text item: fragment its line strip across columns.
 	if nCols > 1 && len(items) == 1 && isAnonymousMulticolItem(items[0].n) {
-		maxColH, snappedCy, snap := e.multicolColumnHeight(items, 0, style, balance, definiteH, padTop, yPos, curY, pageH)
-		if snap {
-			curY = snappedCy
-			maxColH, _, _ = e.multicolColumnHeight(items, 0, style, balance, definiteH, padTop, yPos, curY, pageH)
-		}
-		lineTop := yPos + curY
-		lineH, occupied := e.placeMulticolAnonColumns(
-			parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance,
-		)
-		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
-		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore, edges)
+		if !e.opts.PaginatedPDF {
+			// Continuous canvases use the viewport height for percentage
+			// layout, not as a page boundary that fragments multicol lines.
+			// Cap only by the container's own definite or column height so a
+			// row near the viewport bottom keeps its full balanced text.
+			maxColH := e.multicolContinuousCap(style, balance, definiteH, curY, padTop)
+			lineTop := yPos + curY
+			lineH, occupied, _ := e.placeMulticolAnonColumns(
+				parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, false,
+			)
+			lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
+			e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore, edges)
 
-		return curY + lineH
+			return curY + lineH
+		}
+
+		for {
+			maxColH, snappedCy, snap := e.multicolColumnHeight(items, 0, style, balance, definiteH, padTop, yPos, curY, pageH)
+			if snap {
+				curY = snappedCy
+				maxColH, _, _ = e.multicolColumnHeight(items, 0, style, balance, definiteH, padTop, yPos, curY, pageH)
+			}
+
+			absTop := yPos + curY
+			pageIdx := int(absTop / pageH)
+			if pageIdx < 0 {
+				pageIdx = 0
+			}
+			pageTop := float64(pageIdx) * pageH
+			pageLimited := style.columns().ColumnHeight < 0 && (balance || definiteH < 0)
+			canPageSnap := pageLimited && absTop > pageTop+1e-6
+			lineTop := absTop
+			lineH, occupied, needSnap := e.placeMulticolAnonColumns(
+				parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, canPageSnap,
+			)
+			if needSnap {
+				nextCy := snapMulticolToPage(curY, absTop, pageTop+pageH, pageH)
+
+				if nextCy > curY {
+					curY = nextCy
+
+					continue
+				}
+			}
+			lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
+			e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore, edges)
+
+			return curY + lineH
+		}
 	}
 
 	idx := 0
@@ -653,28 +689,78 @@ func isAnonymousMulticolItem(n *html.Node) bool {
 	return n != nil && n.Type == html.ElementNode && n.Attribute("data-gowk-anon") == "multicol"
 }
 
+// multicolContinuousCap returns the column-height cap for a continuous canvas
+// without page fragmentation: the container's own definite height when
+// column-fill is auto, and any column-height. Zero means uncapped.
+func (e *engine) multicolContinuousCap(
+	style ResolvedStyle, balance bool, definiteH, curY, padTop float64,
+) float64 {
+	capH := 0.0
+	hasCap := false
+
+	if !balance && definiteH >= 0 {
+		rem := definiteH - (curY - padTop)
+		if rem <= 1e-6 {
+			rem = definiteH
+		}
+
+		if rem < 0 {
+			rem = 0
+		}
+
+		capH = rem
+		hasCap = true
+	}
+
+	if style.columns().ColumnHeight >= 0 {
+		colH := e.scalePt(style.columns().ColumnHeight)
+		if !hasCap || colH < capH {
+			capH = colH
+		}
+
+		hasCap = true
+	}
+
+	if !hasCap {
+		return 0
+	}
+
+	return capH
+}
+
 // placeMulticolAnonColumns lays out one anonymous text item as a single-column
 // strip at colW, then shifts line bands into subsequent columns (balance or
-// auto fill against maxColH). Returns the used multicol-line height.
+// auto fill against maxColH). Returns the used multicol-line height. When the
+// balanced strip does not fit the remaining page height and canPageSnap is
+// true, it rolls the build back and reports needSnap so the caller can move
+// the whole line to the next page instead of clipping lines below maxColH.
 func (e *engine) placeMulticolAnonColumns(
 	parent *box, item multicolItem, style ResolvedStyle,
-	nCols int, colW, gap, contentX, yPos, curY, maxColH float64, balance bool,
-) (float64, []bool) {
+	nCols int, colW, gap, contentX, yPos, curY, maxColH float64, balance, canPageSnap bool,
+) (float64, []bool, bool) {
 	if nCols < 1 {
 		nCols = 1
 	}
+
+	bmark := e.markBoxes()
+	smark := e.markStyles()
+	opsStart := len(e.ops)
 	cblock := e.build(item.n, colW, contentX, yPos+curY)
 	if cblock == nil {
-		return 0, nil
-	}
-	if parent != nil {
-		parent.children = append(parent.children, cblock)
+		e.resetBoxes(bmark)
+		e.resetStyles(smark)
+
+		return 0, nil, false
 	}
 
 	top := yPos + curY
 	totalH := cblock.height
 	if totalH <= 0 {
-		return 0, nil
+		if parent != nil {
+			parent.children = append(parent.children, cblock)
+		}
+
+		return 0, nil, false
 	}
 
 	// Balanced auto-height: even split of the strip. When maxColH is finite
@@ -684,6 +770,11 @@ func (e *engine) placeMulticolAnonColumns(
 	bandH := totalH / float64(nCols)
 	if !balance && maxColH > 0 {
 		bandH = maxColH
+	}
+	if canPageSnap && maxColH > 0 && bandH > maxColH+1e-6 {
+		e.rollbackMulticolAnonBuild(opsStart, bmark, smark)
+
+		return 0, nil, true
 	}
 	if maxColH > 0 && bandH > maxColH {
 		bandH = maxColH
@@ -706,6 +797,14 @@ func (e *engine) placeMulticolAnonColumns(
 
 	if snapped, ok := snapAnonBandToLines(top, bandH, e.baselineScratch, nCols, style.fragmentation().Orphans, balance); ok {
 		bandH = snapped
+	}
+	if canPageSnap && maxColH > 0 && bandH > maxColH+1e-6 {
+		e.rollbackMulticolAnonBuild(opsStart, bmark, smark)
+
+		return 0, nil, true
+	}
+	if parent != nil {
+		parent.children = append(parent.children, cblock)
 	}
 
 	// Keep any bundled float box intact in column 0 so band cuts cannot slice it.
@@ -816,7 +915,18 @@ func (e *engine) placeMulticolAnonColumns(
 		occupied[i] = !math.IsInf(colMinY[i], 1)
 	}
 
-	return used, occupied
+	return used, occupied, false
+}
+
+// rollbackMulticolAnonBuild discards a speculative anonymous multicol build
+// before the caller retries it on the next page.
+func (e *engine) rollbackMulticolAnonBuild(opsStart int, bmark boxMark, smark styleMark) {
+	if len(e.ops) > opsStart {
+		e.ops = e.ops[:opsStart]
+	}
+
+	e.resetBoxes(bmark)
+	e.resetStyles(smark)
 }
 
 // measureMulticolItems measures each in-flow element child at the column width.

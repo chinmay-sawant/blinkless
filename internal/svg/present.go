@@ -58,6 +58,8 @@ func emulateMayRewrite(data []byte) bool {
 // emulatePresentation applies both emulations. It returns the input slice
 // when no tag changes.
 func emulatePresentation(data []byte) []byte {
+	data = emulateAutoStartReverseMarkers(data)
+
 	if !emulateMayRewrite(data) {
 		return data
 	}

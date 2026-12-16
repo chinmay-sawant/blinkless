@@ -131,6 +131,19 @@ func svgBakeDiffPixels(t *testing.T, first, second image.Image) int {
 	return diff
 }
 
+// svgBakeDiffOrResized is svgBakeDiffPixels for crispEdges: a crisp raster is
+// drawn at one pixel per CSS pixel, so its size differs from the supersampled
+// default and that size change counts as a difference.
+func svgBakeDiffOrResized(t *testing.T, first, second image.Image) int {
+	t.Helper()
+
+	if !first.Bounds().Eq(second.Bounds()) {
+		return first.Bounds().Dx()*first.Bounds().Dy() + 1
+	}
+
+	return svgBakeDiffPixels(t, first, second)
+}
+
 // TestBehaviorSvgBakeDasharrayDashesStroke is stroke-dasharray: the dashed
 // rect rasterizes with gaps while the solid one does not, so used pixels
 // differ. Reference: Chrome 143.0.7499.40 dashes the outline.

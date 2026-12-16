@@ -840,3 +840,16 @@ func (s clipPathShape) insetCornerContains(x, y, w, h float64) bool {
 
 	return true
 }
+
+// svgClipPathValueValid reports whether a clip-path declaration value parses:
+// none, a url() reference, or a basic shape.
+func svgClipPathValueValid(value string) bool {
+	lower := strings.ToLower(strings.TrimSpace(value))
+	if lower == "none" || (strings.HasPrefix(lower, "url(") && strings.HasSuffix(lower, ")")) {
+		return true
+	}
+
+	_, ok := parseClipPathShape(value, 16)
+
+	return ok
+}

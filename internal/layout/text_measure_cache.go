@@ -514,14 +514,21 @@ func (e *engine) measureRuneFaceUncached(curRune rune, sty *ResolvedStyle) float
 	}
 
 	size := sty.FontSize * e.scale
-	face := e.faceForRune(sty, curRune)
+	renderRune := curRune
+
+	if out, scale, active := synthesizeSmallCapsRune(sty, curRune); active {
+		renderRune = out
+		size *= scale
+	}
+
+	face := e.faceForRune(sty, renderRune)
 
 	if face == nil {
 		face = e.font
 	}
 
-	advance := scaledAdvance(face, size, curRune)
-	if em := emojiRunFor(sty, size).advance(curRune); em > advance {
+	advance := scaledAdvance(face, size, renderRune)
+	if em := emojiRunFor(sty, size).advance(renderRune); em > advance {
 		advance = em
 	}
 

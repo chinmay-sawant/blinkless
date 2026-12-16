@@ -33,6 +33,8 @@ type textMeasureDesc struct {
 	variations  string
 	emoji       string
 	opticalSize uint64
+	variantCaps string
+	synthCaps   bool
 	sizeBits    uint64
 	lsBits      uint64
 	wsBits      uint64
@@ -153,6 +155,8 @@ func measureStyleDescOf(sty *ResolvedStyle, primary *pdf.Font, sizeBits uint64) 
 		variations:  variations,
 		emoji:       sty.font().FontVariantEmoji,
 		opticalSize: opticalSize,
+		variantCaps: sty.font().FontVariantCaps,
+		synthCaps:   sty.font().FontSynthesisSmallCaps,
 		sizeBits:    sizeBits,
 		lsBits:      math.Float64bits(sty.inlineText().LetterSpacing),
 		wsBits:      math.Float64bits(sty.inlineText().WordSpacing),

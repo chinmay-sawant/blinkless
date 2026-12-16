@@ -11,8 +11,8 @@
   "summary": {
     "properties": 785,
     "by_status": {
-      "implemented": 777,
-      "intentionally ignored": 8,
+      "implemented": 778,
+      "intentionally ignored": 7,
       "partial": 0,
       "unsupported": 0
     },
@@ -17221,7 +17221,7 @@
         "auto | <custom-ident>"
       ],
       "limitations": [
-        "Engine returns a continuous display list with no paged renderer; named pages only select among @page rules at page breaks, so the declaration is ignored by design (paged-media noop)."
+        "Engine returns a continuous display list with no paged renderer. The used page name is resolved, inherited and exported as the pagination box PageName; the paged host picks the matching @page rule at page breaks."
       ],
       "source": [
         "internal/layout/style_properties.go"
@@ -17234,9 +17234,13 @@
         {
           "file": "internal/layout/page_named_test.go",
           "name": "TestPageNameInherits"
+        },
+        {
+          "file": "layout/pagination_meta_test.go",
+          "name": "TestDisplayListIncludePagination"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "draft",
       "upstream_syntax": "auto | <custom-ident>"
     },

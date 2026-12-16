@@ -63,6 +63,10 @@ func appendBorderLineOpsForSide(
 	dst []Op, posX, posY, boxW, boxH, width float64, style string,
 	red, green, blue float64, lineInset uint8,
 ) []Op {
+	if style == borderStyleDouble && width > 0 {
+		return appendDoubleBorderLineOpsForSide(dst, posX, posY, boxW, boxH, width, red, green, blue, lineInset)
+	}
+
 	start := len(dst)
 	dst = appendBorderLineOps(dst, posX, posY, boxW, boxH, width, style, red, green, blue)
 	if lineInset == 0 {
@@ -71,6 +75,71 @@ func appendBorderLineOpsForSide(
 
 	for idx := start; idx < len(dst); idx++ {
 		dst[idx].LineInset = lineInset
+	}
+
+	return dst
+}
+
+// appendDoubleBorderLineOpsForSide emits the two parallel strokes of a CSS
+// double border side. Each stroke and the gap between them take one third of
+// the declared border width, and the pair occupies the same inward border
+// strip as a solid stroke of that width.
+func appendDoubleBorderLineOpsForSide(
+	dst []Op, posX, posY, boxW, boxH, width float64,
+	red, green, blue float64, lineInset uint8,
+) []Op {
+	lineW := width / 3
+	if lineW <= 0 {
+		return dst
+	}
+
+	add := func(x, y, lineLen float64, horizontal bool) {
+		if lineLen <= 0 {
+			return
+		}
+
+		segW, segH := 0.0, lineLen
+		if horizontal {
+			segW, segH = lineLen, 0
+		}
+
+		dst = append(dst, Op{
+			Kind: OpLine, X: x, Y: y, W: segW, H: segH,
+			Width: lineW, R: red, G: green, B: blue,
+		})
+	}
+
+	switch lineInset {
+	case LineInsetTop:
+		lineLen := boxW - lineW
+		x0 := posX + lineW/2
+		add(x0, posY+lineW/2, lineLen, true)
+		add(x0, posY+width-lineW/2, lineLen, true)
+	case LineInsetRight:
+		lineLen := boxH - lineW
+		y0 := posY + lineW/2
+		add(posX-lineW/2, y0, lineLen, false)
+		add(posX-width+lineW/2, y0, lineLen, false)
+	case LineInsetBottom:
+		lineLen := boxW - lineW
+		x0 := posX + lineW/2
+		add(x0, posY-lineW/2, lineLen, true)
+		add(x0, posY-width+lineW/2, lineLen, true)
+	case LineInsetLeft:
+		lineLen := boxH - lineW
+		y0 := posY + lineW/2
+		add(posX+lineW/2, y0, lineLen, false)
+		add(posX+width-lineW/2, y0, lineLen, false)
+	default:
+		// Without a side mask the caller has already placed the line on the
+		// border edge; split along its thickness inward from the top or left.
+		if boxW > 0 && boxH == 0 {
+			add(posX+lineW/2, posY+lineW/2, boxW-lineW, true)
+			add(posX+lineW/2, posY+width-lineW/2, boxW-lineW, true)
+		} else if boxH > 0 && boxW == 0 {
+			add(posX+lineW/2, posY+lineW/2, boxH-lineW, false)
+			add(posX+width-lineW/2, posY+lineW/2, boxH-lineW, false)
+		}
 	}
 
 	return dst
@@ -132,6 +201,10 @@ func cappedDashSegments(length, step float64) int {
 // append: one line for solid styles, the dashed segment bound otherwise.
 // length is an upper bound on the painted edge length of that side.
 func borderSideOpCount(length, width float64, style string) int {
+	if style == borderStyleDouble {
+		return 2
+	}
+
 	if style != borderStyleDashed && style != borderStyleDotted {
 		return 1
 	}
@@ -380,7 +453,7 @@ func (e *engine) appendBorderOpsSides(
 // strip instead of straddling the border-box edge, so the authored stroke
 // width lands inside the box (Chrome's dotted geometry).
 func borderSideLineInset(mixed bool, style string, flag uint8) uint8 {
-	if mixed || isDashedOrDottedStyle(style) {
+	if mixed || isDashedOrDottedStyle(style) || style == borderStyleDouble {
 		return flag
 	}
 

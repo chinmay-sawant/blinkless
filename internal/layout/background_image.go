@@ -1,9 +1,7 @@
 package layout
 
 import (
-	"bytes"
 	"image"
-	"image/png"
 	"math"
 	"strconv"
 	"strings"
@@ -658,6 +656,26 @@ func tileBackgroundRepeat(
 	axisY := backgroundTileAxis(repeatY, destY, origin.y, origin.h, clip.y, clip.h, destH)
 	emitted := 0
 
+	// Repeated tiles share baseOp's payload pointer unless each gets its own
+	// extra: later passes (opacity folding, transforms, clip-path masks) write
+	// per-op payload fields. One slab holds all tile extras so a tile grid pays
+	// one allocation instead of one per tile. A single tile keeps sharing
+	// baseOp's extra because baseOp is not emitted anywhere else.
+	var (
+		tileExtras []opExtra
+		baseExtra  opExtra
+		perTile    bool
+	)
+	if axisX.count*axisY.count > 1 && baseOp.opExtra != nil && baseOp.opExtra != emptyExtra {
+		baseExtra = *baseOp.opExtra
+		perTile = true
+		tileCap := axisX.count * axisY.count
+		if tileCap > maxBackgroundTiles {
+			tileCap = maxBackgroundTiles
+		}
+		tileExtras = make([]opExtra, 0, tileCap)
+	}
+
 	for yi := range axisY.count {
 		for xi := range axisX.count {
 			if emitted >= maxBackgroundTiles {
@@ -665,6 +683,14 @@ func tileBackgroundRepeat(
 			}
 
 			op := baseOp
+			if perTile {
+				if len(tileExtras) < cap(tileExtras) {
+					tileExtras = append(tileExtras, baseExtra)
+					op.opExtra = &tileExtras[len(tileExtras)-1]
+				} else {
+					op.ownExtraCopy()
+				}
+			}
 			op.X = axisX.first + float64(xi)*axisX.step
 			op.W = axisX.size
 			op.Y = axisY.first + float64(yi)*axisY.step
@@ -826,13 +852,15 @@ func cropBackgroundImageOp(op *Op, origX, origY, origW, origH float64) {
 		copy(out.Pix[dstOff:dstOff+cropW*4], src.Pix[srcOff:srcOff+cropW*4])
 	}
 
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, out); err != nil {
+	data := encodeGradPNG(out)
+	if data == nil {
 		return
 	}
 
+	// Callers pass an op whose payload is owned by this tile (tileBackgroundRepeat
+	// gives multi-tile grids one extra each, and nil/emptyExtra detaches on write).
 	op.IsJPEG = false
-	op.setImage(buf.Bytes(), cropW, cropH, "")
+	op.setImage(data, cropW, cropH, "")
 }
 
 // backgroundImageSrc returns the fetch target for a layer. Accepts url("x"),

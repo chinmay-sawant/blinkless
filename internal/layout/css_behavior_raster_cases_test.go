@@ -66,7 +66,7 @@ func TestBehaviorSvgRasterShapeRenderingCrispEdgesSnapsRect(t *testing.T) {
 		t.Errorf("serialized SVG lacks baked shape-rendering, got %s", serialized)
 	}
 
-	diff := svgBakeDiffPixels(t, soft, crisp)
+	diff := svgBakeDiffOrResized(t, soft, crisp)
 	t.Logf("shape-rendering raster diff pixels = %d", diff)
 
 	if diff == 0 {

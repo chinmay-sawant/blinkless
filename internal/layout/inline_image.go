@@ -87,5 +87,5 @@ func (e *engine) paintInlineImageItem(item *inlineItem, leftX, top, imgX, imgY, 
 
 	e.add((Op{
 		Kind: OpImage, X: fitX, Y: fitY, W: fitW, H: fitH, IsJPEG: isJPEG,
-	}).withImage(imgData, pixW, pixH, item.alt).withImageRendering(sty.images().ImageRendering))
+	}).withImage(imgData, pixW, pixH, item.alt).withImageRendering(item.imgRef.rendering(sty.images().ImageRendering)))
 }

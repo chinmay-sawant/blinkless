@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chinmay-sawant/blinkless/internal/css"
+	"github.com/chinmay-sawant/blinkless/internal/html"
 	"github.com/chinmay-sawant/blinkless/internal/svg"
 )
 
@@ -137,4 +138,73 @@ func TestBehaviorLinkParametersParsing(t *testing.T) {
 			t.Errorf("parseLinkParameters(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
 		}
 	}
+}
+
+// TestBehaviorLinkParametersAnchorMetadata proves row 365's valid syntax is
+// parsed to its canonical parameter list while the anchor keeps its fragment
+// href. The old invalid "link-parameters: payment" declaration must not set
+// metadata.
+func TestBehaviorLinkParametersAnchorMetadata(t *testing.T) {
+	t.Parallel()
+
+	root := mustParse(t, `<html><body>`+
+		`<a id="payment" href="#payment" style="link-parameters:param(--payment: paid)">Payment link</a>`+
+		`</body></html>`)
+
+	styles := resolveStyles(root, nil, "screen", 500, 800)
+	payment := linkParamAnchorStyle(root, styles)
+	if payment == nil {
+		t.Fatal("missing payment anchor style")
+	}
+
+	if got := payment.content().LinkParameters; got != "--payment\tpaid" {
+		t.Fatalf("link-parameters canonical = %q, want %q", got, "--payment\tpaid")
+	}
+
+	res, err := Layout(root, Options{Width: testViewport, Height: 800, Background: true})
+	if err != nil {
+		t.Fatalf("Layout: %v", err)
+	}
+
+	var found bool
+	for _, op := range opsOfKind(res, OpLinkURI) {
+		if op.URI == "#payment" {
+			found = true
+		}
+	}
+
+	if !found {
+		t.Fatal("anchor lost its #payment href under link-parameters")
+	}
+
+	invalid := mustParse(t, `<html><body>`+
+		`<a id="payment" href="#payment" style="link-parameters:payment;">Payment link</a>`+
+		`</body></html>`)
+	invalidStyles := resolveStyles(invalid, nil, "screen", 500, 800)
+	invalidPayment := linkParamAnchorStyle(invalid, invalidStyles)
+	if invalidPayment == nil {
+		t.Fatal("missing invalid-syntax anchor style")
+	}
+
+	if got := invalidPayment.content().LinkParameters; got != "" {
+		t.Fatalf("invalid link-parameters: payment set %q, want empty", got)
+	}
+}
+
+func linkParamAnchorStyle(root *html.Node, styles map[*html.Node]*ResolvedStyle) *ResolvedStyle {
+	var found *ResolvedStyle
+
+	var walk func(*html.Node)
+	walk = func(node *html.Node) {
+		if node.Type == html.ElementNode && node.Name == "a" && node.Attribute("id") == "payment" {
+			found = styles[node]
+		}
+
+		for _, child := range node.Children {
+			walk(child)
+		}
+	}
+	walk(root)
+
+	return found
 }

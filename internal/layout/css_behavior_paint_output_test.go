@@ -94,7 +94,7 @@ func TestPaintOutputShapeRenderingCrispSnapsRaster(t *testing.T) {
 	auto := svgBakeRaster(t, svgBakeSerialize(t, rect("")))
 	crisp := svgBakeRaster(t, serialized)
 
-	diff := svgBakeDiffPixels(t, auto, crisp)
+	diff := svgBakeDiffOrResized(t, auto, crisp)
 	t.Logf("shape-rendering raster diff pixels = %d", diff)
 
 	if diff == 0 {
