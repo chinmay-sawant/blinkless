@@ -23,6 +23,13 @@ func svgWantsCrisp(data []byte) bool {
 	return crispRE.Match(data)
 }
 
+// WantsCrispEdges reports whether the SVG source asks for crispEdges. Its
+// raster is drawn at one pixel per CSS pixel, so the painter must scale it
+// with nearest-neighbour sampling to keep the edges hard at any zoom.
+func WantsCrispEdges(data []byte) bool {
+	return svgWantsCrisp(data)
+}
+
 // crispScale returns the supersampling factor: 1 for crisp images, the
 // normal factor otherwise.
 func crispScale(data []byte, normal float64) float64 {

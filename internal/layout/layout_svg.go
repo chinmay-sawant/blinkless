@@ -36,6 +36,7 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 		ref.data, ref.w, ref.h = png, pw, ph
 		cache.put(key, png, pw, ph)
 	}
+	ref.crisp = svg.WantsCrispEdges(data)
 	boxNode.img = ref
 
 	size := e.usedInlineSVGSize(node, sty, ref)
@@ -71,7 +72,8 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 		opStart := len(e.ops)
 		e.add((Op{
 			Kind: OpImage, X: imgX, Y: imgY, W: size.w, H: size.h,
-		}).withImage(drawRef.data, drawRef.w, drawRef.h, "").withImageRendering(sty.images().ImageRendering))
+		}).withImage(drawRef.data, drawRef.w, drawRef.h, "").
+			withImageRendering(ref.rendering(sty.images().ImageRendering)))
 		e.prependChrome(opStart, boxNode, &sty, posX, posY, boxNode.w, boxNode.height)
 	}
 
@@ -2065,4 +2067,15 @@ func writeSVGMarkerShorthandAttr(b *bytes.Buffer, node *html.Node, value string,
 		b.WriteByte('"')
 		written.mark(prop)
 	}
+}
+
+// rendering picks the image-rendering keyword for the raster. A crisp SVG is
+// scaled with nearest-neighbour sampling unless the author chose a keyword,
+// so its hard edges survive any zoom.
+func (r *imageRef) rendering(keyword string) string {
+	if r != nil && r.crisp && (keyword == "" || keyword == imageRenderingAuto) {
+		return "pixelated"
+	}
+
+	return keyword
 }

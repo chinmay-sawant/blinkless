@@ -510,7 +510,7 @@ func (e *engine) paintReplacedImage(
 		W:      fitW,
 		H:      fitH,
 		IsJPEG: isJPEG,
-	}).withImage(imgData, pixW, pixH, alt).withImageRendering(sty.images().ImageRendering))
+	}).withImage(imgData, pixW, pixH, alt).withImageRendering(boxNode.img.rendering(sty.images().ImageRendering)))
 
 	if thumbImg {
 		e.emitThumbImageBottomSeparator(sty, posX, posY, size.w, size.h)

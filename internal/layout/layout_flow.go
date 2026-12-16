@@ -68,6 +68,9 @@ type imageRef struct {
 	data       []byte
 	w, h       int
 	isJPEG     bool
+	// crisp marks an inline SVG raster drawn at one pixel per CSS pixel for
+	// shape-rendering: crispEdges; the painter scales it with nearest sampling.
+	crisp bool
 	// crops caches encoded border-image slice PNGs keyed by source rect so one
 	// element's slices are encoded once per Layout run instead of once per
 	// consumer. The ref is engine-local and layout runs single-goroutine.
