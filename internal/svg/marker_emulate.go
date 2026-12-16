@@ -302,8 +302,8 @@ func emulateCloneMarkerContent(data []byte, rotate string, refs map[string]strin
 }
 
 func emulateRotateShapeAttrs(attrs []emulateAttr, rotate string) []emulateAttr {
-	out := make([]emulateAttr, len(attrs))
-	copy(out, attrs)
+	out := make([]emulateAttr, 0, len(attrs)+1)
+	out = append(out, attrs...)
 
 	for i := range out {
 		if !strings.EqualFold(out[i].name, "transform") {

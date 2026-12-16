@@ -37,7 +37,7 @@ body { margin: 0 }
 	return res
 }
 
-func multicolAnonPageSnapTextOps(t *testing.T, res *Result) ([]string, []float64) {
+func multicolAnonPageSnapTextOps(t *testing.T, res *Result) []float64 {
 	t.Helper()
 
 	var got []string
@@ -65,7 +65,7 @@ func multicolAnonPageSnapTextOps(t *testing.T, res *Result) ([]string, []float64
 		t.Fatalf("got %d text ops %q, want a balanced multi-line strip", len(got), got)
 	}
 
-	return got, ys
+	return ys
 }
 
 // TestMulticolAnonymousPageSnapKeepsAllLines covers an anonymous multicol
@@ -78,7 +78,7 @@ func TestMulticolAnonymousPageSnapKeepsAllLines(t *testing.T) {
 
 	const pageH = 120.0
 
-	_, ys := multicolAnonPageSnapTextOps(t, multicolAnonPageSnapResult(t, true))
+	ys := multicolAnonPageSnapTextOps(t, multicolAnonPageSnapResult(t, true))
 
 	for _, y := range ys {
 		if y < pageH-1e-6 {
@@ -96,7 +96,7 @@ func TestMulticolAnonymousContinuousIgnoresViewportHeight(t *testing.T) {
 
 	const pageH = 120.0
 
-	_, ys := multicolAnonPageSnapTextOps(t, multicolAnonPageSnapResult(t, false))
+	ys := multicolAnonPageSnapTextOps(t, multicolAnonPageSnapResult(t, false))
 
 	if len(ys) == 0 || ys[0] >= pageH {
 		t.Fatalf("continuous first baseline y=%.2f; want the strip to keep its normal position before %.1f", ys[0], pageH)

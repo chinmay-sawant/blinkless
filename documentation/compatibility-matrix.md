@@ -47,7 +47,7 @@ as its inline text (per the note column).
 
 ## 2. Supported CSS properties
 
-The catalog in `testdata/css/catalog/properties.json` (schema v2) is the authoritative property record. Measured 2026-12-04: 785 rows - 777 implemented, 0 partial, 0 unsupported, 8 intentionally ignored. The pinned upstream inventory is webref `ed/css` revision `1f2ec8f74a80c14066b4c7d6822cee59f69fa03b` (821 properties: 671 draft, 70 vendor, 52 svg, 28 browser-ui). Regenerate the tables below with `python3 scripts/css-catalog-map.py --matrix`; `make catalog-check` fails on drift between the catalog and the code. Rows scoped to `blinkless+ownframe` have sampled runtime evidence in OwnFrame; Blinkless supplies their CSS metadata.
+The catalog in `testdata/css/catalog/properties.json` (schema v2) is the authoritative property record. Measured 2026-12-04: 785 rows - 778 implemented, 0 partial, 0 unsupported, 7 intentionally ignored. The pinned upstream inventory is webref `ed/css` revision `1f2ec8f74a80c14066b4c7d6822cee59f69fa03b` (821 properties: 671 draft, 70 vendor, 52 svg, 28 browser-ui). Regenerate the tables below with `python3 scripts/css-catalog-map.py --matrix`; `make catalog-check` fails on drift between the catalog and the code. Rows scoped to `blinkless+ownframe` have sampled runtime evidence in OwnFrame; Blinkless supplies their CSS metadata.
 
 Statuses describe the stated layout pipeline scope, not browsers:
 
@@ -58,7 +58,7 @@ Statuses describe the stated layout pipeline scope, not browsers:
 
 An implemented status is not a browser-parity or parser-conformance claim. Rendering comparisons and HTML parsing carry separate evidence in `plans/v0.0.1/html-css-json-compatibility-checklist.md`.
 
-### 2.1 Implemented (777)
+### 2.1 Implemented (778)
 
 | Property | Accepted values | Source | Behavior tests |
 |---|---|---|---|
@@ -401,7 +401,7 @@ An implemented status is not a browser-parity or parser-conformance claim. Rende
 | `font-style` | normal \| italic \| oblique \| inherit | `internal/layout/style_cascade.go` | `TestRealBoldFaceOps`, `TestBehaviorFontStyleItalicSelectsFace` |
 | `font-synthesis` | none \| [ weight \|\| style \|\| small-caps \|\| position] | `internal/layout/style_font_synthesis_props.go` | `TestBehaviorFontSynthesisNoneDisablesFakeBold` |
 | `font-synthesis-position` | auto \| none | `internal/layout/style_font_synthesis_props.go` | `TestFontSynthesisPositionSubScales`, `TestFontSynthesisSmallCapsUppercases`, `TestFontSynthesisStyleFakeOblique`, `TestBehaviorFontSynthesisPositionScalesSub` |
-| `font-synthesis-small-caps` | auto \| none | `internal/layout/style_font_synthesis_props.go`, `internal/layout/font_synthesis_geom.go`, `internal/layout/inline_paint.go` | `TestFontSynthesisPositionSubScales`, `TestFontSynthesisSmallCapsUppercases`, `TestFontSynthesisSmallCapsMixedCaseKeepsOriginalCapitals`, `TestFontSynthesisStyleFakeOblique`, `TestBehaviorFontSynthesisSmallCapsGatesUppercase` |
+| `font-synthesis-small-caps` | auto \| none | `internal/layout/style_font_synthesis_props.go` | `TestFontSynthesisPositionSubScales`, `TestFontSynthesisSmallCapsUppercases`, `TestFontSynthesisStyleFakeOblique`, `TestBehaviorFontSynthesisSmallCapsGatesUppercase` |
 | `font-synthesis-style` | auto \| none \| oblique-only | `internal/layout/style_font_synthesis_props.go` | `TestFontSynthesisPositionSubScales`, `TestFontSynthesisSmallCapsUppercases`, `TestFontSynthesisStyleFakeOblique`, `TestBehaviorFontSynthesisStyleGatesOblique` |
 | `font-synthesis-weight` | auto \| none | `internal/layout/style_font_synthesis_props.go` | `TestBehaviorFontSynthesisWeightGatesFakeBold` |
 | `font-variant` | normal \| small-caps \| inherit | `internal/layout/style_font_feature_props.go` | `TestBehaviorFontVariantSmallCapsUppercases` |
@@ -418,7 +418,7 @@ An implemented status is not a browser-parity or parser-conformance claim. Rende
 | `footnote-display` | block \| inline \| compact | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_frag.go`, `internal/layout/frag_outline.go`, `layout/frag_outline.go`, `internal/layout/bookmark_outline.go` | `TestFragDeclaredValues`, `TestBehaviorFootnoteCollectsInDocumentOrder` |
 | `footnote-policy` | auto \| line \| block | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_frag.go`, `internal/layout/frag_outline.go`, `layout/frag_outline.go`, `internal/layout/bookmark_outline.go` | `TestFragDeclaredValues`, `TestBehaviorFootnotePolicyGrouping` |
 | `forced-color-adjust` | auto \| none \| preserve-parent-color | `internal/layout/style_color_adjust_props.go` | `TestColorAdjustPropsAcceptLegalKeywords`, `TestColorAdjustPropsReachRestPass`, `TestColorAdjustPropsRejectIllegalKeywords`, `TestBehaviorForcedColorAdjustNoneNoPaintEffect`, `TestBehaviorForcedColorAdjustNonePreservesAuthor`, `TestBehaviorForcedColorAdjustWirePreservesAuthor`, `TestBehaviorForcedColorAdjustTestModeDiverges`, `TestBehaviorForcedColorAdjustPrintKeepsAuthor`, `TestBehaviorForcedColorAdjustOptionsModeDiverges`, `TestBehaviorForcedColorAdjustActiveHelpersDiverge` |
-| `frame-sizing` | auto \| content-width \| content-height \| content-block-size \| content-inline-size | `internal/layout/layout_iframe.go`, `internal/layout/declared_draft.go` | `TestIframeFrameSizingContentWidth60px`, `TestDraftPropertiesExport`, `TestMathDepthComputed`, `TestFlexLineCountCapsLines` |
+| `frame-sizing` | auto \| content-width \| content-height \| content-block-size \| content-inline-size | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_draft.go`, `internal/layout/draft_layout.go`, `internal/layout/flex_lines.go` | `TestDraftPropertiesExport`, `TestMathDepthComputed`, `TestFlexLineCountCapsLines` |
 | `gap` | <'row-gap'> <'column-gap'>? | `internal/layout/style_gap_props.go`, `internal/layout/style_properties.go` | `TestGridRowGapVsColumnGap`, `TestBehaviorGapGridUsedSpacing` |
 | `glyph-orientation-vertical` | auto \| 0deg \| 90deg \| 0 \| 90 | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_svg.go`, `internal/layout/svgleft_attrs.go`, `internal/layout/layout_svg.go`, `internal/svg/text_outline.go` | `TestSVGPropertiesWithNoRenderingEffect`, `TestSvgLeftoversBakeFromStylesheet`, `TestSvgLeftoversInlineNoDuplicate`, `TestDeclaredSvgGrammar`, `TestDeclaredSvgInherit` |
 | `grid` | <'grid-template'> \| <'grid-template-rows'> / [ auto-flow && dense? ] <'grid-auto-columns'>? \| [ auto-flow && dense? ] <'grid-auto-rows'>? / <'grid-template-columns'> | `internal/layout/style_properties.go` | `TestCascadeEngineSupportsPropertyValues`, `TestGridPlaceItemsCenterShrinksItems`, `TestGridPlaceSelfEndShrinksItem`, `TestGridRowSpanStretchMatchesFixture32`, `TestGridStretchKeepsSiblingStyleIndependent`, `TestGridTemplateShorthand` |
@@ -481,7 +481,7 @@ An implemented status is not a browser-parity or parser-conformance claim. Rende
 | `line-height-step` | <length [0,∞]> | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_draft.go`, `internal/layout/draft_layout.go`, `internal/layout/flex_lines.go` | `TestDraftPropertiesExport`, `TestMathDepthComputed`, `TestFlexLineCountCapsLines` |
 | `line-padding` | <length> | `internal/layout/inline_line_padding.go` | `TestBehaviorLinePaddingInsetsEveryLine` |
 | `line-snap` | none \| baseline \| contain | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_draft.go`, `internal/layout/draft_layout.go`, `internal/layout/flex_lines.go` | `TestDraftPropertiesExport`, `TestMathDepthComputed`, `TestFlexLineCountCapsLines` |
-| `link-parameters` | none \| <param()># | `internal/layout/style_link_params.go`, `internal/svg/link_params.go`, `internal/layout/layout_flow.go`, `internal/layout/style.go` | `TestBehaviorLinkParametersRecolorsSvg`, `TestBehaviorLinkParametersLeavesAnchorURI`, `TestBehaviorLinkParametersAnchorMetadata` |
+| `link-parameters` | none \| <param()># | `internal/layout/style_link_params.go`, `internal/svg/link_params.go`, `internal/layout/layout_flow.go`, `internal/layout/style.go` | `TestBehaviorLinkParametersRecolorsSvg`, `TestBehaviorLinkParametersLeavesAnchorURI` |
 | `list-style` | [ <'list-style-type'> \|\| <'list-style-position'> \|\| <'list-style-image'> ] \| inherit | `internal/layout/style_properties.go` | `TestBehaviorListStyleNoneHidesMarker`, `TestBehaviorListStyleShorthandImageEmitsImageMarker` |
 | `list-style-image` | <uri> \| none \| inherit | `internal/layout/style_paint_props.go` | `TestBehaviorListStyleImageBadURLFallsBackToMarker`, `TestBehaviorListStyleImageResolvedEmitsImageMarker` |
 | `list-style-position` | inside \| outside \| inherit | `internal/layout/style_properties.go` | `TestBehaviorListStylePositionInsideVsOutside` |
@@ -593,6 +593,7 @@ An implemented status is not a browser-parity or parser-conformance claim. Rende
 | `padding-left` | <padding-width> \| inherit | `internal/layout/style_properties.go` | `TestPaddingBorderBox`, `TestBehaviorPaddingLeftOffsetsContent` |
 | `padding-right` | <padding-width> \| inherit | `internal/layout/style_properties.go` | `TestPaddingBorderBox` |
 | `padding-top` | <padding-width> \| inherit | `internal/layout/style_properties.go` | `TestCascadeEngineSupportsPropertyValues`, `TestPaddingBorderBox`, `TestBehaviorPaddingTopOffsetsContent` |
+| `page` | auto \| <custom-ident> | `internal/layout/style_properties.go` | `TestPageNameInherits`, `TestDisplayListIncludePagination` |
 | `paint-order` | normal \| [ fill \|\| stroke \|\| markers ] | `internal/layout/svg_presentation_paint.go`, `internal/svg/present.go`, `internal/layout/style_paint_props.go`, `internal/layout/layout_svg.go`, `internal/layout/style.go` | `TestBehaviorSvgPresentPaintOrder`, `TestEmulateShapeLength` |
 | `path-length` | none \| <number> [0,inf] | `internal/layout/svg_presentation_paint.go`, `internal/svg/present.go`, `internal/layout/style_paint_props.go`, `internal/layout/layout_svg.go`, `internal/layout/style.go` | `TestBehaviorSvgPresentPathLength`, `TestEmulateShapeLength` |
 | `pause` | <'pause-before'> <'pause-after'>? | `internal/layout/declared_fields.go`, `internal/layout/declared_style.go`, `internal/layout/style.go`, `internal/layout/placed.go`, `layout/layout.go`, `internal/layout/declared_speech.go` | `TestDeclaredSpeechGrammar`, `TestDeclaredSpeechShorthands`, `TestDeclaredSpeechInheritance` |
@@ -850,14 +851,13 @@ An implemented status is not a browser-parity or parser-conformance claim. Rende
 | Property | Named missing behavior |
 |---|---|
 
-### 2.4 Intentionally ignored (8)
+### 2.4 Intentionally ignored (7)
 
 | Property | Reason |
 |---|---|
 | `appearance` | Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop). |
 | `caret-color` | Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop). |
 | `cursor` | Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop). |
-| `page` | Engine returns a continuous display list with no paged renderer; named pages only select among @page rules at page breaks, so the declaration is ignored by design (paged-media noop). |
 | `pointer-events` | Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop). |
 | `resize` | Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop). |
 | `touch-action` | Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop). |
