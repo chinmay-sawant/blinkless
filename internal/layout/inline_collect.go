@@ -368,6 +368,8 @@ func (e *engine) collectInlineText(node *html.Node, sty *ResolvedStyle, out *[]i
 		e.collectWrappedTextPtr(node, sty, out)
 	}
 
+	e.splitTextSpacingTrim(out, start)
+
 	if !ctx.chromeApplies {
 		return
 	}
