@@ -225,6 +225,12 @@ func (e *engine) paintUncheckedCheckbox(geo checkboxGeometry) {
 func (e *engine) paintCheckboxWidget(
 	node *html.Node, style ResolvedStyle, leftX, topY, width, height float64,
 ) {
+	if style.appearanceNone() {
+		// Chrome draws no native box, dot or tick for appearance:none; the
+		// element is then only its authored background and border.
+		return
+	}
+
 	t := strings.ToLower(node.Attribute("type"))
 	isRadio := t == "radio"
 

@@ -47,6 +47,10 @@ func normalizeNavDeclared(prop, value string) (string, bool) {
 		return "", false
 	}
 
+	if out, ok, handled := normalizeUIDeclared(prop, text); handled {
+		return out, ok
+	}
+
 	if set, ok := navKeywordSets()[prop]; ok {
 		return navOneKeyword(text, set)
 	}

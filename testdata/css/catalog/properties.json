@@ -11,14 +11,14 @@
   "summary": {
     "properties": 785,
     "by_status": {
-      "implemented": 778,
-      "intentionally ignored": 7,
+      "implemented": 785,
+      "intentionally ignored": 0,
       "partial": 0,
       "unsupported": 0
     },
     "aliases": 38,
-    "engine_registered": 778,
-    "upstream_only": 7,
+    "engine_registered": 785,
+    "upstream_only": 0,
     "upstream": {
       "inventory": "webref-ed-css",
       "revision": "1f2ec8f74a80c14066b4c7d6822cee59f69fa03b",
@@ -2490,21 +2490,45 @@
     {
       "name": "appearance",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | auto | base | base-select | <compat-auto> | <compat-special>"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "Whether a form control draws its native look (none | auto | base | base-select | the legacy compat keywords). Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
+      "handlers": [
+        "applyDeclaredProps"
+      ],
       "tests": [
         {
           "file": "internal/layout/css_behavior_interaction_test.go",
           "name": "TestBehaviorAppearanceNoneKeepsRangeThumb"
+        },
+        {
+          "file": "internal/layout/css_behavior_interaction_test.go",
+          "name": "TestBehaviorAppearanceNoneDropsCheckboxAndRadio"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "none | auto | base | base-select | <compat-auto> | <compat-special>"
     },
@@ -6459,21 +6483,41 @@
     {
       "name": "caret-color",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | <color> [auto | <color>]?"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "The text caret color of an editable box (auto, one color, or a color pair). Inherits. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
+      "handlers": [
+        "applyDeclaredProps"
+      ],
       "tests": [
         {
           "file": "internal/layout/css_behavior_interaction_test.go",
           "name": "TestBehaviorCaretColorKeepsPaint"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "auto | <color> [auto | <color>]?"
     },
@@ -9139,21 +9183,41 @@
     {
       "name": "cursor",
       "aliases": [],
-      "values": [],
+      "values": [
+        "[ [<uri> ,]* [ auto | crosshair | default | pointer | move | e-resize | ne-resize | nw-resize | n-resize | se-resize | sw-resize | s-resize | w-resize | text | wait | help | progress ] ] | inherit"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "The pointer shape over the box: an optional list of url() or image-set() images with a hotspot, then a keyword. Inherits. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
+      "handlers": [
+        "applyDeclaredProps"
+      ],
       "tests": [
         {
           "file": "internal/layout/css_behavior_interaction_test.go",
           "name": "TestBehaviorCursorPointerKeepsPaint"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "[ [<uri> ,]* [ auto | crosshair | default | pointer | move | e-resize | ne-resize | nw-resize | n-resize | se-resize | sw-resize | s-resize | w-resize | text | wait | help | progress ] ] | inherit"
     },
@@ -17616,21 +17680,41 @@
     {
       "name": "pointer-events",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | bounding-box | visiblePainted | visibleFill | visibleStroke | visible | painted | fill | stroke | all | none"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "Whether the box is a pointer target (auto | none | the SVG keywords | bounding-box). Inherits. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
+      "handlers": [
+        "applyDeclaredProps"
+      ],
       "tests": [
         {
           "file": "internal/layout/css_behavior_interaction_test.go",
           "name": "TestBehaviorPointerEventsNoneKeepsPaint"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "auto | bounding-box | visiblePainted | visibleFill | visibleStroke | visible | painted | fill | stroke | all | none"
     },
@@ -18195,21 +18279,41 @@
     {
       "name": "resize",
       "aliases": [],
-      "values": [],
+      "values": [
+        "none | both | horizontal | vertical | block | inline"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "Whether the user can resize the box, and along which axis. Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
+      "handlers": [
+        "applyDeclaredProps"
+      ],
       "tests": [
         {
           "file": "internal/layout/css_behavior_interaction_test.go",
           "name": "TestBehaviorResizeBothKeepsPaint"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "none | both | horizontal | vertical | block | inline"
     },
@@ -24335,16 +24439,37 @@
     {
       "name": "touch-action",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | none | [ [ pan-x | pan-left | pan-right ] || [ pan-y | pan-up | pan-down ] || pinch-zoom ] | manipulation"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "Which touch gestures the box handles (auto | none | manipulation | pan-* and pinch-zoom). Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
-      "tests": [],
-      "status": "intentionally ignored",
+      "handlers": [
+        "applyDeclaredProps"
+      ],
+      "tests": [
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
+        }
+      ],
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "auto | none | [ [ pan-x | pan-left | pan-right ] || [ pan-y | pan-up | pan-down ] || pinch-zoom ] | manipulation"
     },
@@ -24827,21 +24952,41 @@
     {
       "name": "user-select",
       "aliases": [],
-      "values": [],
+      "values": [
+        "auto | text | none | contain | all"
+      ],
       "limitations": [
-        "Print engine has no pointer, caret, or form chrome; declaration is ignored by design (print-noop)."
+        "Whether the user can select the box's text (auto | text | none | contain | all). Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -webkit-appearance:none) removes the checkbox box, tick and radio dot the engine paints, as Chrome does; the element keeps its size, background and border. The range thumb is still painted, which matches Chrome, and the engine paints no select arrow, so none | auto change nothing else. A host with a pointer can read the value from Box.Declared."
       ],
       "source": [
-        "testdata/css/catalog/upstream/webref-ed-css-1f2ec8f.json"
+        "internal/layout/declared_fields.go",
+        "internal/layout/declared_style.go",
+        "internal/layout/declared_ui.go",
+        "internal/layout/declared_nav.go",
+        "layout/layout.go"
       ],
-      "handlers": [],
+      "handlers": [
+        "applyDeclaredProps"
+      ],
       "tests": [
         {
           "file": "internal/layout/css_behavior_interaction_test.go",
           "name": "TestBehaviorUserSelectNoneKeepsPaint"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIGrammar"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIInheritance"
+        },
+        {
+          "file": "layout/declared_ui_test.go",
+          "name": "TestDeclaredUIKeywordsReset"
         }
       ],
-      "status": "intentionally ignored",
+      "status": "implemented",
       "upstream_class": "browser-ui",
       "upstream_syntax": "auto | text | none | contain | all"
     },
