@@ -79,3 +79,8 @@ frontend/node_modules/
 # Local git worktrees created for parallel agent sessions.
 .worktrees/
 
+
+# tools/benchmarks scratch: the Lightning CSS clone, its cargo target, dumped
+# fixtures and pprof files. Committed inputs live in tools/benchmarks/assets/.
+tools/benchmarks/.work/
+tools/benchmarks/*.prof
