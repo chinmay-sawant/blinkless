@@ -101,6 +101,19 @@ func parseSelectorCtx(str string, insideHas bool) (Selector, bool) {
 	}
 
 	parts := splitSelectorChain(str)
+
+	// Size Parts once: SelectorPart is large, so growing it 1, 2, 4 copies a
+	// lot of memory for the common two- and three-compound selector.
+	compounds := 0
+
+	for _, ch := range parts {
+		if !isChainSeparator(ch) {
+			compounds++
+		}
+	}
+
+	sel.Parts = make([]SelectorPart, 0, compounds)
+
 	for idx, ch := range parts {
 		if isChainSeparator(ch) {
 			continue

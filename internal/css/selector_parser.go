@@ -10,12 +10,24 @@ func parseSelector(s string) (Selector, bool) {
 	return parseSelectorCtx(s, false)
 }
 
+// tokenBuf accumulates one selector token. Unlike strings.Builder it keeps
+// its backing array across Reset, and String copies exactly once.
+type tokenBuf struct{ b []byte }
+
+func (t *tokenBuf) Len() int           { return len(t.b) }
+func (t *tokenBuf) Reset()             { t.b = t.b[:0] }
+func (t *tokenBuf) String() string     { return string(t.b) }
+func (t *tokenBuf) putByte(c byte)     { t.b = append(t.b, c) }
+func (t *tokenBuf) putString(s string) { t.b = append(t.b, s...) }
+
 // splitSelectorChain splits a selector into compounds and combinators, e.g.
 // ["div.a", ">", "p", " ", "span"].
 func splitSelectorChain(sel string) []string {
-	var out []string
+	out := make([]string, 0, 4)
 
-	var cur strings.Builder
+	// cur is reused across tokens: a strings.Builder would drop its buffer on
+	// every Reset and regrow it one byte at a time for the next token.
+	cur := tokenBuf{b: make([]byte, 0, 32)}
 
 	flush := func() {
 		if cur.Len() > 0 {
@@ -46,12 +58,12 @@ func splitSelectorChain(sel string) []string {
 		case '\\':
 			// escape: keep next char literally
 			if idx+1 < len(sel) {
-				cur.WriteByte(sel[idx+1])
+				cur.putByte(sel[idx+1])
 
 				idx++
 			}
 		default:
-			cur.WriteByte(cnt)
+			cur.putByte(cnt)
 		}
 	}
 
@@ -119,26 +131,26 @@ func findClosingBracket(sel string, idx int) int {
 // writeBracketLiteral keeps [attr] / [attr=value] inside the compound,
 // prefixed with '*' when the compound starts with the bracket. Returns the
 // index of the ']' (or the current idx when unterminated).
-func writeBracketLiteral(cur *strings.Builder, out []string, sel string, idx int) int {
+func writeBracketLiteral(cur *tokenBuf, out []string, sel string, idx int) int {
 	end := findClosingBracket(sel, idx)
 	if end < 0 {
-		cur.WriteByte('[')
+		cur.putByte('[')
 
 		return idx
 	}
 
 	writeStarPrefix(cur, out)
-	cur.WriteString(sel[idx : end+1])
+	cur.putString(sel[idx : end+1])
 
 	return end
 }
 
 // writeStarPrefix prefixes the current compound with '*' when it starts at a
 // compound boundary (fresh compound after a combinator or list start).
-func writeStarPrefix(cur *strings.Builder, out []string) {
+func writeStarPrefix(cur *tokenBuf, out []string) {
 	if cur.Len() == 0 && (len(out) == 0 || out[len(out)-1] == " " ||
 		out[len(out)-1] == ">" || out[len(out)-1] == "+" || out[len(out)-1] == "~") {
-		cur.WriteByte('*')
+		cur.putByte('*')
 	}
 }
 
@@ -148,7 +160,7 @@ func writeStarPrefix(cur *strings.Builder, out []string) {
 // leave a bare host selector (Vector print `p::before{width:120pt}` became
 // `p{width:120pt}` and crushed wiki body columns). Returns the index of the
 // character after the pseudo (the caller's loop applies the final -1/+1).
-func writePseudoLiteral(cur *strings.Builder, out []string, sel string, idx int) int {
+func writePseudoLiteral(cur *tokenBuf, out []string, sel string, idx int) int {
 	writeStarPrefix(cur, out)
 
 	start := idx
@@ -163,12 +175,12 @@ func writePseudoLiteral(cur *strings.Builder, out []string, sel string, idx int)
 		if sel[idx] == '(' {
 			_, end, ok := takeParenArg(sel, idx)
 			if ok {
-				cur.WriteString(sel[start:end])
+				cur.putString(sel[start:end])
 
 				return end - 1
 			}
 
-			cur.WriteString(sel[start:])
+			cur.putString(sel[start:])
 
 			return len(sel) - 1
 		}
@@ -176,7 +188,7 @@ func writePseudoLiteral(cur *strings.Builder, out []string, sel string, idx int)
 		idx++
 	}
 
-	cur.WriteString(sel[start:idx])
+	cur.putString(sel[start:idx])
 
 	return idx - 1
 }

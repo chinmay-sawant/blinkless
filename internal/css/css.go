@@ -1213,7 +1213,14 @@ func splitTopLevel(str string, sep byte) []string {
 // splitTopLevelCapped splits on sep outside parens, brackets and quotes. When
 // limit > 0, returns ok=false as soon as more than limit parts are seen.
 func splitTopLevelCapped(str string, sep byte, limit int) ([]string, bool) {
-	var out []string
+	// Count separators first (vectorized) so out is sized once. Separators
+	// inside parens or quotes make this an over-estimate, never an under.
+	size := strings.Count(str, string(sep)) + 1
+	if limit > 0 && size > limit+1 {
+		size = limit + 1
+	}
+
+	out := make([]string, 0, size)
 
 	depth := 0
 	start := 0
