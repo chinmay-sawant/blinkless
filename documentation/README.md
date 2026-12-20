@@ -18,6 +18,7 @@ Start with [getting-started.md](getting-started.md) and [overview.md](overview.m
 | [scrolling.md](scrolling.md) | Viewport sticky geometry and height media queries |
 | [fonts.md](fonts.md) | Bundled faces, `@font-face`, shaping |
 | [deferred.md](deferred.md) | CSS that is still out of scope |
+| [benchmarks.md](benchmarks.md) | Parse speed, memory and property support against Lightning CSS |
 | [architecture.md](architecture.md) | Package map |
 
 ## Site data
