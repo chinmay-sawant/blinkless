@@ -40,7 +40,7 @@ blinkless is faster.
 | medium (65 KB) | 1.08 ms | 0.84 ms | 1.30x faster |
 | large (260 KB) | 5.50 ms | 3.46 ms | 1.59x faster |
 | conditional-run (102 KB) | 1.52 ms | 1.08 ms | 1.41x faster |
-| bootstrap-4.css (200 KB) | 2.47 ms | 3.64 ms | 1.47x slower |
+| bootstrap-4.css (200 KB) | 2.47 ms | 3.64 ms | 1.47x slower (fixed below) |
 | animate.css (95 KB) | 0.90 ms | 0.89 ms | 1.01x (tie) |
 
 ### Memory per parse (first measurement, before the speedups below)
@@ -97,7 +97,7 @@ the layout engine acts on it. Lightning CSS counts a property it parses into a
 typed value that it can minify and prefix. Lightning CSS still passes unknown
 properties through untouched.
 
-### Why blinkless is slower on bootstrap-4
+### Why blinkless was slower on bootstrap-4 (profile of the first measurement)
 
 Bootstrap 4 is mostly selectors: long descendant chains, many classes and
 pseudo-classes per rule. blinkless parses every selector into a structure while
@@ -123,10 +123,9 @@ Allocation profile (629,000 objects across 20 parses): selector parsing makes
 | `selector_parser.go:270` | 13% | `part.Classes = append(...)` starts from a nil slice for every compound |
 | `selector_parser.go:118` | 25% of bytes | `sel.Parts = append(...)` grows a slice per selector |
 
-animate.css is mostly keyframes with few selectors, which is why blinkless ties
-Lightning CSS there and loses on bootstrap. The cheap fixes are to pre-size the
-builder and the two slices, and to split selectors without copying. No fix has
-been made or measured yet, so the size of the gain is unknown.
+animate.css is mostly keyframes with few selectors, which is why blinkless tied
+Lightning CSS there and lost on bootstrap. The fixes that followed are listed
+below, with the results.
 
 ### What changed after the profile
 
@@ -134,15 +133,17 @@ All edits are in `internal/css`:
 
 | Change | Where |
 |---|---|
-| Reuse one byte buffer for selector tokens instead of a `strings.Builder` that was reset (and regrown byte by byte) for every token | `selector_parser.go` (`tokenBuf`) |
-| Size `sel.Parts` once from the compound count | `has.go` (`parseSelectorCtx`) |
-| Size the split result once from a separator count | `css.go` (`splitTopLevelCapped`) |
 | Pass `SelectorPart` (136 bytes) by pointer through the compound helpers instead of copying it in and out of every call | `selector_parser.go` (`parseCompound*`, `append*Pseudo`) |
-| Return a selector token as a slice of the source when it was written verbatim, and copy only when an escape or `*` prefix changed it | `selector_parser.go` (`tokenBuf.token`) |
+| Record a selector token as a range into the selector text, and fall back to a byte buffer only for escapes and the added `*` prefix, so verbatim tokens cost no allocation and no copy | `selector_parser.go` (`tokenBuf`) |
+| Keep the token list in a stack array in the caller | `has.go` (`parseSelectorCtx`), `selector_parser.go` (`splitSelectorChainInto`) |
+| Size `sel.Parts` once from the compound count; size the split result once from a separator count | `has.go`, `css.go` (`splitTopLevelCapped`) |
+| Skip the comma split for a selector list that has no comma | `css.go` (`parseSelectorListCapped`) |
 | Remove a second specificity pass over every parsed selector | `css.go` (`parseSelectorListCapped`) |
 | Skip plain text with a 256-entry byte table instead of a `switch` per byte | `css.go` (`splitTopLevelCapped`, `takeBlock`, `findBlock`, `stripComments`) |
 
-Bootstrap 4.6.2, median of 5 runs of `BenchmarkParse`, same machine:
+Bootstrap 4.6.2, median of 5 runs of `BenchmarkParse`, same machine, taken one
+change at a time while working. These runs were not back to back with master,
+so use the A/B table further down for the headline:
 
 | Step | Time per parse | Allocations |
 |---|---|---|
@@ -152,31 +153,10 @@ Bootstrap 4.6.2, median of 5 runs of `BenchmarkParse`, same machine:
 | Table split, no duplicate specificity | 3.25 ms | 28,633 |
 | Token slices instead of copies | 3.13 ms | 24,596 |
 | Byte-table block scanners | 2.87 ms | 24,596 |
+| Range-based tokens, stack token list, no split for one selector | 2.43 ms | 16,611 |
 
-The "Start" row above came from a single run on a busier machine. The clean
-back-to-back comparison below is the one to quote: Bootstrap goes from 3.60 ms
-to 2.77 ms (23% faster) with 24% fewer allocations. Keeping the token buffer on the
-stack did not help (it still escaped to the heap), so that edit was dropped.
-
-### Current results (after the speedups)
-
-Same method as above, from one `lightningcss/run.sh` run. Time is the loop
-average per parse. The multiplier is Lightning CSS divided by blinkless for
-time and bytes, and blinkless divided by Lightning CSS for allocation count.
-
-| Fixture | Time (LCSS / blinkless) | Multiplier | Bytes (LCSS / blinkless) | Multiplier | Allocations (LCSS / blinkless) | Multiplier |
-|---|---|---|---|---|---|---|
-| small | 9.06 µs / 3.05 µs | 2.97x faster | 25.7 KB / 3.2 KB | 7.9x less | 38 / 32 | 1.2x fewer |
-| medium | 1.08 ms / 0.67 ms | 1.62x faster | 1.73 MB / 738 KB | 2.34x less | 2,912 / 6,917 | 2.38x more |
-| large | 4.51 ms / 2.97 ms | 1.52x faster | 6.90 MB / 3.16 MB | 2.18x less | 11,556 / 27,515 | 2.38x more |
-| conditional-run | 1.64 ms / 0.93 ms | 1.76x faster | 2.70 MB / 811 KB | 3.33x less | 5,387 / 9,229 | 1.71x more |
-| bootstrap-4.6.2 | 2.51 ms / 2.86 ms | 1.14x slower | 5.07 MB / 2.84 MB | 1.78x less | 8,473 / 24,597 | 2.90x more |
-| animate-4.1.1 | 0.93 ms / 0.66 ms | 1.40x faster | 1.32 MB / 728 KB | 1.81x less | 3,382 / 4,594 | 1.36x more |
-
-blinkless is still 1.14x slower on Bootstrap. It still makes 2.9x more
-allocations there: one `Classes` slice per class, one `Selector` and one token
-list per selector. Removing those means parsing selectors without the
-intermediate token list, which is a larger change than this pass.
+Keeping the token buffer on the stack did not help (it still escaped to the
+heap), so that edit was dropped.
 
 ### Old versus new, back to back
 
@@ -185,36 +165,64 @@ twice with 4 runs each (8 samples per fixture, median shown):
 
 | Fixture | Old (master) | New | Improvement | Allocations old / new |
 |---|---|---|---|---|
-| small | 3.8 µs | 3.1 µs | 1.23x (19% faster) | 34 / 32 |
-| medium | 820 µs | 678 µs | 1.21x (17%) | 7,828 / 6,917 |
-| large | 3.50 ms | 2.88 ms | 1.21x (18%) | 31,898 / 27,515 |
-| conditional-run | 1.09 ms | 0.93 ms | 1.17x (14%) | 10,755 / 9,229 |
-| bootstrap-4.6.2 | 3.60 ms | 2.77 ms | 1.30x (23%) | 32,293 / 24,596 |
-| animate-4.1.1 | 896 µs | 670 µs | 1.34x (25%) | 4,926 / 4,594 |
+| small | 3.8 µs | 2.9 µs | 1.34x (25% faster) | 34 / 24 (29% fewer) |
+| medium | 816 µs | 646 µs | 1.26x (21%) | 7,828 / 4,943 (37% fewer) |
+| large | 3.47 ms | 2.60 ms | 1.33x (25%) | 31,898 / 19,637 (38% fewer) |
+| conditional-run | 1.07 ms | 0.85 ms | 1.25x (20%) | 10,755 / 6,925 (36% fewer) |
+| bootstrap-4.6.2 | 3.51 ms | 2.51 ms | 1.40x (29%) | 32,293 / 16,610 (49% fewer) |
+| animate-4.1.1 | 884 µs | 650 µs | 1.36x (26%) | 4,926 / 4,242 (14% fewer) |
+
+### Current results against Lightning CSS
+
+Same method as the first measurement, from one `lightningcss/run.sh` run. Time
+is the loop average per parse. The multiplier is Lightning CSS divided by
+blinkless for time and bytes, and blinkless divided by Lightning CSS for
+allocation count.
+
+| Fixture | Time (LCSS / blinkless) | Multiplier | Bytes (LCSS / blinkless) | Multiplier | Allocations (LCSS / blinkless) | Multiplier |
+|---|---|---|---|---|---|---|
+| small | 9.14 µs / 2.84 µs | 3.21x faster | 25.7 KB / 2.9 KB | 8.8x less | 38 / 24 | 1.6x fewer |
+| medium | 1.09 ms / 0.60 ms | 1.81x faster | 1.73 MB / 654 KB | 2.64x less | 2,912 / 4,943 | 1.70x more |
+| large | 4.46 ms / 2.53 ms | 1.77x faster | 6.90 MB / 2.83 MB | 2.44x less | 11,556 / 19,638 | 1.70x more |
+| conditional-run | 1.63 ms / 0.86 ms | 1.91x faster | 2.70 MB / 725 KB | 3.73x less | 5,387 / 6,925 | 1.29x more |
+| bootstrap-4.6.2 | 2.51 ms / 2.39 ms | 1.05x faster | 5.07 MB / 2.47 MB | 2.05x less | 8,473 / 16,611 | 1.96x more |
+| animate-4.1.1 | 0.92 ms / 0.63 ms | 1.47x faster | 1.32 MB / 714 KB | 1.84x less | 3,382 / 4,242 | 1.25x more |
+
+blinkless is now ahead of Lightning CSS on every fixture, but only by about 5%
+on Bootstrap, which is within run-to-run noise (Lightning CSS measured 2.47 to
+2.60 ms across runs). Read it as level. It still makes about twice as many
+allocations on Bootstrap: one `Classes` slice per class and one `Parts` slice
+per selector.
 
 ### Did the speedups change what the parser produces?
 
-Two checks, old parser against new parser:
+Checks, old parser against new parser, rerun on the final code:
 
 - **Parse output:** every `.css` file and every `<style>` block in every HTML
   file in the repo (948 sources, including the Lightning CSS test files) was
   parsed by both, and the full structure was dumped field by field. The
-  dumps are byte-identical (6.8 MB; 21,581 combinators, 18,312 class lists,
-  2,238 pseudo-classes, 221 attribute selectors, 16,714 cached specificities).
-- **Rendered pixels:** the sibling `gowkhtmltopdf` image generator was built
-  twice, once against the master blinkless and once against this branch, and
-  rendered all 70 golden fixtures to PNG. 67 are byte-identical at full size.
-  Three (`fixture-56-architecture-diagram`, `fixture-60-implemented-props-a`,
-  `font-examples`) exceed the generator's size budget at full size in both
-  builds, so they were rendered at a smaller zoom instead and are also
-  byte-identical. No PNG differs.
+  dumps are byte-identical (6.8 MB).
+- **Adversarial selectors:** 6,041 selectors, each parsed on its own, covering
+  escapes, bare attribute selectors at the start of a compound, descendant and
+  other combinators, pseudo-classes and pseudo-elements, unbalanced brackets
+  and parentheses, and random fragments. 4,424 parse, 1,617 are rejected, and
+  both parsers agree on every one (2.2 MB of dumped structure, identical).
+- **Rendered pixels, golden fixtures:** the sibling `gowkhtmltopdf` image
+  generator was built twice, once against the master blinkless and once
+  against this branch, and rendered all 70 golden fixtures to PNG. 67 are
+  byte-identical at full size. Three (`fixture-56-architecture-diagram`,
+  `fixture-60-implemented-props-a`, `font-examples`) exceed the generator's
+  size budget at full size in both builds, so they were rendered at zoom 0.5
+  and 0.25 instead; every render that succeeds is byte-identical, and the one
+  that fails (`fixture-56` at 0.5) fails the same way in both.
+- **Rendered pixels, property sheets:** the 50 CSS property demo sheets
+  (`gowkhtmltopdf/testdata/properties/html`, rendered with the command in that
+  folder's README: `--font-path testdata/fonts/implemented-audit --width 794`)
+  are byte-identical between old and new, and byte-identical to the PNGs
+  already committed in `gowkhtmltopdf/testdata/properties/img` (50 of 50), so
+  regenerating them changes nothing.
+- **Fuzzing:** `FuzzParseCSS` and `FuzzMatchSelector`, 45 seconds each on the
+  final code (about 1.9 million executions), no failure.
 
-The 50 CSS property demo sheets (`gowkhtmltopdf/testdata/properties/html`,
-rendered with the command in that folder's README: `--font-path
-testdata/fonts/implemented-audit --width 794`) were rendered the same way. The
-old-parser PNGs, the new-parser PNGs and the PNGs already committed in
-`gowkhtmltopdf/testdata/properties/img` are all byte-identical (50 of 50), so
-regenerating them changes nothing.
-
-Both checks are one-off runs against scratch copies. They are not part of
+These checks are one-off runs against scratch copies. They are not part of
 `make test`.

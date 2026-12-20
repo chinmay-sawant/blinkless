@@ -1,14 +1,14 @@
 ## Summary
 
 - Add `tools/benchmarks`: a parse benchmark and memory probe for `css.Parse`, plus a script that runs it against Lightning CSS on identical bytes. Results and a profile are in `documentation/benchmarks.md`.
-- Use the profile to speed up selector parsing in `internal/css`: Bootstrap 4.6.2 parses 23% faster with 24% fewer allocations (3.60 ms to 2.77 ms, back-to-back A/B against master); the other fixtures gain 14% to 25%.
+- Use the profile to speed up selector parsing in `internal/css`: Bootstrap 4.6.2 parses 29% faster with 49% fewer allocations (3.51 ms to 2.51 ms, back-to-back A/B against master); the other fixtures gain 20% to 26%. blinkless now matches Lightning CSS on that file (2.39 ms against 2.51 ms) and is ahead on the rest.
 
 ---
 
 ## Motivation / context
 
 - Lightning CSS is the best-known fast CSS parser, and we had no like-for-like number. blinkless only needs the parsing half to compare, since it has no minifier.
-- The first comparison showed blinkless losing on Bootstrap 4 (1.47x slower) while winning on most other files. The profile pointed at selector tokenizing and at byte-by-byte scanners.
+- The first comparison showed blinkless losing on Bootstrap 4 (1.47x slower) while winning on most other files. The profile pointed at selector tokenizing, struct copying and byte-by-byte scanners.
 - Plans: none. Issues: see **Related issues**.
 
 ---
@@ -24,9 +24,9 @@
 
 ### internal/css
 
-- `selector_parser.go`: one reusable `tokenBuf` replaces a `strings.Builder` that was reset, and regrown byte by byte, for every selector token. A token that was written verbatim is returned as a slice of the selector instead of a copy. `SelectorPart` (136 bytes) is passed by pointer through the `parseCompound*` and `append*Pseudo` helpers instead of being copied in and out of each call.
-- `has.go` (`parseSelectorCtx`): size `sel.Parts` once from the compound count.
-- `css.go`: size the `splitTopLevelCapped` result once; remove a second specificity pass in `parseSelectorListCapped`; skip plain text with a byte table in `splitTopLevelCapped`, `takeBlock`, `findBlock` and `stripComments`.
+- `selector_parser.go`: a selector token is recorded as a range into the selector text, and a byte buffer is used only for escapes and the added `*` prefix, so verbatim tokens cost no allocation and no copy. `SelectorPart` (136 bytes) is passed by pointer through the `parseCompound*` and `append*Pseudo` helpers instead of being copied in and out of each call. `splitSelectorChainInto` lets the caller pass a scratch array.
+- `has.go` (`parseSelectorCtx`): token list in a stack array; `sel.Parts` sized once from the compound count.
+- `css.go`: size the `splitTopLevelCapped` result once; skip the comma split for a selector list with no comma; remove a second specificity pass in `parseSelectorListCapped`; skip plain text with a byte table in `splitTopLevelCapped`, `takeBlock`, `findBlock` and `stripComments`.
 
 ### Docs and ignore rules
 
@@ -39,9 +39,9 @@
 
 | Area | Impact |
 |------|--------|
-| **Performance** | Back-to-back A/B against master: Bootstrap 4.6.2 3.60 ms to 2.77 ms (23% faster), animate.css 0.90 ms to 0.67 ms (25%), the four generated fixtures 14% to 19%. Still 1.14x slower than Lightning CSS on Bootstrap; 1.4x to 3x faster on the other five. |
-| **Memory** | Bootstrap allocations 32,293 to 24,596, bytes 3.01 MB to 2.84 MB. |
-| **Behavior / correctness** | None intended. Same selectors come out; the changes are sizing, copying and scanning only. The existing css, layout and golden tests pass, and `FuzzParseCSS` and `FuzzMatchSelector` ran 30 s each without a failure. Old and new parsers give byte-identical parsed structures for 948 CSS sources in the repo, and the `gowkhtmltopdf` image generator renders 70 golden fixtures and 50 CSS property demo sheets to byte-identical PNGs with the old and the new parser (see the doc). |
+| **Performance** | Back-to-back A/B against master: Bootstrap 4.6.2 3.51 ms to 2.51 ms (29% faster), animate.css 0.88 ms to 0.65 ms (26%), the four generated fixtures 20% to 25%. Against Lightning CSS: level on Bootstrap (2.39 ms vs 2.51 ms, within noise), 1.5x to 3.2x faster on the other five. |
+| **Memory** | Bootstrap allocations 32,293 to 16,610 (49% fewer), bytes 3.01 MB to 2.47 MB. The other fixtures make 14% to 38% fewer allocations. |
+| **Behavior / correctness** | None intended. Same selectors come out; the changes are sizing, copying and scanning only. The existing css, layout and golden tests pass. Old and new parsers give byte-identical parsed structures for 948 CSS sources and 6,041 adversarial selectors, `FuzzParseCSS` and `FuzzMatchSelector` ran 45 s each without a failure, and the `gowkhtmltopdf` image generator renders 70 golden fixtures and 50 CSS property demo sheets to byte-identical PNGs with the old and the new parser (see the doc). |
 | **API / CLI** | None. |
 | **Dependencies** | None. Both new inputs are MIT and vendored as plain CSS files. |
 | **Binary size / build time** | None for the library. Repo grows by about 300 KB of CSS inputs. |
@@ -61,10 +61,9 @@
 - [x] `make test-quick` (no failing package)
 - [x] `make lint` (exit 0; the three gosec findings in the new harness are fixed or carry a written `nolint` reason)
 - [x] `make golden`
-- [x] Old vs new parse output identical on 948 CSS sources; 70 golden fixtures and the 50 CSS property demo sheets render to identical PNGs, and the 50 match the PNGs already committed in `gowkhtmltopdf` (3 of the golden fixtures at a lower zoom, because they exceed the engine's size budget at full size, in old and new alike)
-- [x] `go test -fuzz` for `FuzzParseCSS` and `FuzzMatchSelector`, 30 s each
-- [x] `make claim-scan`
-- [x] `tools/benchmarks/lightningcss/run.sh` end to end on a fresh clone
+- [x] Old vs new parse output identical on 948 CSS sources and on 6,041 adversarial selectors
+- [x] 70 golden fixtures and 50 CSS property demo sheets render to identical PNGs with old and new; the 50 sheets also match the PNGs already committed in `gowkhtmltopdf` (3 golden fixtures exceed the engine's size budget at full size in old and new alike, so they were compared at a lower zoom)
+- [x] `go test -fuzz` for `FuzzParseCSS` and `FuzzMatchSelector`, 45 s each
 - [ ] Full `make test` and `make test-race` (CI runs these; not run locally)
 
 ### Commands
@@ -83,8 +82,8 @@ tools/benchmarks/lightningcss/run.sh
 ```
 no visual surface changed
 
-bootstrap-4.6.2  lightning  ns_per_parse=2514201 allocs_per_parse=8473
-bootstrap-4.6.2  blinkless  ns_per_parse=2855515 allocs_per_parse=24597
+bootstrap-4.6.2  lightning  ns_per_parse=2513637 allocs_per_parse=8473
+bootstrap-4.6.2  blinkless  ns_per_parse=2389878 allocs_per_parse=16611
 ```
 
 ---
@@ -106,7 +105,7 @@ bootstrap-4.6.2  blinkless  ns_per_parse=2855515 allocs_per_parse=24597
 
 ## Follow-ups (out of scope)
 
-- Parse selectors without the intermediate token list, and give each compound one `Classes` slice sized up front, to cut the remaining allocations and close the last 1.14x Bootstrap gap.
+- Give each compound its `Classes` slice from one per-selector slab, and allocate `Parts` per selector list, to cut the remaining allocations (blinkless still makes about 2x Lightning CSS's on Bootstrap).
 - A `tailwind.css` fixture (needs a Tailwind build) and a Lightning CSS `transform` comparison (blinkless has no minifier).
 
 ---
@@ -116,10 +115,10 @@ bootstrap-4.6.2  blinkless  ns_per_parse=2855515 allocs_per_parse=24597
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
 | `.css` | 2 | 14404 | 0 |
-| `.go` | 4 | 279 | 61 |
-| `.md` | 5 | 380 | 0 |
+| `.go` | 4 | 332 | 68 |
+| `.md` | 5 | 387 | 0 |
 | `.rs` | 1 | 86 | 0 |
 | `.sh` | 1 | 43 | 0 |
 | `.txt` | 2 | 43 | 0 |
 | No extension | 1 | 5 | 0 |
-| **Total** | **16** | **15240** | **61** |
+| **Total** | **16** | **15300** | **68** |
