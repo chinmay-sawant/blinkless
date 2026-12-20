@@ -16,10 +16,11 @@ import (
 // converted with pxToPt before comparing, which is how Chrome reports it.
 // Reference browser for every case: Chrome 143.0.7499.40.
 //
-// Properties with no drawing-list consumer (pointer-events, cursor,
-// user-select, caret-color, resize, appearance) pin the current no-op
-// behavior with identical-geometry comparisons and are reported as
-// unobservable, never as failing tests.
+// Properties that paint nothing (pointer-events, cursor, user-select,
+// caret-color, resize, appearance) pin that the declaration leaves the
+// drawing list unchanged, with identical-geometry comparisons. The engine
+// still stores their values for the host and exports them as Box.Declared;
+// layout/declared_ui_test.go covers that.
 
 // behaviorInteractAssertSameOps asserts two results paint the same ops in the
 // same order: same kind, geometry, and text. Used to pin no-op behavior for
@@ -379,5 +380,35 @@ func TestBehaviorAccentColorTintsMeterFill(t *testing.T) {
 
 	if !saw {
 		t.Errorf("no meter fill with accent-color #3366cc")
+	}
+}
+
+// TestBehaviorAppearanceNoneDropsCheckboxAndRadio pins that appearance:none
+// (and -webkit-appearance:none) removes the engine-painted checkbox and radio
+// widget ops, while the default control and the range thumb are unchanged.
+// Reference: Chrome paints no native box or dot for appearance:none.
+func TestBehaviorAppearanceNoneDropsCheckboxAndRadio(t *testing.T) {
+	t.Parallel()
+
+	page := func(input, style string) *Result {
+		return layoutHTML(t, `<html style="margin:0"><body style="margin:0">`+
+			`<input `+input+` style="display:block;`+style+`"></body></html>`)
+	}
+
+	for _, input := range []string{`type="checkbox" checked`, `type="checkbox"`, `type="radio" checked`, `type="radio"`} {
+		plain := page(input, "")
+		none := page(input, "appearance:none")
+		webkit := page(input, "-webkit-appearance:none")
+		auto := page(input, "appearance:auto")
+
+		if len(plain.Ops) == 0 {
+			t.Fatalf("%s: default control painted no ops", input)
+		}
+
+		if len(none.Ops) != 0 || len(webkit.Ops) != 0 {
+			t.Errorf("%s: appearance:none ops = %d / %d, want 0", input, len(none.Ops), len(webkit.Ops))
+		}
+
+		behaviorInteractAssertSameOps(t, plain, auto)
 	}
 }

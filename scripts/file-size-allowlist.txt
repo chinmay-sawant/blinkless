@@ -14,7 +14,7 @@ internal/layout/inline_paint.go	2271
 internal/layout/layout.go	2789
 internal/layout/layout_svg.go	2068
 internal/layout/relayout_subtree.go	3433
-internal/layout/style_intern_gen.go	2013
+internal/layout/style_intern_gen.go	2020
 internal/layout/style_properties.go	2026
 internal/layout/style_value_accept.go	2129
 internal/layout/transform.go	2059

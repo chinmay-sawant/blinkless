@@ -46,6 +46,20 @@ type declaredStyle struct {
 	TextSizeAdjust string
 	// image-animation (nav).
 	ImageAnimation string
+	// appearance (nav).
+	Appearance string
+	// caret-color (nav).
+	CaretColor string
+	// cursor (nav).
+	Cursor string
+	// pointer-events (nav).
+	PointerEvents string
+	// resize (nav).
+	Resize string
+	// touch-action (nav).
+	TouchAction string
+	// user-select (nav).
+	UserSelect string
 	// reading-flow (read).
 	ReadingFlow string
 	// reading-order (read).
@@ -344,6 +358,13 @@ const (
 	declPropWebkitTextSizeAdjust      = "-webkit-text-size-adjust" //nolint:gosec // CSS property name, not a credential
 	declPropTextSizeAdjust            = "text-size-adjust"
 	declPropImageAnimation            = "image-animation"
+	declPropAppearance                = "appearance"
+	declPropCaretColor                = "caret-color"
+	declPropCursor                    = "cursor"
+	declPropPointerEvents             = "pointer-events"
+	declPropResize                    = "resize"
+	declPropTouchAction               = "touch-action"
+	declPropUserSelect                = "user-select"
 	declPropReadingFlow               = "reading-flow"
 	declPropReadingOrder              = "reading-order"
 	declPropOverlay                   = "overlay"
@@ -384,7 +405,7 @@ const (
 )
 
 // declaredPropCount is the number of stored properties.
-const declaredPropCount = 150
+const declaredPropCount = 157
 
 var cachedDeclaredPropNames = buildDeclaredPropNames()
 
@@ -432,6 +453,13 @@ func declaredNavNames() []string {
 		declPropWebkitTextSizeAdjust,
 		declPropTextSizeAdjust,
 		declPropImageAnimation,
+		declPropAppearance,
+		declPropCaretColor,
+		declPropCursor,
+		declPropPointerEvents,
+		declPropResize,
+		declPropTouchAction,
+		declPropUserSelect,
 	}
 }
 
@@ -510,6 +538,9 @@ func declaredFragNames() []string {
 var cachedDeclaredInheritedNames = append([]string{
 	declPropCaretAnimation,
 	declPropCaretShape,
+	declPropCaretColor,
+	declPropCursor,
+	declPropPointerEvents,
 	declPropWebkitTextSizeAdjust,
 	declPropTextSizeAdjust,
 	declPropImageAnimation,
@@ -528,7 +559,8 @@ func declaredInheritedNames() []string {
 // declaredInheritsByDefault reports whether prop inherits when unset.
 func declaredInheritsByDefault(prop string) bool {
 	switch prop {
-	case declPropCaretAnimation, declPropCaretShape, declPropWebkitTextSizeAdjust, declPropTextSizeAdjust,
+	case declPropCaretAnimation, declPropCaretShape, declPropCaretColor, declPropCursor, declPropPointerEvents,
+		declPropWebkitTextSizeAdjust, declPropTextSizeAdjust,
 		declPropImageAnimation, declPropTextRendering, declPropGlyphOrientationVertical,
 		declPropMarkerSide, declPropTextAnchor, declPropBlockEllipsis:
 		return true
@@ -545,7 +577,8 @@ func declaredGroupOf(prop string) string {
 		declPropSliderOrientation, declPropSpatialNavigationAction, declPropSpatialNavigationContain,
 		declPropSpatialNavigationFunction, declPropWindowDrag, declPropWillChange,
 		declPropWebkitAppearance, declPropWebkitUserSelect, declPropWebkitTextSizeAdjust,
-		declPropTextSizeAdjust, declPropImageAnimation:
+		declPropTextSizeAdjust, declPropImageAnimation, declPropAppearance, declPropCaretColor, declPropCursor,
+		declPropPointerEvents, declPropResize, declPropTouchAction, declPropUserSelect:
 		return declaredGroupNav
 	case declPropReadingFlow, declPropReadingOrder, declPropOverlay, declPropBackgroundAttachment,
 		declPropBackgroundTbd:
@@ -692,6 +725,28 @@ func declaredNavField3(store *declaredStyle, prop string) *string {
 		return &store.TextSizeAdjust
 	case declPropImageAnimation:
 		return &store.ImageAnimation
+	}
+
+	return declaredUIField(store, prop)
+}
+
+// declaredUIField returns the stored field of one user-interface property, or nil.
+func declaredUIField(store *declaredStyle, prop string) *string {
+	switch prop {
+	case declPropAppearance:
+		return &store.Appearance
+	case declPropCaretColor:
+		return &store.CaretColor
+	case declPropCursor:
+		return &store.Cursor
+	case declPropPointerEvents:
+		return &store.PointerEvents
+	case declPropResize:
+		return &store.Resize
+	case declPropTouchAction:
+		return &store.TouchAction
+	case declPropUserSelect:
+		return &store.UserSelect
 	}
 
 	return nil
