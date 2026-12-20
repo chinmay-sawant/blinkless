@@ -1,14 +1,14 @@
 ## Summary
 
 - Add `tools/benchmarks`: a parse benchmark and memory probe for `css.Parse`, plus a script that runs it against Lightning CSS on identical bytes. Results and a profile are in `documentation/benchmarks.md`.
-- Use the profile to speed up selector parsing in `internal/css`: Bootstrap 4.6.2 parses 10% faster with 11% fewer allocations.
+- Use the profile to speed up selector parsing in `internal/css`: Bootstrap 4.6.2 parses 28% faster with 24% fewer allocations (3.97 ms to 2.87 ms).
 
 ---
 
 ## Motivation / context
 
 - Lightning CSS is the best-known fast CSS parser, and we had no like-for-like number. blinkless only needs the parsing half to compare, since it has no minifier.
-- The first comparison showed blinkless losing on Bootstrap 4 (1.47x slower) while winning on most other files. The profile pointed at selector tokenizing.
+- The first comparison showed blinkless losing on Bootstrap 4 (1.47x slower) while winning on most other files. The profile pointed at selector tokenizing and at byte-by-byte scanners.
 - Plans: none. Issues: see **Related issues**.
 
 ---
@@ -24,9 +24,9 @@
 
 ### internal/css
 
-- `selector_parser.go`: one reusable `tokenBuf` replaces a `strings.Builder` that was reset, and regrown byte by byte, for every selector token.
+- `selector_parser.go`: one reusable `tokenBuf` replaces a `strings.Builder` that was reset, and regrown byte by byte, for every selector token. A token that was written verbatim is returned as a slice of the selector instead of a copy. `SelectorPart` (136 bytes) is passed by pointer through the `parseCompound*` and `append*Pseudo` helpers instead of being copied in and out of each call.
 - `has.go` (`parseSelectorCtx`): size `sel.Parts` once from the compound count.
-- `css.go` (`splitTopLevelCapped`): size the result once from a separator count.
+- `css.go`: size the `splitTopLevelCapped` result once; remove a second specificity pass in `parseSelectorListCapped`; skip plain text with a byte table in `splitTopLevelCapped`, `takeBlock`, `findBlock` and `stripComments`.
 
 ### Docs and ignore rules
 
@@ -39,9 +39,9 @@
 
 | Area | Impact |
 |------|--------|
-| **Performance** | Bootstrap 4.6.2 parse 3.97 ms to 3.57 ms. Still 1.35x slower than Lightning CSS on that file; blinkless is faster on 4 of the other 5 fixtures and ties animate.css. |
-| **Memory** | Bootstrap allocations 32,293 to 28,633, bytes 3.01 MB to 2.91 MB. |
-| **Behavior / correctness** | None intended. Same selectors come out; only slice and buffer sizing changed. |
+| **Performance** | Bootstrap 4.6.2 parse 3.97 ms to 2.87 ms. Still 1.14x slower than Lightning CSS on that file; blinkless is 1.4x to 3x faster on the other five fixtures. animate.css 0.88 ms to 0.66 ms. |
+| **Memory** | Bootstrap allocations 32,293 to 24,596, bytes 3.01 MB to 2.84 MB. |
+| **Behavior / correctness** | None intended. Same selectors come out; the changes are sizing, copying and scanning only. The existing css, layout and golden tests pass, and `FuzzParseCSS` and `FuzzMatchSelector` ran 30 s each without a failure. |
 | **API / CLI** | None. |
 | **Dependencies** | None. Both new inputs are MIT and vendored as plain CSS files. |
 | **Binary size / build time** | None for the library. Repo grows by about 300 KB of CSS inputs. |
@@ -61,6 +61,7 @@
 - [x] `make test-quick` (no failing package)
 - [x] `make lint` (exit 0; the three gosec findings in the new harness are fixed or carry a written `nolint` reason)
 - [x] `make golden`
+- [x] `go test -fuzz` for `FuzzParseCSS` and `FuzzMatchSelector`, 30 s each
 - [x] `make claim-scan`
 - [x] `tools/benchmarks/lightningcss/run.sh` end to end on a fresh clone
 - [ ] Full `make test` and `make test-race` (CI runs these; not run locally)
@@ -81,8 +82,8 @@ tools/benchmarks/lightningcss/run.sh
 ```
 no visual surface changed
 
-bootstrap-4.6.2  lightning  ns_per_parse=2602777 allocs_per_parse=8473
-bootstrap-4.6.2  blinkless  ns_per_parse=3525954 allocs_per_parse=28633
+bootstrap-4.6.2  lightning  ns_per_parse=2514201 allocs_per_parse=8473
+bootstrap-4.6.2  blinkless  ns_per_parse=2855515 allocs_per_parse=24597
 ```
 
 ---
@@ -104,7 +105,7 @@ bootstrap-4.6.2  blinkless  ns_per_parse=3525954 allocs_per_parse=28633
 
 ## Follow-ups (out of scope)
 
-- Parse selectors without the intermediate token list, to remove the per-token string copies and close the rest of the Bootstrap gap.
+- Parse selectors without the intermediate token list, and give each compound one `Classes` slice sized up front, to cut the remaining allocations and close the last 1.14x Bootstrap gap.
 - A `tailwind.css` fixture (needs a Tailwind build) and a Lightning CSS `transform` comparison (blinkless has no minifier).
 
 ---
@@ -114,10 +115,10 @@ bootstrap-4.6.2  blinkless  ns_per_parse=3525954 allocs_per_parse=28633
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
 | `.css` | 2 | 14404 | 0 |
-| `.go` | 4 | 177 | 14 |
-| `.md` | 5 | 313 | 0 |
+| `.go` | 4 | 279 | 61 |
+| `.md` | 5 | 336 | 0 |
 | `.rs` | 1 | 86 | 0 |
 | `.sh` | 1 | 43 | 0 |
 | `.txt` | 2 | 43 | 0 |
 | No extension | 1 | 5 | 0 |
-| **Total** | **16** | **15071** | **14** |
+| **Total** | **16** | **15196** | **61** |

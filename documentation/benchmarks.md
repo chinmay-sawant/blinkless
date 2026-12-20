@@ -29,7 +29,7 @@ Go 1.26, Rust 1.96, December 2026):
   none of its source or fixtures is committed; `run.sh` fetches it into the
   git-ignored `tools/benchmarks/.work/`.
 
-### Speed per parse
+### Speed per parse (first measurement, before the speedups below)
 
 The multiplier is Lightning CSS time divided by blinkless time. Above 1x means
 blinkless is faster.
@@ -43,7 +43,7 @@ blinkless is faster.
 | bootstrap-4.css (200 KB) | 2.47 ms | 3.64 ms | 1.47x slower |
 | animate.css (95 KB) | 0.90 ms | 0.89 ms | 1.01x (tie) |
 
-### Memory per parse
+### Memory per parse (first measurement, before the speedups below)
 
 For bytes allocated the multiplier is Lightning CSS divided by blinkless. For
 allocation count and RSS growth it is blinkless divided by Lightning CSS.
@@ -130,26 +130,48 @@ been made or measured yet, so the size of the gain is unknown.
 
 ### What changed after the profile
 
-Three small edits, all in `internal/css`:
+All edits are in `internal/css`:
 
 | Change | Where |
 |---|---|
-| Reuse one byte buffer for selector tokens instead of a `strings.Builder` that was reset (and regrown byte by byte) for every token | `selector_parser.go` (`tokenBuf`, `splitSelectorChain`) |
+| Reuse one byte buffer for selector tokens instead of a `strings.Builder` that was reset (and regrown byte by byte) for every token | `selector_parser.go` (`tokenBuf`) |
 | Size `sel.Parts` once from the compound count | `has.go` (`parseSelectorCtx`) |
 | Size the split result once from a separator count | `css.go` (`splitTopLevelCapped`) |
+| Pass `SelectorPart` (136 bytes) by pointer through the compound helpers instead of copying it in and out of every call | `selector_parser.go` (`parseCompound*`, `append*Pseudo`) |
+| Return a selector token as a slice of the source when it was written verbatim, and copy only when an escape or `*` prefix changed it | `selector_parser.go` (`tokenBuf.token`) |
+| Remove a second specificity pass over every parsed selector | `css.go` (`parseSelectorListCapped`) |
+| Skip plain text with a 256-entry byte table instead of a `switch` per byte | `css.go` (`splitTopLevelCapped`, `takeBlock`, `findBlock`, `stripComments`) |
 
-Bootstrap 4.6.2, same machine, same method (median of 5 for blinkless):
+Bootstrap 4.6.2, median of 5 runs of `BenchmarkParse`, same machine:
 
-| Measure | Before | After | Change |
-|---|---|---|---|
-| Time per parse | 3.97 ms | 3.57 ms | 10% faster |
-| Allocations | 32,293 | 28,633 | 11% fewer |
-| Bytes allocated | 3.01 MB | 2.91 MB | 3% fewer |
-| Versus Lightning CSS (2.47 to 2.60 ms) | 1.47x slower | 1.35x slower | gap narrowed |
+| Step | Time per parse | Allocations |
+|---|---|---|
+| Start | 3.97 ms | 32,293 |
+| Token buffer, pre-sized slices | 3.57 ms | 28,633 |
+| Parts by pointer | 3.37 ms | 28,633 |
+| Table split, no duplicate specificity | 3.25 ms | 28,633 |
+| Token slices instead of copies | 3.13 ms | 24,596 |
+| Byte-table block scanners | 2.87 ms | 24,596 |
 
-blinkless is still slower on this file. What is left is mostly one string copy
-per selector token, one `Classes` slice per class, and the `[]string` token list
-that `splitSelectorChain` returns. Removing those means parsing selectors
-without the intermediate token list, which is a larger change than this pass.
-Trying to keep the token buffer on the stack did not help (it still escaped to
-the heap), so that edit was dropped.
+That is 28% faster with 24% fewer allocations. Keeping the token buffer on the
+stack did not help (it still escaped to the heap), so that edit was dropped.
+
+### Current results (after the speedups)
+
+Same method as above, from one `lightningcss/run.sh` run. Time is the loop
+average per parse. The multiplier is Lightning CSS divided by blinkless for
+time and bytes, and blinkless divided by Lightning CSS for allocation count.
+
+| Fixture | Time (LCSS / blinkless) | Multiplier | Bytes (LCSS / blinkless) | Multiplier | Allocations (LCSS / blinkless) | Multiplier |
+|---|---|---|---|---|---|---|
+| small | 9.06 µs / 3.05 µs | 2.97x faster | 25.7 KB / 3.2 KB | 7.9x less | 38 / 32 | 1.2x fewer |
+| medium | 1.08 ms / 0.67 ms | 1.62x faster | 1.73 MB / 738 KB | 2.34x less | 2,912 / 6,917 | 2.38x more |
+| large | 4.51 ms / 2.97 ms | 1.52x faster | 6.90 MB / 3.16 MB | 2.18x less | 11,556 / 27,515 | 2.38x more |
+| conditional-run | 1.64 ms / 0.93 ms | 1.76x faster | 2.70 MB / 811 KB | 3.33x less | 5,387 / 9,229 | 1.71x more |
+| bootstrap-4.6.2 | 2.51 ms / 2.86 ms | 1.14x slower | 5.07 MB / 2.84 MB | 1.78x less | 8,473 / 24,597 | 2.90x more |
+| animate-4.1.1 | 0.93 ms / 0.66 ms | 1.40x faster | 1.32 MB / 728 KB | 1.81x less | 3,382 / 4,594 | 1.36x more |
+
+blinkless is still 1.14x slower on Bootstrap. It still makes 2.9x more
+allocations there: one `Classes` slice per class, one `Selector` and one token
+list per selector. Removing those means parsing selectors without the
+intermediate token list, which is a larger change than this pass.
