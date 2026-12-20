@@ -11,14 +11,29 @@ func parseSelector(s string) (Selector, bool) {
 }
 
 // tokenBuf accumulates one selector token. Unlike strings.Builder it keeps
-// its backing array across Reset, and String copies exactly once.
-type tokenBuf struct{ b []byte }
+// its backing array across Reset. start is the index in the selector where
+// the token began; token uses it to return a slice of the selector instead of
+// a copy when the token was written verbatim.
+type tokenBuf struct {
+	b     []byte
+	start int
+}
 
 func (t *tokenBuf) Len() int           { return len(t.b) }
 func (t *tokenBuf) Reset()             { t.b = t.b[:0] }
-func (t *tokenBuf) String() string     { return string(t.b) }
 func (t *tokenBuf) putByte(c byte)     { t.b = append(t.b, c) }
 func (t *tokenBuf) putString(s string) { t.b = append(t.b, s...) }
+
+// token returns the accumulated token. When it equals the selector text at
+// start (no escape removed, no '*' added), it returns that slice without
+// allocating; otherwise it copies.
+func (t *tokenBuf) token(sel string) string {
+	if end := t.start + len(t.b); t.start >= 0 && end <= len(sel) && sel[t.start:end] == string(t.b) {
+		return sel[t.start:end]
+	}
+
+	return string(t.b)
+}
 
 // splitSelectorChain splits a selector into compounds and combinators, e.g.
 // ["div.a", ">", "p", " ", "span"].
@@ -31,13 +46,17 @@ func splitSelectorChain(sel string) []string {
 
 	flush := func() {
 		if cur.Len() > 0 {
-			out = append(out, cur.String())
+			out = append(out, cur.token(sel))
 			cur.Reset()
 		}
 	}
 
 	for idx := 0; idx < len(sel); idx++ {
 		cnt := sel[idx]
+
+		if cur.Len() == 0 {
+			cur.start = idx
+		}
 
 		switch cnt {
 		case ' ', '\t', '\n', '\r':
@@ -212,13 +231,13 @@ func parseCompoundCtx(sel string, insideHas bool) (SelectorPart, bool) {
 	for idx < len(sel) {
 		switch sel[idx] {
 		case '#':
-			part, idx, valid = parseCompoundID(sel, part, idx)
+			idx, valid = parseCompoundID(sel, &part, idx)
 		case '.':
-			part, idx, valid = parseCompoundClass(sel, part, idx)
+			idx, valid = parseCompoundClass(sel, &part, idx)
 		case '[':
-			part, idx, valid = parseCompoundAttr(sel, part, idx)
+			idx, valid = parseCompoundAttr(sel, &part, idx)
 		case ':':
-			part, idx, valid = parseCompoundPseudo(sel, part, insideHas, idx)
+			idx, valid = parseCompoundPseudo(sel, &part, insideHas, idx)
 		default:
 			return SelectorPart{}, false
 		}
@@ -251,7 +270,7 @@ func parseCompoundTag(sel string) (string, int, bool) {
 	return tag, idx, true
 }
 
-func parseCompoundID(sel string, part SelectorPart, idx int) (SelectorPart, int, bool) {
+func parseCompoundID(sel string, part *SelectorPart, idx int) (int, bool) {
 	jdx := idx + 1
 	for jdx < len(sel) && !isCompoundBreak(sel[jdx]) {
 		jdx++
@@ -259,15 +278,15 @@ func parseCompoundID(sel string, part SelectorPart, idx int) (SelectorPart, int,
 
 	id := sel[idx+1 : jdx]
 	if !validIdent(id) {
-		return part, idx, false
+		return idx, false
 	}
 
 	part.ID = id
 
-	return part, jdx, true
+	return jdx, true
 }
 
-func parseCompoundClass(sel string, part SelectorPart, idx int) (SelectorPart, int, bool) {
+func parseCompoundClass(sel string, part *SelectorPart, idx int) (int, bool) {
 	jdx := idx + 1
 	for jdx < len(sel) && !isCompoundBreak(sel[jdx]) {
 		jdx++
@@ -276,35 +295,35 @@ func parseCompoundClass(sel string, part SelectorPart, idx int) (SelectorPart, i
 	if jdx > idx+1 {
 		cls := sel[idx+1 : jdx]
 		if !validIdent(cls) {
-			return part, idx, false
+			return idx, false
 		}
 
 		part.Classes = append(part.Classes, cls)
 	}
 
-	return part, jdx, true
+	return jdx, true
 }
 
-func parseCompoundAttr(sel string, part SelectorPart, idx int) (SelectorPart, int, bool) {
+func parseCompoundAttr(sel string, part *SelectorPart, idx int) (int, bool) {
 	end := findClosingBracket(sel, idx)
 	if end < 0 {
-		return part, idx, false
+		return idx, false
 	}
 
 	attr, ok := parseAttrSelector(sel[idx : end+1])
 	if !ok {
-		return part, idx, false
+		return idx, false
 	}
 
 	part.Attrs = append(part.Attrs, attr)
 
-	return part, end + 1, true
+	return end + 1, true
 }
 
 // parseCompoundPseudo parses one :pseudo or ::pseudo-element starting at idx
 // in sel and returns the updated part and the index of the next compound
 // break.
-func parseCompoundPseudo(sel string, part SelectorPart, insideHas bool, idx int) (SelectorPart, int, bool) {
+func parseCompoundPseudo(sel string, part *SelectorPart, insideHas bool, idx int) (int, bool) {
 	if idx+1 < len(sel) && sel[idx+1] == ':' {
 		return parsePseudoElement(sel, part, idx)
 	}
@@ -315,7 +334,7 @@ func parseCompoundPseudo(sel string, part SelectorPart, insideHas bool, idx int)
 // parsePseudoElement handles the ::pseudo-element form. Only ::before/::after
 // are supported; others reject the selector so declarations do not apply to
 // the host.
-func parsePseudoElement(sel string, part SelectorPart, idx int) (SelectorPart, int, bool) {
+func parsePseudoElement(sel string, part *SelectorPart, idx int) (int, bool) {
 	jdx := idx + doubleColonOffset
 	for jdx < len(sel) && sel[jdx] != '(' && !isCompoundBreak(sel[jdx]) {
 		jdx++
@@ -323,21 +342,21 @@ func parsePseudoElement(sel string, part SelectorPart, idx int) (SelectorPart, i
 
 	peVal := strings.ToLower(sel[idx+doubleColonOffset : jdx])
 	if peVal != pseudoElemBefore && peVal != pseudoElemAfter {
-		return part, idx, false
+		return idx, false
 	}
 
 	if jdx < len(sel) && sel[jdx] == '(' {
-		return part, idx, false
+		return idx, false
 	}
 
 	part.PseudoElement = peVal
 
-	return part, jdx, true
+	return jdx, true
 }
 
 // parsePseudoClass handles the :pseudo-class form (including CSS2
 // single-colon :before/:after).
-func parsePseudoClass(sel string, part SelectorPart, insideHas bool, idx int) (SelectorPart, int, bool) {
+func parsePseudoClass(sel string, part *SelectorPart, insideHas bool, idx int) (int, bool) {
 	jdx := idx + 1
 	for jdx < len(sel) && sel[jdx] != '(' && !isCompoundBreak(sel[jdx]) {
 		jdx++
@@ -352,7 +371,7 @@ func parsePseudoClass(sel string, part SelectorPart, insideHas bool, idx int) (S
 	if hasParen {
 		raw, end, ok := takeParenArg(sel, jdx)
 		if !ok {
-			return part, idx, false
+			return idx, false
 		}
 
 		argRaw = raw
@@ -360,18 +379,18 @@ func parsePseudoClass(sel string, part SelectorPart, insideHas bool, idx int) (S
 		jdx = end
 	}
 
-	part, ok := appendCompoundPseudo(part, name, arg, argRaw, hasParen, insideHas)
+	ok := appendCompoundPseudo(part, name, arg, argRaw, hasParen, insideHas)
 
-	return part, jdx, ok
+	return jdx, ok
 }
 
 // appendCompoundPseudo records the parsed pseudo on the part. When insideHas
 // is true, nested :has() and pseudo-elements are rejected as invalid.
-func appendCompoundPseudo(part SelectorPart, name, arg, argRaw string, hasParen, insideHas bool) (SelectorPart, bool) {
+func appendCompoundPseudo(part *SelectorPart, name, arg, argRaw string, hasParen, insideHas bool) bool {
 	if insideHas {
 		switch name {
 		case pseudoClassHas, pseudoElemBefore, pseudoElemAfter, "first-line", "first-letter":
-			return part, false
+			return false
 		}
 	}
 
@@ -384,9 +403,9 @@ func appendCompoundPseudo(part SelectorPart, name, arg, argRaw string, hasParen,
 }
 
 // appendFunctionalPseudo handles :has(...), :not(...), :is(...), and :where(...).
-func appendFunctionalPseudo(part SelectorPart, name, argRaw string, hasParen, insideHas bool) (SelectorPart, bool) {
+func appendFunctionalPseudo(part *SelectorPart, name, argRaw string, hasParen, insideHas bool) bool {
 	if !hasParen || strings.TrimSpace(argRaw) == "" {
-		return part, false
+		return false
 	}
 
 	switch name {
@@ -397,55 +416,55 @@ func appendFunctionalPseudo(part SelectorPart, name, argRaw string, hasParen, in
 	case pseudoClassIs, pseudoClassWhere:
 		return appendIsWherePseudo(part, name, argRaw, insideHas)
 	default:
-		return part, false
+		return false
 	}
 }
 
-func appendHasPseudo(part SelectorPart, argRaw string) (SelectorPart, bool) {
+func appendHasPseudo(part *SelectorPart, argRaw string) bool {
 	lowArg := strings.ToLower(argRaw)
 	if strings.Contains(lowArg, ":has(") || strings.Contains(argRaw, "::") {
-		return part, false
+		return false
 	}
 
 	rels, ok := parseRelativeSelectorList(argRaw)
 	if !ok {
-		return part, false
+		return false
 	}
 
 	part.Pseudos = append(part.Pseudos, pseudoClass(pseudoClassHas, "", rels, nil))
 
-	return part, true
+	return true
 }
 
-func appendNotPseudo(part SelectorPart, argRaw string, insideHas bool) (SelectorPart, bool) {
+func appendNotPseudo(part *SelectorPart, argRaw string, insideHas bool) bool {
 	sels, ok := parseSelectorListStrict(argRaw, insideHas)
 	if !ok {
-		return part, false
+		return false
 	}
 
 	part.Pseudos = append(part.Pseudos, pseudoClass(condKindNot, "", nil, sels))
 
-	return part, true
+	return true
 }
 
-func appendIsWherePseudo(part SelectorPart, name, argRaw string, insideHas bool) (SelectorPart, bool) {
+func appendIsWherePseudo(part *SelectorPart, name, argRaw string, insideHas bool) bool {
 	if strings.Contains(argRaw, "::") {
-		return part, false
+		return false
 	}
 
 	sels, ok := parseSelectorListStrict(argRaw, insideHas)
 	if !ok {
-		return part, false
+		return false
 	}
 
 	part.Pseudos = append(part.Pseudos, isWherePseudo(name, sels))
 
-	return part, true
+	return true
 }
 
 // appendSimplePseudo handles the non-functional pseudo-classes and the
 // CSS2 single-colon pseudo-elements.
-func appendSimplePseudo(part SelectorPart, name, arg string) (SelectorPart, bool) {
+func appendSimplePseudo(part *SelectorPart, name, arg string) bool {
 	switch name {
 	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo, emptyPseudo,
 		firstOfTypePseudo, lastOfTypePseudo, nthOfTypePseudo, nthLastOfTypePseudo:
@@ -463,14 +482,14 @@ func appendSimplePseudo(part SelectorPart, name, arg string) (SelectorPart, bool
 		// CSS2 single-colon pseudo-elements.
 		part.PseudoElement = name
 	case "first-line", "first-letter":
-		return part, false
+		return false
 	default:
 		// Keep unknown pseudos so they do not degrade to the host
 		// selector (same class of bug as stripping :target / ::before).
 		part.Pseudos = append(part.Pseudos, pseudoClass(name, arg, nil, nil))
 	}
 
-	return part, true
+	return true
 }
 
 // pseudoClass builds a PseudoClass with explicit zero Has/Not/Is slices so the

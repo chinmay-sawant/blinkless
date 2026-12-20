@@ -1028,6 +1028,10 @@ func stripComments(src string) string {
 	start := 0
 
 	for idx := 0; idx < len(src); idx++ {
+		if !commentScanBytes[src[idx]] {
+			continue
+		}
+
 		switch c := src[idx]; {
 		case c == '/' && idx+1 < len(src) && src[idx+1] == '*':
 			jdx := strings.Index(src[idx+2:], "*/")
@@ -1071,6 +1075,10 @@ func findBlock(src string) (int, error) {
 	depth := 0
 
 	for idx := 0; idx < len(src); idx++ {
+		if !preludeScanBytes[src[idx]] {
+			continue
+		}
+
 		switch src[idx] {
 		case '"', '\'':
 			end, closed := scanQuoted(src, idx, src[idx])
@@ -1145,12 +1153,32 @@ func parenDepthExceedsMax(src string) bool {
 	return false
 }
 
+// Byte sets for the hot scanners below. Each scanner only acts on a few
+// bytes, so a table lookup lets it skip plain text without a switch.
+var (
+	blockScanBytes   = byteSet("{}\"'")
+	preludeScanBytes = byteSet("\"'()[]{;")
+	commentScanBytes = byteSet("/\"'")
+)
+
+func byteSet(chars string) (set [256]bool) {
+	for i := range len(chars) {
+		set[chars[i]] = true
+	}
+
+	return set
+}
+
 // takeBlock consumes the braced block whose '{' sits at open and returns the
 // block body and the remaining source.
 func takeBlock(src string, open int) (string, string, error) {
 	depth := 0
 
 	for idx := open; idx < len(src); idx++ {
+		if !blockScanBytes[src[idx]] {
+			continue
+		}
+
 		switch src[idx] {
 		case '{':
 			depth++
@@ -1193,10 +1221,7 @@ func parseSelectorListCapped(s string, limit int) ([]Selector, bool, bool) {
 			continue
 		}
 
-		a, b, c := computeSpecificity(sel)
-		sel.spec = [3]int{a, b, c}
-		sel.specValid = true
-
+		// parseSelector already cached the specificity on sel.
 		out = append(out, sel)
 	}
 
@@ -1208,6 +1233,11 @@ func splitTopLevel(str string, sep byte) []string {
 	out, _ := splitTopLevelCapped(str, sep, 0)
 
 	return out
+}
+
+// topLevelSpecial marks the bytes splitTopLevelCapped must look at besides sep.
+var topLevelSpecial = [256]bool{
+	'"': true, '\'': true, '(': true, ')': true, '[': true, ']': true, '{': true, '}': true,
 }
 
 // splitTopLevelCapped splits on sep outside parens, brackets and quotes. When
@@ -1226,6 +1256,12 @@ func splitTopLevelCapped(str string, sep byte, limit int) ([]string, bool) {
 	start := 0
 
 	for idx := 0; idx < len(str); idx++ {
+		// Most bytes are plain text: one table load skips them without
+		// walking the switch below.
+		if c := str[idx]; c != sep && !topLevelSpecial[c] {
+			continue
+		}
+
 		switch str[idx] {
 		case '"', '\'':
 			end, _ := scanQuoted(str, idx, str[idx])
