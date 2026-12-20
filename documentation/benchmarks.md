@@ -153,7 +153,9 @@ Bootstrap 4.6.2, median of 5 runs of `BenchmarkParse`, same machine:
 | Token slices instead of copies | 3.13 ms | 24,596 |
 | Byte-table block scanners | 2.87 ms | 24,596 |
 
-That is 28% faster with 24% fewer allocations. Keeping the token buffer on the
+The "Start" row above came from a single run on a busier machine. The clean
+back-to-back comparison below is the one to quote: Bootstrap goes from 3.60 ms
+to 2.77 ms (23% faster) with 24% fewer allocations. Keeping the token buffer on the
 stack did not help (it still escaped to the heap), so that edit was dropped.
 
 ### Current results (after the speedups)
@@ -175,3 +177,37 @@ blinkless is still 1.14x slower on Bootstrap. It still makes 2.9x more
 allocations there: one `Classes` slice per class, one `Selector` and one token
 list per selector. Removing those means parsing selectors without the
 intermediate token list, which is a larger change than this pass.
+
+### Old versus new, back to back
+
+The master parser and this branch, same harness and same bytes, alternated
+twice with 4 runs each (8 samples per fixture, median shown):
+
+| Fixture | Old (master) | New | Improvement | Allocations old / new |
+|---|---|---|---|---|
+| small | 3.8 µs | 3.1 µs | 1.23x (19% faster) | 34 / 32 |
+| medium | 820 µs | 678 µs | 1.21x (17%) | 7,828 / 6,917 |
+| large | 3.50 ms | 2.88 ms | 1.21x (18%) | 31,898 / 27,515 |
+| conditional-run | 1.09 ms | 0.93 ms | 1.17x (14%) | 10,755 / 9,229 |
+| bootstrap-4.6.2 | 3.60 ms | 2.77 ms | 1.30x (23%) | 32,293 / 24,596 |
+| animate-4.1.1 | 896 µs | 670 µs | 1.34x (25%) | 4,926 / 4,594 |
+
+### Did the speedups change what the parser produces?
+
+Two checks, old parser against new parser:
+
+- **Parse output:** every `.css` file and every `<style>` block in every HTML
+  file in the repo (948 sources, including the Lightning CSS test files) was
+  parsed by both, and the full structure was dumped field by field. The
+  dumps are byte-identical (6.8 MB; 21,581 combinators, 18,312 class lists,
+  2,238 pseudo-classes, 221 attribute selectors, 16,714 cached specificities).
+- **Rendered pixels:** the sibling `gowkhtmltopdf` image generator was built
+  twice, once against the master blinkless and once against this branch, and
+  rendered all 70 golden fixtures to PNG. 67 are byte-identical at full size.
+  Three (`fixture-56-architecture-diagram`, `fixture-60-implemented-props-a`,
+  `font-examples`) exceed the generator's size budget at full size in both
+  builds, so they were rendered at a smaller zoom instead and are also
+  byte-identical. No PNG differs.
+
+Both checks are one-off runs against scratch copies. They are not part of
+`make test`.
