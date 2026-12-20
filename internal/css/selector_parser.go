@@ -10,53 +10,83 @@ func parseSelector(s string) (Selector, bool) {
 	return parseSelectorCtx(s, false)
 }
 
-// tokenBuf accumulates one selector token. Unlike strings.Builder it keeps
-// its backing array across Reset. start is the index in the selector where
-// the token began; token uses it to return a slice of the selector instead of
-// a copy when the token was written verbatim.
+// tokenBuf accumulates one selector token. Most tokens are an unbroken run of
+// the selector text, so it records that run as a range and allocates nothing.
+// Only when the token is not a plain run (an escape drops its backslash, or a
+// '*' is added) does it fall back to a byte buffer, which it keeps across
+// Reset.
 type tokenBuf struct {
-	b     []byte
-	start int
+	sel        string
+	start, end int
+	b          []byte
+	buffered   bool
 }
 
-func (t *tokenBuf) Len() int           { return len(t.b) }
-func (t *tokenBuf) Reset()             { t.b = t.b[:0] }
-func (t *tokenBuf) putByte(c byte)     { t.b = append(t.b, c) }
-func (t *tokenBuf) putString(s string) { t.b = append(t.b, s...) }
-
-// token returns the accumulated token. When it equals the selector text at
-// start (no escape removed, no '*' added), it returns that slice without
-// allocating; otherwise it copies.
-func (t *tokenBuf) token(sel string) string {
-	if end := t.start + len(t.b); t.start >= 0 && end <= len(sel) && sel[t.start:end] == string(t.b) {
-		return sel[t.start:end]
+func (t *tokenBuf) Len() int {
+	if t.buffered {
+		return len(t.b)
 	}
 
-	return string(t.b)
+	return t.end - t.start
 }
 
-// splitSelectorChain splits a selector into compounds and combinators, e.g.
-// ["div.a", ">", "p", " ", "span"].
-func splitSelectorChain(sel string) []string {
-	out := make([]string, 0, 4)
+func (t *tokenBuf) Reset() {
+	t.start, t.end = 0, 0
+	t.b = t.b[:0]
+	t.buffered = false
+}
 
-	// cur is reused across tokens: a strings.Builder would drop its buffer on
-	// every Reset and regrow it one byte at a time for the next token.
-	cur := tokenBuf{b: make([]byte, 0, 32)}
+// addSrc appends sel[from:to] to the token.
+func (t *tokenBuf) addSrc(from, to int) {
+	switch {
+	case t.buffered:
+		t.b = append(t.b, t.sel[from:to]...)
+	case t.end == t.start:
+		t.start, t.end = from, to
+	case from == t.end:
+		t.end = to
+	default:
+		t.materialize()
+		t.b = append(t.b, t.sel[from:to]...)
+	}
+}
+
+// putByte appends a byte that is not taken from the selector text.
+func (t *tokenBuf) putByte(c byte) {
+	t.materialize()
+	t.b = append(t.b, c)
+}
+
+func (t *tokenBuf) materialize() {
+	if !t.buffered {
+		t.b = append(t.b[:0], t.sel[t.start:t.end]...)
+		t.buffered = true
+	}
+}
+
+func (t *tokenBuf) token() string {
+	if t.buffered {
+		return string(t.b)
+	}
+
+	return t.sel[t.start:t.end]
+}
+
+// splitSelectorChainInto splits a selector into compounds and combinators,
+// e.g. ["div.a", ">", "p", " ", "span"], appending to out. A caller with a
+// short-lived scratch array passes it in to avoid a heap allocation.
+func splitSelectorChainInto(out []string, sel string) []string {
+	cur := tokenBuf{sel: sel}
 
 	flush := func() {
 		if cur.Len() > 0 {
-			out = append(out, cur.token(sel))
+			out = append(out, cur.token())
 			cur.Reset()
 		}
 	}
 
 	for idx := 0; idx < len(sel); idx++ {
 		cnt := sel[idx]
-
-		if cur.Len() == 0 {
-			cur.start = idx
-		}
 
 		switch cnt {
 		case ' ', '\t', '\n', '\r':
@@ -77,12 +107,12 @@ func splitSelectorChain(sel string) []string {
 		case '\\':
 			// escape: keep next char literally
 			if idx+1 < len(sel) {
-				cur.putByte(sel[idx+1])
+				cur.addSrc(idx+1, idx+2)
 
 				idx++
 			}
 		default:
-			cur.putByte(cnt)
+			cur.addSrc(idx, idx+1)
 		}
 	}
 
@@ -153,13 +183,13 @@ func findClosingBracket(sel string, idx int) int {
 func writeBracketLiteral(cur *tokenBuf, out []string, sel string, idx int) int {
 	end := findClosingBracket(sel, idx)
 	if end < 0 {
-		cur.putByte('[')
+		cur.addSrc(idx, idx+1)
 
 		return idx
 	}
 
 	writeStarPrefix(cur, out)
-	cur.putString(sel[idx : end+1])
+	cur.addSrc(idx, end+1)
 
 	return end
 }
@@ -194,12 +224,12 @@ func writePseudoLiteral(cur *tokenBuf, out []string, sel string, idx int) int {
 		if sel[idx] == '(' {
 			_, end, ok := takeParenArg(sel, idx)
 			if ok {
-				cur.putString(sel[start:end])
+				cur.addSrc(start, end)
 
 				return end - 1
 			}
 
-			cur.putString(sel[start:])
+			cur.addSrc(start, len(sel))
 
 			return len(sel) - 1
 		}
@@ -207,7 +237,7 @@ func writePseudoLiteral(cur *tokenBuf, out []string, sel string, idx int) int {
 		idx++
 	}
 
-	cur.putString(sel[start:idx])
+	cur.addSrc(start, idx)
 
 	return idx - 1
 }

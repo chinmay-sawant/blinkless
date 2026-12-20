@@ -100,7 +100,11 @@ func parseSelectorCtx(str string, insideHas bool) (Selector, bool) {
 		return sel, false
 	}
 
-	parts := splitSelectorChain(str)
+	// Most selectors have a handful of tokens, so a stack array avoids a heap
+	// allocation for the token list.
+	var scratch [8]string
+
+	parts := splitSelectorChainInto(scratch[:0], str)
 
 	// Size Parts once: SelectorPart is large, so growing it 1, 2, 4 copies a
 	// lot of memory for the common two- and three-compound selector.

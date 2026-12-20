@@ -1208,9 +1208,21 @@ func ParseSelectors(s string) ([]Selector, bool) { return parseSelectorListStric
 // parseSelectorListCapped splits a selector list on top-level commas, aborting
 // early if the number of comma-separated parts exceeds limit.
 func parseSelectorListCapped(s string, limit int) ([]Selector, bool, bool) {
-	parts, ok := splitTopLevelCapped(s, ',', limit)
-	if !ok {
-		return nil, false, true
+	// A list without a comma is one selector: skip the split and its slice.
+	var single [1]string
+
+	var parts []string
+
+	if strings.IndexByte(s, ',') < 0 {
+		single[0] = strings.TrimSpace(s)
+		parts = single[:]
+	} else {
+		var ok bool
+
+		parts, ok = splitTopLevelCapped(s, ',', limit)
+		if !ok {
+			return nil, false, true
+		}
 	}
 
 	out := make([]Selector, 0, len(parts))
