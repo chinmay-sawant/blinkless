@@ -41,7 +41,7 @@
 |------|--------|
 | **Performance** | Back-to-back A/B against master: Bootstrap 4.6.2 3.60 ms to 2.77 ms (23% faster), animate.css 0.90 ms to 0.67 ms (25%), the four generated fixtures 14% to 19%. Still 1.14x slower than Lightning CSS on Bootstrap; 1.4x to 3x faster on the other five. |
 | **Memory** | Bootstrap allocations 32,293 to 24,596, bytes 3.01 MB to 2.84 MB. |
-| **Behavior / correctness** | None intended. Same selectors come out; the changes are sizing, copying and scanning only. The existing css, layout and golden tests pass, and `FuzzParseCSS` and `FuzzMatchSelector` ran 30 s each without a failure. Old and new parsers give byte-identical parsed structures for 948 CSS sources in the repo, and the `gowkhtmltopdf` image generator renders 70 golden fixtures to byte-identical PNGs with the old and the new parser (see the doc). |
+| **Behavior / correctness** | None intended. Same selectors come out; the changes are sizing, copying and scanning only. The existing css, layout and golden tests pass, and `FuzzParseCSS` and `FuzzMatchSelector` ran 30 s each without a failure. Old and new parsers give byte-identical parsed structures for 948 CSS sources in the repo, and the `gowkhtmltopdf` image generator renders 70 golden fixtures and 50 CSS property demo sheets to byte-identical PNGs with the old and the new parser (see the doc). |
 | **API / CLI** | None. |
 | **Dependencies** | None. Both new inputs are MIT and vendored as plain CSS files. |
 | **Binary size / build time** | None for the library. Repo grows by about 300 KB of CSS inputs. |
@@ -61,7 +61,7 @@
 - [x] `make test-quick` (no failing package)
 - [x] `make lint` (exit 0; the three gosec findings in the new harness are fixed or carry a written `nolint` reason)
 - [x] `make golden`
-- [x] Old vs new parse output identical on 948 CSS sources; 70 golden fixtures render to identical PNGs (3 of them at a lower zoom, because they exceed the engine's size budget at full size, in old and new alike)
+- [x] Old vs new parse output identical on 948 CSS sources; 70 golden fixtures and the 50 CSS property demo sheets render to identical PNGs, and the 50 match the PNGs already committed in `gowkhtmltopdf` (3 of the golden fixtures at a lower zoom, because they exceed the engine's size budget at full size, in old and new alike)
 - [x] `go test -fuzz` for `FuzzParseCSS` and `FuzzMatchSelector`, 30 s each
 - [x] `make claim-scan`
 - [x] `tools/benchmarks/lightningcss/run.sh` end to end on a fresh clone
@@ -117,9 +117,9 @@ bootstrap-4.6.2  blinkless  ns_per_parse=2855515 allocs_per_parse=24597
 | --- | ---: | ---: | ---: |
 | `.css` | 2 | 14404 | 0 |
 | `.go` | 4 | 279 | 61 |
-| `.md` | 5 | 373 | 0 |
+| `.md` | 5 | 380 | 0 |
 | `.rs` | 1 | 86 | 0 |
 | `.sh` | 1 | 43 | 0 |
 | `.txt` | 2 | 43 | 0 |
 | No extension | 1 | 5 | 0 |
-| **Total** | **16** | **15233** | **61** |
+| **Total** | **16** | **15240** | **61** |

@@ -209,5 +209,12 @@ Two checks, old parser against new parser:
   builds, so they were rendered at a smaller zoom instead and are also
   byte-identical. No PNG differs.
 
+The 50 CSS property demo sheets (`gowkhtmltopdf/testdata/properties/html`,
+rendered with the command in that folder's README: `--font-path
+testdata/fonts/implemented-audit --width 794`) were rendered the same way. The
+old-parser PNGs, the new-parser PNGs and the PNGs already committed in
+`gowkhtmltopdf/testdata/properties/img` are all byte-identical (50 of 50), so
+regenerating them changes nothing.
+
 Both checks are one-off runs against scratch copies. They are not part of
 `make test`.
