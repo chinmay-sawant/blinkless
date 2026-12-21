@@ -9,6 +9,15 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- **`<tfoot>` rows are no longer dropped.** Any element with
+  `display: table-footer-group` was skipped while table rows were collected, so
+  totals rows never reached the drawing list. The footer group is now laid out
+  after all body rows, even when `<tfoot>` is written before `<tbody>`, and a
+  body rowspan stops before it (`internal/layout/layout_tables.go`). Header
+  group rows are now laid out first as well. The footer is not repeated on each
+  page. Tests: `internal/layout/table_footer_group_test.go`.
+
 ## 0.2.0 (2026-12-14)
 
 Work after tag `v0.1.15`, in PR #69, PR #70, PR #71, PR #72, PR #73, PR #75,

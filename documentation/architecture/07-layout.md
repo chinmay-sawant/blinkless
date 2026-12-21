@@ -194,8 +194,9 @@ This is the gate that keeps `pretty` and `avoid-short-last-line` out of line bre
 
 The HTML parser inserts an implicit `tbody` when it sees `tr`, `td`, or `th` directly under a table (`internal/html/tables.go:78-85`). Layout does not need the source to write `<tbody>`:
 
-- `collectTableRows` (`internal/layout/layout_tables.go:348-384`) flattens row groups. A `display: table-row` child becomes a row; a `display: table-header-group` child recurses as header rows; any other `*-row-group` recurses as body rows. The user-agent style sheet gives `tbody` `display: table-row-group` (`internal/layout/style_values.go:1729-1731`), so the implicit wrapper is collected like a written one.
-- `resolveHeaderRows` (`layout_tables.go:399-422`) validates the header count after empty rows are stripped and falls back to a leading band of `th` rows.
+- `collectTableRows` (`internal/layout/layout_tables.go:354-391`) flattens row groups into header, body, and footer rows. A `display: table-header-group` child supplies header rows, the first `display: table-footer-group` child supplies footer rows, and any other row group (including a second footer group) is body. `buildTable` (`layout_tables.go:9-19`) lays them out in that order, so a `<tfoot>` written before `<tbody>` still comes last (CSS 2.1 section 17.2). The user-agent style sheet gives `tbody` `display: table-row-group` (`internal/layout/style_values.go:1729-1731`), so the implicit wrapper is collected like a written one.
+- A rowspan above the footer stops at the last row before it (`placeTableCells`, `layout_tables.go:434`). The footer is not repeated on each page.
+- `resolveHeaderRows` (`layout_tables.go:408`) validates the header count after empty rows are stripped and falls back to a leading band of `th` rows. Footer rows are not passed to it, so they never count as a header.
 - `useBlockForTableDisplay` (`internal/layout/layout.go:1606-1629`) treats `display: table` as a real table when a child is `tr`, `tbody`, `thead`, `tfoot`, `colgroup`, `col`, or `caption` (`:1622-1625`), and as a block sized to its content otherwise. `isTableDisplay` (`:1596-1604`) lists the table display values, and `buildTable` (`layout_tables.go:10-14`) is the entry.
 - The prepare tolerance test pins the parser side of the same shape (`internal/convert/prepare/tree_tolerance_test.go:5`, `:96-127`).
 
