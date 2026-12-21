@@ -3343,7 +3343,7 @@ func paintOnlyTexts(
 			ancestors = target.ancestors
 		}
 
-		if len(elementIDs) == 1 && len(prev.boxes) > 64 {
+		if len(prev.boxes) > 64 { // ancestors splice lazily in applyPaintOnlyBoxTexts
 			ancNodes := make([]*html.Node, 0, len(ancestors))
 			for index := len(ancestors) - 1; index >= 0; index-- {
 				ancestor := ancestors[index]
