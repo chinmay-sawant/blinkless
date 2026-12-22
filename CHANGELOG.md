@@ -20,6 +20,17 @@ and are not listed here.
   text.
 
 ### Fixed
+- **Column boxes** split paragraphs, lists and boxes with images or floats
+  across columns and pages, and keep inline elements on one line with the text
+  around them.
+- **Column rules** keep `rgb()`, `rgba()` and `hsl()` colours and alpha, follow
+  source order between shorthand and longhands, paint `double`, `groove`,
+  `ridge`, `inset` and `outset`, and stop at the column ends.
+- **Vertical text** flows `::before`/`::after`, inline-blocks, images and
+  relative spans down the column, and draws Chinese, Japanese and Korean
+  characters upright.
+- **Chinese, Japanese and Korean line breaking** follows Chrome: between
+  characters, with punctuation rules, `keep-all`, `strict` and `loose`.
 - **Vertical and sideways text sits inside its line box**, so descenders no
   longer cross the border.
 - **Multi-column text that starts mid-page** fills the rest of the page in every
