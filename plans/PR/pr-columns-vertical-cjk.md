@@ -63,6 +63,11 @@ Fixes column splitting, inline content and rules in column boxes, and vertical a
 
 ## Diff stat by extension
 
-X
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 42 | 3145 | 371 |
+| `.md` | 2 | 79 | 0 |
+| `.txt` | 1 | 2 | 2 |
+| **Total** | **45** | **3226** | **373** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
