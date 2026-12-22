@@ -1782,6 +1782,10 @@ var uaDecls = map[string][]css.Declaration{
 	"del": {
 		{Prop: "text-decoration", Value: "line-through"},
 	},
+	"mark": {
+		{Prop: "background-color", Value: "#ffff00"},
+		{Prop: "color", Value: "#000000"},
+	},
 	"small": {
 		{Prop: "font-size", Value: "smaller"},
 	},
