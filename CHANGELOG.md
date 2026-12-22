@@ -20,6 +20,9 @@ and are not listed here.
   text.
 
 ### Fixed
+- **Borders in column boxes** stay whole at column cuts, so dotted borders no
+  longer lose dots or repeat at the top of the next column.
+- **Wide list markers** hang into the margin and keep their gap to the text.
 - **Column boxes** split paragraphs, lists and boxes with images or floats
   across columns and pages, and keep inline elements on one line with the text
   around them.

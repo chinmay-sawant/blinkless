@@ -168,3 +168,47 @@ func TestMulticolFlowImagesAndFloats(t *testing.T) {
 		})
 	}
 }
+
+// Border lines on a column cut move whole: once, in the column of their box,
+// with dots still the exact size a painter treats as a dot.
+func TestMulticolFlowKeepsBorderLinesWhole(t *testing.T) {
+	t.Parallel()
+
+	res, err := Layout(mustParse(t, `<html><body style="margin:0"><ol style="columns:2;column-gap:24px;margin:0">`+
+		strings.Repeat("<li>ab</li>", 13)+`</ol></body></html>`), Options{
+		Width: 555, Height: 800, Background: true, PaginatedPDF: true,
+		Sheets: []*css.Stylesheet{sheet(t, "li{padding:2px 0;border-bottom:1px dotted #999;break-inside:avoid}")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, op := range res.Ops {
+		if op.Kind != OpLine {
+			continue
+		}
+
+		if op.Y < 1 {
+			t.Fatalf("line at the top of a column: x=%v y=%v", op.X, op.Y)
+		}
+
+		if _, _, lineW, _, _ := op.PaintLineGeometry(); lineW != 0 {
+			t.Fatalf("dot at x=%v y=%v became a line of length %g", op.X, op.Y, lineW)
+		}
+	}
+}
+
+// A marker wider than the list's indent hangs left of the content edge and
+// keeps its gap to the text, in every column.
+func TestOutsideMarkerKeepsItsGapPastTheContentEdge(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0"><ol start="100" style="margin:0;padding-left:8px">`+
+		`<li>ab</li></ol></body></html>`)
+
+	for _, op := range res.Ops {
+		if op.Kind == OpBullet && op.X >= 0 {
+			t.Fatalf("marker %q at x=%v, want left of the content edge", op.Text, op.X)
+		}
+	}
+}

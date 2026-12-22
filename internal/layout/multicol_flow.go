@@ -338,6 +338,16 @@ func flowColumnAt(cols []flowColumn, y float64) int {
 	return max(i-1, 0)
 }
 
+// flowLineY returns the strip position that picks a line's column. A bottom
+// border on a cut belongs to the column above it.
+func flowLineY(op *Op) float64 {
+	if op.LineInset == LineInsetBottom {
+		return op.Y - 2*clipPointTolerance
+	}
+
+	return op.Y + op.H/2
+}
+
 // placeFlowColumns moves the strip's ops, backgrounds and boxes into cols.
 func (e *engine) placeFlowColumns(strip *box, cols []flowColumn, opsStart, chromeStart int) {
 	for k := opsStart; k < len(e.ops); k++ {
@@ -346,6 +356,10 @@ func (e *engine) placeFlowColumns(strip *box, cols []flowColumn, opsStart, chrom
 		if op.Kind == OpText || op.Kind == OpBullet {
 			// Y is the baseline.
 			y = op.Y - op.H/4
+		}
+
+		if op.Kind == OpLine {
+			y = flowLineY(op)
 		}
 
 		col := cols[flowColumnAt(cols, y)]
@@ -415,7 +429,15 @@ func cutFlowOps(ops []Op, cols []flowColumn) []Op {
 
 		for k := range ops {
 			start := len(out)
-			out = appendBandFragment(out, ops[k], lo, hi)
+			// A flat line or a dot has nothing to slice: it moves whole.
+			// Clipping would also round a dot into a zero-length stroke.
+			if ops[k].Kind == OpLine && ops[k].H <= ops[k].Width {
+				if flowColumnAt(cols, flowLineY(&ops[k])) == i {
+					out = append(out, ops[k].Clone())
+				}
+			} else {
+				out = appendBandFragment(out, ops[k], lo, hi)
+			}
 
 			for j := start; j < len(out); j++ {
 				shiftOpX(&out[j], cols[i].dx)

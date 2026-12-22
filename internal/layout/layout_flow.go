@@ -1459,12 +1459,8 @@ func listMarkerX(position string, contentX, contentW, emSize, markerW float64, r
 		return contentX
 	}
 
-	posX := contentX - emSize*markerGapEm - markerW
-	if posX < 0 {
-		return 0
-	}
-
-	return posX
+	// A wide marker hangs into the page margin, as in Chrome.
+	return contentX - emSize*markerGapEm - markerW
 }
 
 // markerText returns the glyph/string for a list-style-type keyword.
