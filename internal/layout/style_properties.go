@@ -1326,10 +1326,7 @@ func applyColorBackgroundProps(style *ResolvedStyle, prop, value string) bool {
 	case "background-image":
 		applyBackgroundImageValue(style, value)
 	case "background-position":
-		if x, y, ok := ParseBackgroundPosition(value); ok {
-			style.editBackground().BackgroundPosX = x
-			style.editBackground().BackgroundPosY = y
-		}
+		setBackgroundPosition(style, value)
 	case "background-position-x":
 		style.editBackground().BackgroundPosX = strings.TrimSpace(value)
 	case "background-position-inline":

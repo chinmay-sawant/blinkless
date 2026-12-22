@@ -55,8 +55,6 @@ func (e *engine) appendBackgroundImage(
 	if len(layers) == 0 {
 		return dst
 	}
-	repeatX, repeatY := backgroundRepeatAxes(sty)
-
 	originX, originY, originW, originH := resolveBackgroundOriginBox(sty, posX, posY, width, height)
 	if originW <= 0 || originH <= 0 {
 		originX, originY, originW, originH = posX, posY, width, height
@@ -89,6 +87,8 @@ func (e *engine) appendBackgroundImage(
 		if layerFixed {
 			originX, originY, originW, originH = 0, pageStart, pageW, pageH
 		}
+
+		repeatX, repeatY := backgroundRepeatAxes(sty, i)
 
 		if isGradientFunc(layer) {
 			dst = e.appendGradientLayer(
@@ -128,7 +128,7 @@ func (e *engine) appendBackgroundImage(
 			}
 		}
 		destX, destY := resolveBackgroundPositionForStyle(
-			sty, originX, originY, originW, originH, destW, destH,
+			sty, i, originX, originY, originW, originH, destW, destH,
 		)
 
 		baseOp := (Op{
@@ -187,7 +187,7 @@ func (e *engine) appendGradientLayer(
 	}
 
 	destX, destY := resolveBackgroundPositionForStyle(
-		sty, originX, originY, originW, originH, destW, destH,
+		sty, layerIndex, originX, originY, originW, originH, destW, destH,
 	)
 	reqW, reqH := destW, destH
 	// A 1px strip stretched to the box would give a clip-path mask a single
@@ -388,7 +388,7 @@ func parseBgDim(token string, containerDim, fallback float64) float64 {
 }
 
 // resolveBackgroundPositionForStyle resolves the background position for one
-// element. background-position-block/inline share BackgroundPosX/Y with the
+// layer of an element. background-position-block/inline share BackgroundPosX/Y with the
 // physical longhands (style_properties.go maps inline to X and block to Y),
 // so in a vertical writing mode the stored pair is swapped at resolve time:
 // the inline axis is physical Y and the block axis is physical X there.
@@ -398,9 +398,10 @@ func parseBgDim(token string, containerDim, fallback float64) float64 {
 // style_properties.go; until that lands, the swap covers the logical
 // longhands this row is about.
 func resolveBackgroundPositionForStyle(
-	sty *ResolvedStyle, originX, originY, originW, originH, destW, destH float64,
+	sty *ResolvedStyle, layer int, originX, originY, originW, originH, destW, destH float64,
 ) (float64, float64) {
-	specX, specY := sty.background().BackgroundPosX, sty.background().BackgroundPosY
+	specX := backgroundSizeForLayer(sty.background().BackgroundPosX, layer)
+	specY := backgroundSizeForLayer(sty.background().BackgroundPosY, layer)
 
 	if backgroundRepeatIsVerticalWritingMode(sty.positioning().WritingMode) {
 		specX, specY = specY, specX
