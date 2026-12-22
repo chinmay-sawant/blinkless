@@ -1723,10 +1723,9 @@ func (e *engine) floatIntrinsicAvail(node *html.Node, style *ResolvedStyle, avai
 			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
 	} else {
 		// measureCellContent is already the border-box max-content (content +
-		// padding + border). Only add outer margins (and nested block chrome).
+		// padding + border). Only add outer margins.
 		intr = e.measureCellContent(node, style) +
-			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight) +
-			e.nestedBlockHChrome(node)
+			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
 	}
 
 	if intr > 0 && intr < avail {

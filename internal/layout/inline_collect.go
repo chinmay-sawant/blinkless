@@ -1007,8 +1007,7 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty *ResolvedStyle, cbW floa
 	// padding/border widths and leaves misleading empty space on the right.
 	// An empty box measures 0 and stays 0 wide, matching Chrome.
 	intr := e.measureCellContent(nodeN, sty) +
-		e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight) +
-		e.nestedBlockHChrome(nodeN)
+		e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 
 	return intr
 }
@@ -1033,42 +1032,6 @@ func (e *engine) containmentInlineBlockAvail(sty *ResolvedStyle) float64 {
 	intr += e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 
 	return intr
-}
-
-// nestedBlockHChrome sums horizontal margin+padding+border of direct
-// block-level children. measureCellContent walks their text but omits that
-// chrome, which undersizes inline-block wrappers around margin demos
-// (fixture-61 margin / margin-block / margin-inline).
-func (e *engine) nestedBlockHChrome(node *html.Node) float64 {
-	if node == nil {
-		return 0
-	}
-
-	var sum float64
-
-	for _, child := range e.kids(node) {
-		if child.Type != html.ElementNode {
-			continue
-		}
-
-		childStyle := e.stylePtr(child)
-		if childStyle == nil || !isCellBlockish(childStyle.Display) {
-			continue
-		}
-
-		// A specified-width blockish child was already counted with its
-		// margins by measureCellMinMax (specifiedBlockOuterWidth); adding the
-		// chrome here doubled the wrapper width (case-13 inline-block).
-		if countedBySpecifiedBlockMeasure(child, childStyle) {
-			continue
-		}
-
-		sum += e.scalePt(childStyle.MarginLeft) + e.scalePt(childStyle.MarginRight) +
-			e.scalePt(childStyle.PaddingLeft) + e.scalePt(childStyle.PaddingRight) +
-			e.scalePt(childStyle.borders().BorderLeft.Width) + e.scalePt(childStyle.borders().BorderRight.Width)
-	}
-
-	return sum
 }
 
 // inlineMeasureWidth is a generous width for block-in-inline measurement.

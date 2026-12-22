@@ -116,3 +116,34 @@ func TestGridItemMargins(t *testing.T) {
 		},
 	})
 }
+
+// A nested block's, list's or table's horizontal margins, padding and borders
+// widen the cell, float or inline-block that shrinks to fit it.
+func TestIntrinsicWidthNestedMargins(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ink  = `<span style="display:inline-block;width:100px;height:10px"></span>`
+		pair = `<div style="margin:0 20px;padding:0 3px">` + ink + `</div><div style="margin:0 5px">` + ink + `</div>`
+	)
+
+	cell := func(content string) string {
+		return `<table id=t><tr><td>` + content + `</td></tr></table>`
+	}
+	nan := math.NaN()
+	wide := func(width float64) map[string][4]float64 {
+		return map[string][4]float64{"t": {0, 0, width, nan}}
+	}
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"cellBlock":   {cell(`<div style="margin:0 20px">` + ink + `</div>`), wide(140)},
+		"cellTwoDeep": {cell(`<div style="margin:0 20px"><div style="margin:0 10px">` + ink + `</div></div>`), wide(160)},
+		"cellTable":   {cell(`<table style="margin:0 20px"><tr><td>` + ink + `</td></tr></table>`), wide(140)},
+		"cellEmpty":   {cell(`<div style="margin:0 20px;height:10px"></div>`), wide(40)},
+		"cellList":    {cell(`<ul style="margin:0;padding-left:40px"><li>` + ink + `</li></ul>`), wide(140)},
+		"inlineBlock": {
+			`<div id=t style="display:inline-block">` + pair + `</div>`, wide(146),
+		},
+		"float": {`<div id=t style="float:left">` + pair + `</div>`, wide(146)},
+	})
+}

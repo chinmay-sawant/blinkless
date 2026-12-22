@@ -164,17 +164,18 @@ type cellMeasure struct {
 	lineW          float64
 	maxW           float64
 	longestWord    float64
+	indent         float64 // margins, padding and borders of the open blocks
 	lineOnlyNowrap bool
 	lineHasInk     bool
 }
 
 // flushLine folds the current line into maxW and resets the line state.
 func (m *cellMeasure) flushLine() {
-	if m.lineW > m.maxW {
-		m.maxW = m.lineW
+	if m.lineW != 0 && m.lineW+m.indent > m.maxW {
+		m.maxW = m.lineW + m.indent
 	}
 
-	if m.lineHasInk && m.lineOnlyNowrap && m.lineW > m.longestWord {
+	if m.lineHasInk && m.lineOnlyNowrap && m.lineW+m.indent > m.longestWord {
 		// Cap so a pathological nowrap paragraph does not freeze the table
 		// at max-content; multi-cite clusters are well under ~10em.
 		em := m.em
@@ -183,7 +184,7 @@ func (m *cellMeasure) flushLine() {
 		}
 
 		if m.lineW <= em*10*m.engine.scale {
-			m.longestWord = m.lineW
+			m.longestWord = m.lineW + m.indent
 		}
 	}
 
@@ -329,8 +330,8 @@ func inlineMeasurementChromeWidth(eng *engine, style *ResolvedStyle) float64 {
 
 // noteWord records a token's min-content width.
 func (m *cellMeasure) noteWord(uw float64) {
-	if uw > m.longestWord {
-		m.longestWord = uw
+	if uw+m.indent > m.longestWord {
+		m.longestWord = uw + m.indent
 	}
 }
 
@@ -424,7 +425,28 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		return
 	}
 
+	if nodeN != m.root && blockish {
+		m.walkIndented(nodeN, childCS, nowrap)
+
+		return
+	}
+
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+}
+
+// walkIndented measures a nested block, list or table: its horizontal
+// margins, padding and borders widen every line inside it, and it takes that
+// room even when empty.
+func (m *cellMeasure) walkIndented(nodeN *html.Node, childCS *ResolvedStyle, nowrap bool) {
+	eng := m.engine
+	saved := m.indent
+
+	m.flushLine()
+	m.indent += childCS.horizontalChrome(eng) + eng.scalePt(childCS.MarginLeft) + eng.scalePt(childCS.MarginRight)
+	m.walkBlockChildren(nodeN, childCS, nowrap, true)
+	m.noteWord(0)
+	m.maxW = max(m.maxW, m.indent)
+	m.indent = saved
 }
 
 func (m *cellMeasure) measureCompressedMinIntrinsic(nodeN *html.Node, childCS *ResolvedStyle, nowrap bool) {
@@ -446,8 +468,8 @@ func (m *cellMeasure) measureCompressedMinIntrinsic(nodeN *html.Node, childCS *R
 	blockish := isCellBlockish(childCS.Display)
 	saved := m.longestWord
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
-	if width > saved {
-		m.longestWord = width
+	if width+m.indent > saved {
+		m.longestWord = width + m.indent
 	} else {
 		m.longestWord = saved
 	}
@@ -526,9 +548,7 @@ func specifiedBlockOuterWidth(eng *engine, style *ResolvedStyle) float64 {
 
 // countedBySpecifiedBlockMeasure reports whether measureCellMinMax counts the
 // node's margin box through its specified-width blockish arm. Replaced and
-// contained nodes are measured by earlier arms that omit outer margins, so
-// callers must still add their horizontal chrome. Shared by measureElement and
-// nestedBlockHChrome so the two dispatch sites cannot drift apart.
+// contained nodes are measured by earlier arms that omit outer margins.
 func countedBySpecifiedBlockMeasure(node *html.Node, style *ResolvedStyle) bool {
 	if node == nil || node.Type != html.ElementNode {
 		return false
