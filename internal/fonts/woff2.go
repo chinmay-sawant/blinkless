@@ -39,7 +39,6 @@ var (
 	errWOFF2Glyf          = errors.New("fonts: woff2 malformed transformed glyf/loca")
 	errWOFF2Hmtx          = errors.New("fonts: woff2 malformed transformed hmtx")
 	errWOFF2Budget        = errors.New("fonts: woff2 decoded size exceeds the remaining byte budget")
-	errWOFF2CFF           = errors.New("fonts: woff2 CFF/OTTO not supported (TrueType outlines only)")
 	errWOFF2Length        = errors.New("fonts: woff2 brotli output length mismatch")
 )
 
@@ -77,9 +76,6 @@ func decodeWOFF2Header(data []byte) (uint32, int, uint32, error) {
 	}
 
 	flavor := binary.BigEndian.Uint32(data[4:8])
-	if flavor == ottoFlavor {
-		return 0, 0, 0, errWOFF2CFF
-	}
 
 	numTables := int(binary.BigEndian.Uint16(data[12:14]))
 	if numTables <= 0 || numTables > maxTables {
@@ -95,8 +91,8 @@ func decodeWOFF2Header(data []byte) (uint32, int, uint32, error) {
 }
 
 // DecodeWOFF2 reconstructs a WOFF2 file into SFNT bytes. It reverses the
-// glyf/loca transform and the hmtx transform. CFF/OTTO and font collections
-// are rejected.
+// glyf/loca transform and the hmtx transform, and rewrites CFF (OTTO)
+// outlines as TrueType outlines. Font collections are rejected.
 func DecodeWOFF2(data []byte) ([]byte, error) {
 	sfnt, _, err := DecodeWOFF2Budget(data, maxSFNTSize)
 
@@ -146,6 +142,15 @@ func DecodeWOFF2Budget(data []byte, budget int) (sfnt []byte, used int, err erro
 
 	if err := reverseWOFF2Transforms(tables, parts); err != nil {
 		return nil, used, err
+	}
+
+	if flavor == ottoFlavor {
+		tables, parts, err = convertCFFTables(tables, parts)
+		if err != nil {
+			return nil, used, err
+		}
+
+		flavor = cffSfntVersion
 	}
 
 	sfnt, err = assembleWOFF2SFNT(flavor, tables, parts)

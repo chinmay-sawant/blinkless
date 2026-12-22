@@ -56,7 +56,7 @@ func applyLogicalBackgroundRepeat(sty *ResolvedStyle, repeatX, repeatY string) (
 }
 
 func backgroundRepeatIsVerticalWritingMode(writingMode string) bool {
-	return writingMode == writingModeVerticalRL || writingMode == writingModeVerticalLR
+	return isVerticalWritingMode(writingMode)
 }
 
 func parseBackgroundRepeatShorthand(value string) (string, string) {

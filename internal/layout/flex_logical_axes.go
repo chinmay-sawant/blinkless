@@ -27,7 +27,7 @@ func (e *engine) flowFlexVerticalRow(
 			mapped.editFlex().FlexDirection = fxCol
 		}
 		mapped.editPositioning().Direction = cssDirectionLTR
-		if style.positioning().WritingMode == writingModeVerticalRL {
+		if isBlockRightToLeft(style.positioning().WritingMode) {
 			mapped.editPositioning().Direction = cssDirectionRTL
 		}
 
@@ -90,7 +90,7 @@ func (e *engine) flowFlexVerticalColumn(
 			mapped.editFlex().FlexDirection = fxRow
 		}
 		mapped.editPositioning().Direction = cssDirectionLTR
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(&style) {
 			if style.flex().FlexWrap == fxWrap {
 				mapped.editFlex().FlexWrap = fxWrapRev
 			} else {
@@ -107,7 +107,7 @@ func (e *engine) flowFlexVerticalColumn(
 	}
 
 	mainReverse := style.flex().FlexDirection == fxColRev
-	if style.positioning().WritingMode == writingModeVerticalRL {
+	if isBlockRightToLeft(style.positioning().WritingMode) {
 		mainReverse = !mainReverse
 	}
 	if mainReverse {
@@ -512,7 +512,7 @@ func verticalRowCrossX(
 		return contentX + (contentW-itemW)/2
 	}
 
-	reverseCross := containerStyle.positioning().WritingMode == writingModeVerticalRL
+	reverseCross := isBlockRightToLeft(containerStyle.positioning().WritingMode)
 	switch align {
 	case fxFlexEnd, fxEnd:
 		if reverseCross {
@@ -536,7 +536,7 @@ func verticalRowCrossX(
 // direction reverses row and row-reverse in horizontal and vertical writing.
 func flexRowPhysicalReverse(style *ResolvedStyle) bool {
 	reverse := style.flex().FlexDirection == fxRowRev
-	if style.positioning().Direction == cssDirectionRTL {
+	if inlineReversed(style) {
 		return !reverse
 	}
 

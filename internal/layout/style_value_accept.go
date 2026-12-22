@@ -315,7 +315,7 @@ func declarationFlowValueAccepted(prop, value string) (bool, bool) {
 	case "box-sizing":
 		return keywordIn(value, "content-box", borderBox), true
 	case "writing-mode":
-		return keywordIn(value, writingModeHorizontalTB, writingModeVerticalRL, writingModeVerticalLR), true
+		return isWritingModeKeyword(value), true
 	case "direction":
 		return keywordIn(value, cssDirectionLTR, cssDirectionRTL), true
 	case "visibility":

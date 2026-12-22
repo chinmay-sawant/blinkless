@@ -310,7 +310,7 @@ func (e *engine) layoutVerticalColumns(
 		return 0, true
 	}
 
-	rightToLeft := block.positioning().WritingMode == writingModeVerticalRL
+	rightToLeft := isBlockRightToLeft(block.positioning().WritingMode)
 	colX := contentX
 
 	switch {
@@ -324,6 +324,15 @@ func (e *engine) layoutVerticalColumns(
 
 	// A block is at least one line height tall, as the one-line path was.
 	height := set.columns[0].width
+	for i := range set.columns {
+		height = max(height, set.columns[i].length)
+	}
+
+	// sideways-lr columns start at the foot of the box.
+	foot := lineY + height
+	if block.Height >= 0 || block.HeightPercent >= 0 && e.flowCB.set || e.flowCB.verticalLimit > 0 {
+		foot = lineY + e.verticalLineLimit(block)
+	}
 
 	for i := range set.columns {
 		col := &set.columns[i]
@@ -332,8 +341,7 @@ func (e *engine) layoutVerticalColumns(
 			colX -= col.width
 		}
 
-		e.emitVerticalColumn(boxNode, col, set.origStyle, colX, lineY)
-		height = max(height, col.length)
+		e.emitVerticalColumn(boxNode, col, set.origStyle, colX, lineY, foot)
 
 		if !rightToLeft {
 			colX += col.width
@@ -343,10 +351,12 @@ func (e *engine) layoutVerticalColumns(
 	return height, true
 }
 
-// emitVerticalColumn paints one column's runs from top to bottom.
+// emitVerticalColumn paints one column's runs along the inline axis: from top
+// down to foot, or from foot up for sideways-lr.
 func (e *engine) emitVerticalColumn(
-	boxNode *box, col *verticalColumn, origStyle map[*ResolvedStyle]*ResolvedStyle, colX, top float64,
+	boxNode *box, col *verticalColumn, origStyle map[*ResolvedStyle]*ResolvedStyle, colX, top, foot float64,
 ) {
+	upward := boxNode.style.positioning().WritingMode == writingModeSidewaysLR
 	posY := 0.0
 
 	for i := range col.items {
@@ -373,6 +383,11 @@ func (e *engine) emitVerticalColumn(
 			// The column starts where a rotated run has always started: one
 			// ascent above the line's baseline.
 			posY = top + col.baseline - ascent
+			// Glyph tops point left in sideways-lr, so the baseline is that
+			// far from the column's left edge.
+			if upward {
+				colX += col.baseline - ascent
+			}
 
 			if boxNode.firstBaseline == 0 {
 				boxNode.firstBaseline = top + col.baseline
@@ -388,7 +403,13 @@ func (e *engine) emitVerticalColumn(
 
 		for _, run := range slices.Clone(runs) {
 			if !hidesPaint(item.style) {
-				e.emitVerticalRun(&item, run, colX, posY, size, ascent, descent)
+				// posY counts from the inline start; mirror it for sideways-lr.
+				runTop := posY
+				if upward {
+					runTop = foot - (posY - top) - run.w
+				}
+
+				e.emitVerticalRun(&item, run, colX, runTop, size, ascent, descent)
 			}
 
 			posY += run.w
@@ -397,7 +418,8 @@ func (e *engine) emitVerticalColumn(
 }
 
 // emitVerticalRun paints one rotated run at the top of its span, with its
-// link rectangle and decoration lines turned to run down the column.
+// link rectangle and decoration lines turned to run along the column. colX is
+// the column's left edge, plus the baseline offset for sideways-lr.
 func (e *engine) emitVerticalRun(
 	item *inlineItem, run faceRun, colX, posY, size, ascent, descent float64,
 ) {
@@ -406,17 +428,29 @@ func (e *engine) emitVerticalRun(
 	start := len(e.ops)
 	e.emitInlineTextRun(item, run, colX, posY, size, ascent, descent)
 
+	style := item.style
+	// glyphTops is the x direction of the glyph tops; emitInlineTextRun put an
+	// upward run's baseline one ascent in from colX.
+	glyphTops, baseX := 1.0, colX
+	if style.positioning().WritingMode == writingModeSidewaysLR {
+		glyphTops, baseX = -1, colX+ascent
+	}
+
+	linkX := baseX - descent
+	if glyphTops < 0 {
+		linkX = baseX - ascent
+	}
+
 	for i := start; i < len(e.ops); i++ {
 		if op := &e.ops[i]; op.Kind == OpLinkURI {
-			op.X, op.Y, op.W, op.H = colX-descent, posY, ascent+descent, run.w
+			op.X, op.Y, op.W, op.H = linkX, posY, ascent+descent, run.w
 		}
 	}
 
-	style := item.style
 	color, restore := e.decorationPaint(style, style.Color)
 	defer restore()
 
-	// Offsets from the baseline towards the glyph tops, which point right.
+	// Offsets from the baseline towards the glyph tops.
 	var offsets []float64
 
 	if hasUnderline(style) {
@@ -433,7 +467,7 @@ func (e *engine) emitVerticalRun(
 
 	for _, offset := range offsets {
 		e.add(Op{
-			Kind: OpLine, X: colX + offset, Y: posY, W: 0, H: run.w,
+			Kind: OpLine, X: baseX + glyphTops*offset, Y: posY, W: 0, H: run.w,
 			Width: underlineStrokeWidth(size), R: color[0], G: color[1], B: color[2],
 		})
 	}
