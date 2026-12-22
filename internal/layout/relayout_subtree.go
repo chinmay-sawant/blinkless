@@ -964,7 +964,13 @@ func relayoutBuild(
 
 	relayoutSeedSubtreeSeq(eng, target)
 
+	overridden := 0
+	if target.box.absorbedTop {
+		overridden = eng.pushCollapsedTopOverrides(eng.firstInFlowBlockChild(node))
+	}
+
 	newBox := eng.buildWithStyle(node, relayoutBlockSizeOverride(eng, target), availW, posX, posY)
+	eng.popStyleOverrides(overridden)
 
 	if eng.err != nil {
 		return nil, eng.err
@@ -973,6 +979,8 @@ func relayoutBuild(
 	if newBox == nil {
 		return nil, fmt.Errorf("%w: the element placed no box", errElementNotPlaced)
 	}
+
+	newBox.absorbedTop = target.box.absorbedTop
 
 	// The deferred backgrounds and borders of the subtree merge here. The
 	// merge is scoped to the subtree's own operation window, and it remaps
@@ -1273,43 +1281,6 @@ func relayoutAbsOrigin(
 	return opts.Width, 0, 0
 }
 
-// relayoutMarginsChanged reports whether the element's margins differ from the
-// ones its kept placement was built with. The baseline is the style the last
-// layout or patch resolved for the node, because the kept box can carry a
-// trimmed or collapsed copy whose margins were zeroed on purpose. Without a
-// retained style the kept box's own style stands in, which can only make the
-// check refuse more often, never less. An auto margin compares by its flag,
-// since its used value comes from the parent's free space.
-func relayoutMarginsChanged(prev *Result, kept *box, node *html.Node, fresh *ResolvedStyle) bool {
-	if fresh == nil || kept == nil {
-		return false
-	}
-
-	old := prev.styles[node]
-	if old == nil {
-		old = kept.style
-	}
-
-	if old == nil {
-		return false
-	}
-
-	return relayoutMarginSideChanged(old.MarginTop, old.geometry().MarginTopAuto, fresh.MarginTop, fresh.geometry().MarginTopAuto) ||
-		relayoutMarginSideChanged(old.MarginBottom, old.geometry().MarginBottomAuto, fresh.MarginBottom, fresh.geometry().MarginBottomAuto) ||
-		relayoutMarginSideChanged(old.MarginLeft, old.geometry().MarginLeftAuto, fresh.MarginLeft, fresh.geometry().MarginLeftAuto) ||
-		relayoutMarginSideChanged(old.MarginRight, old.geometry().MarginRightAuto, fresh.MarginRight, fresh.geometry().MarginRightAuto)
-}
-
-// relayoutMarginSideChanged compares one margin side of the old and fresh
-// style.
-func relayoutMarginSideChanged(oldValue float64, oldAuto bool, freshValue float64, freshAuto bool) bool {
-	if oldAuto != freshAuto {
-		return true
-	}
-
-	return !freshAuto && !relayoutNear(oldValue, freshValue)
-}
-
 // relayoutAvailableWidth returns the width the element is laid out in.
 //
 // The element keeps the width it had, so the width the parent gave it comes
@@ -1342,7 +1313,8 @@ func relayoutSameBox(left, right *box) bool {
 	}
 
 	return relayoutNear(left.x, right.x) && relayoutNear(left.y, right.y) &&
-		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height)
+		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height) &&
+		relayoutNear(left.escapeBottom, right.escapeBottom)
 }
 
 // relayoutSameTable reports whether a rebuilt subtree keeps its place: a
@@ -1428,7 +1400,8 @@ func sameBoxGeometry(left, right *box) bool {
 // sameBoxRect compares the placed border box coordinates.
 func sameBoxRect(left, right *box) bool {
 	return relayoutNear(left.x, right.x) && relayoutNear(left.y, right.y) &&
-		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height)
+		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height) &&
+		relayoutNear(left.escapeBottom, right.escapeBottom)
 }
 
 // sameBoxSpacing compares the margin and padding the public box reports. A

@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -47,7 +48,7 @@ func (e *engine) withPseudoBoxes(host *html.Node, children []*html.Node) []*html
 		out = append(out, after)
 	}
 
-	return out
+	return e.tableCellRuns(host, out)
 }
 
 // canHostPseudo reports whether node can generate content. Replaced elements
@@ -91,7 +92,7 @@ func isPseudoBox(node *html.Node) bool {
 	}
 
 	switch node.Name {
-	case pseudoBoxBeforeName, pseudoBoxAfterName, anonymousRowName, anonymousCellName:
+	case pseudoBoxBeforeName, pseudoBoxAfterName, anonymousTableName, anonymousRowName, anonymousCellName:
 		return true
 	}
 
@@ -158,11 +159,12 @@ func (e *engine) newPseudoBox(host *html.Node, pseudoEl string) *html.Node {
 		return nil
 	}
 
-	e.setSyntheticStyle(node, &used)
-
+	// A cell outside a row has the anonymous table's margins: none.
 	if used.Display == displayTableCell && hostStyle.Display != displayTableRow && !outOfFlowStyle(&used) {
-		e.shrinkStrayCell(node, &used)
+		used.MarginTop, used.MarginRight, used.MarginBottom, used.MarginLeft = 0, 0, 0, 0
 	}
+
+	e.setSyntheticStyle(node, &used)
 
 	return node
 }
@@ -244,7 +246,12 @@ func (e *engine) pseudoInk(node *html.Node) bool {
 	}
 
 	for _, child := range e.kids(node) {
-		if isPseudoBox(child) && len(child.Children) > 0 {
+		if (child.Name == pseudoBoxBeforeName || child.Name == pseudoBoxAfterName) && len(child.Children) > 0 {
+			return true
+		}
+
+		// An anonymous table is looked into; its cells hold the boxes.
+		if child.Name == anonymousTableName && slices.ContainsFunc(child.Children[0].Children, e.cellPseudoInk) {
 			return true
 		}
 
@@ -254,4 +261,13 @@ func (e *engine) pseudoInk(node *html.Node) bool {
 	}
 
 	return false
+}
+
+// cellPseudoInk is pseudoInk for one cell of an anonymous table.
+func (e *engine) cellPseudoInk(cell *html.Node) bool {
+	if cell.Name == pseudoBoxBeforeName || cell.Name == pseudoBoxAfterName {
+		return len(cell.Children) > 0
+	}
+
+	return e.pseudoInk(cell)
 }

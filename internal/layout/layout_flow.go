@@ -369,15 +369,17 @@ func (e *engine) flowChildrenPtr(
 		e.finishDeferredFlowChildren(parent, sty, children, deferred, contentX, contentW, absTop, posY, curY)
 	}
 
-	// A final child margin is inside a parent that has bottom padding or a
-	// bottom border, or that establishes a BFC: an inline-block, flow-root,
-	// overflow-hidden box, float, or cell does not let the margin collapse
-	// out. Without this, the margin disappears from the parent's used height,
-	// making padded cards and diagram boxes shorter than HTML.
-	// A size-contained box is sized as empty, so that trailing margin does
-	// not apply either.
-	if flowKeepsTrailingMargin(sty, sizeContained) {
+	// A final child margin is inside a parent with a bottom edge or its own
+	// formatting context. Otherwise it passes through to the next sibling.
+	// A size-contained box is sized as empty, so it gets neither.
+	switch {
+	case flowKeepsTrailingMargin(sty, sizeContained):
 		curY += prevBottom
+	case sizeContained || parent == nil:
+	case e.keepsChildMargins(parent.node, sty):
+		curY += prevBottom
+	default:
+		parent.escapeBottom = prevBottom
 	}
 
 	if namedFlowFrame != nil {
@@ -931,7 +933,8 @@ func (e *engine) layoutBlockChild(
 	}
 
 	curY = floats.clearFloats(clearVal, posY, curY)
-	curY += collapseMargins(prevBottom, e.scalePt(cstate.MarginTop))
+	marginTop, marginOverrides := e.absorbChildTopMargin(node, cstate, prevBottom)
+	curY += collapseMargins(prevBottom, marginTop)
 	// CSS2.1 §9.5: line boxes next to floats are shortened, not the
 	// block box — so normal paragraphs get full content width and
 	// re-query exclusion per line (wiki "Leading roles" reclaim).
@@ -966,12 +969,15 @@ func (e *engine) layoutBlockChild(
 	// scratch floatState so outside exclusions do not shorten its lines.
 	bypass := e.beginWrapThroughBypass(floats, cstate)
 	cblock := e.build(node, boxW, boxX, posY+curY)
+	e.popStyleOverrides(marginOverrides)
 
 	endWrapThroughBypass(floats, bypass)
 
 	if cblock == nil {
 		return curY, 0, nil
 	}
+
+	cblock.absorbedTop = marginOverrides > 0
 
 	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW, node, posY)
 }
@@ -1010,7 +1016,7 @@ func (e *engine) finishBlockChild(
 		stepAdvance += shift
 	}
 
-	return curY + cblock.height + stepAdvance, e.scalePt(cstate.MarginBottom), cblock
+	return curY + cblock.height + stepAdvance, joinMargins(e.scalePt(cstate.MarginBottom), cblock.escapeBottom), cblock
 }
 
 // cullOffscreenBlock reports whether a block child can be skipped under opt-in
@@ -1947,18 +1953,6 @@ func countSubtreeBoxes(boxNode *box) int {
 	}
 
 	return n
-}
-
-func collapseMargins(acc, boxN float64) float64 {
-	if acc <= 0 && boxN <= 0 {
-		return acc + boxN
-	}
-
-	if acc > boxN {
-		return acc
-	}
-
-	return boxN
 }
 
 // recordAbsStaticY remembers where an out-of-flow child would have sat in

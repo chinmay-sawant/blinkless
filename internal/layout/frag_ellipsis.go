@@ -6,8 +6,7 @@ import "strings"
 // that line-clamp or max-lines cut short. With no block-ellipsis declared the
 // marker is the single character U+2026, the old line-clamp behavior.
 // no-ellipsis adds nothing, ellipsis adds U+2026, and a string adds that
-// string. The marker is appended to the line as text, so a long string can
-// run past the line end.
+// string.
 func blockEllipsisMarker(style *ResolvedStyle) string {
 	if style == nil {
 		return "…"
@@ -20,6 +19,40 @@ func blockEllipsisMarker(style *ResolvedStyle) string {
 		return ""
 	default:
 		return fragUnquote(value)
+	}
+}
+
+// appendBlockEllipsis ends the line with the marker, giving up trailing
+// characters, then whole items, until it fits lineW. A marker wider than the
+// line still runs past it.
+func (e *engine) appendBlockEllipsis(line []inlineItem, marker string, lineW float64) []inlineItem {
+	for {
+		used := 0.0
+		for i := range line {
+			used += line[i].marginL + line[i].w + line[i].marginR
+		}
+
+		last := &line[len(line)-1]
+		// A space left by wrapping would sit between the last word and the marker.
+		text := strings.TrimRight(last.text, " ")
+		width := e.measureTextFace(text, last.style)
+		// What the item adds to its glyphs, such as letter spacing.
+		extra := last.w - e.measureTextFace(last.text, last.style)
+		markerW := e.measureTextFace(marker, last.style)
+		room := lineW - (used - last.w) - markerW - extra
+
+		if width > room+layoutCoordEpsilon {
+			text = e.truncateForEllipsis(text, room, last.style)
+		}
+
+		if text != "" || len(line) == 1 || line[len(line)-2].text == "" {
+			last.text = text + marker
+			last.w = e.measureTextFace(last.text, last.style) + extra
+
+			return line
+		}
+
+		line = line[:len(line)-1]
 	}
 }
 

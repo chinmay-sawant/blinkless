@@ -1925,6 +1925,7 @@ type box struct {
 	// indentSpent is set once the block's first line has taken text-indent, so
 	// a later inline run (after a <br> split) does not indent again.
 	indentSpent bool
+	marginState // margin_collapse_through.go
 	// deferredChrome holds the box's deferred chrome op slice (plus any rare
 	// extra slices) so shiftBoxOps can translate subtree chrome in O(subtree)
 	// without scanning the global engine.deferredChrome list.
@@ -2210,27 +2211,14 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 	// height/min-height/max-height.
 	heightStyle := e.blockHeightStyle(style, contentW)
 
-	boxNode.height = e.applyHeightConstraintsWithCB(heightStyle,
-		e.borderBoxBottom(heightStyle, curY), e.containingBlockHeight())
+	natural := e.borderBoxBottom(heightStyle, curY)
+	boxNode.height = e.applyHeightConstraintsWithCB(heightStyle, natural, e.containingBlockHeight())
+	settleEscapedMargin(boxNode, style, natural)
 	e.paintWidgetControl(node, style, boxNode, widget, chkWidget, posY)
 
 	e.prependChrome(contentStart, boxNode, style, boxNode.x, boxNode.y, boxNode.w, boxNode.height)
 
 	return boxNode
-}
-
-// blockHeightStyle returns style unchanged unless an aspect ratio rewrites the
-// used height. withAspectRatioHeight copies the whole style record, so only the
-// boxes that declare a ratio pay for it; the common path keeps the shared
-// style.
-func (e *engine) blockHeightStyle(style *ResolvedStyle, contentW float64) *ResolvedStyle {
-	if style.geometry().AspectRatio <= 0 {
-		return style
-	}
-
-	aspectStyle := withAspectRatioHeight(*style, contentW, e)
-
-	return &aspectStyle
 }
 
 // finishBlockWritingAndMarker applies the vertical-writing height and paints

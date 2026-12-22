@@ -23,7 +23,6 @@ func TestFloatWrapWithDeferAndReference(t *testing.T) {
 		},
 	}
 
-	floatBottomPt := pxToPt(36)
 	floatRightPt := pxToPt(66 + 6)
 
 	for _, tc := range cases {
@@ -32,18 +31,12 @@ func TestFloatWrapWithDeferAndReference(t *testing.T) {
 		if len(texts) < 4 {
 			t.Fatalf("%s: got %d text ops, want >= 4", tc.name, len(texts))
 		}
-		// texts[0] is the float's label; texts[1] and texts[2] must both wrap beside the float.
-		for idx := 1; idx <= 2; idx++ {
+		// texts[0] is the float's label. All three text lines start above the
+		// float's bottom, so all of them stay beside it, as in Chrome.
+		for idx := 1; idx <= 3; idx++ {
 			if texts[idx].X < floatRightPt-1 {
 				t.Errorf("%s line %d x=%.2fpt, want >= %.2fpt (beside float)", tc.name, idx, texts[idx].X, floatRightPt)
 			}
-			if texts[idx].Y >= floatBottomPt {
-				t.Errorf("%s line %d y=%.2fpt, want < %.2fpt (beside float, not dropped below)", tc.name, idx, texts[idx].Y, floatBottomPt)
-			}
-		}
-		// texts[3] reclaims full width below the float.
-		if texts[3].X > 1 {
-			t.Errorf("%s line 3 x=%.2fpt, want ~0 (full width below float)", tc.name, texts[3].X)
 		}
 	}
 }

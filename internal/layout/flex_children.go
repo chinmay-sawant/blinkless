@@ -118,6 +118,10 @@ func (e *engine) flexChildrenPooled(node *html.Node, parentStyle *ResolvedStyle)
 func applyAnonymousFlexItemStyle(style *ResolvedStyle) {
 	style.Display = displayBlock
 	style.Position = positionStatic
+	// overflow is not inherited: an anonymous box never clips its own text.
+	style.Overflow = visibleKeyword
+	style.editGeometry().OverflowX = visibleKeyword
+	style.editGeometry().OverflowY = visibleKeyword
 	style.Float = cssDisplayNone
 	style.editPositioning().Clear = cssDisplayNone
 	style.editFlex().FlexDirection = fxRow

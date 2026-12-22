@@ -10,11 +10,11 @@ import (
 const pseudoReset = `body { margin: 0; font-size: 10pt; line-height: 12pt; }`
 
 // pseudoRects returns the background rects painted with a pure colour.
-func pseudoRects(res *Result, r, g, b float64) []Op {
+func pseudoRects(res *Result, r, b float64) []Op {
 	var out []Op
 
 	for _, paintOp := range res.Ops {
-		if paintOp.Kind == OpFillRect && near(paintOp.R, r) && near(paintOp.G, g) && near(paintOp.B, b) {
+		if paintOp.Kind == OpFillRect && near(paintOp.R, r) && near(paintOp.G, 0) && near(paintOp.B, b) {
 			out = append(out, paintOp)
 		}
 	}
@@ -25,7 +25,7 @@ func pseudoRects(res *Result, r, g, b float64) []Op {
 func redRect(t *testing.T, res *Result) Op {
 	t.Helper()
 
-	rects := pseudoRects(res, 1, 0, 0)
+	rects := pseudoRects(res, 1, 0)
 	if len(rects) != 1 {
 		t.Fatalf("red rects = %d, want 1: %+v", len(rects), rects)
 	}
@@ -225,7 +225,7 @@ func TestPseudoNoneAndNormalMakeNoBox(t *testing.T) {
 		`div::before { content: none; display: block; height: 9pt; background: #f00; }
 		div::after { content: normal; display: block; height: 9pt; background: #f00; }`)
 
-	if got := pseudoRects(res, 1, 0, 0); len(got) != 0 {
+	if got := pseudoRects(res, 1, 0); len(got) != 0 {
 		t.Errorf("rects = %+v, want none", got)
 	}
 }

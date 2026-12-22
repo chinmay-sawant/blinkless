@@ -105,7 +105,8 @@ func parseGradientStops(parts []string, current [3]float64) []gradientStop {
 		if part == "" {
 			continue
 		}
-		tokens := strings.Fields(part)
+		// Keep "rgba(1, 2, 3, 0.5)" as one token.
+		tokens := splitTopLevelFields(part)
 		if len(tokens) == 0 {
 			continue
 		}

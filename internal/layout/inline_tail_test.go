@@ -40,8 +40,8 @@ func TestTailFitsMatchesTailRemaining(t *testing.T) {
 	}
 }
 
-// TestLongParagraphBesideTallFloatIsLinear pins #10: preferFloatClearForTail
-// bails early via tailFits so a long paragraph beside a tall float does not
+// TestLongParagraphBesideTallFloatIsLinear pins #10: the last-line check
+// (tailFits) bails early so a long paragraph beside a tall float does not
 // scan the full remaining tail on every line.
 func TestLongParagraphBesideTallFloatIsLinear(t *testing.T) {
 	t.Parallel()

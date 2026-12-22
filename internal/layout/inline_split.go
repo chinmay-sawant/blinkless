@@ -1,5 +1,7 @@
 package layout
 
+import "strings"
+
 // inlineStream yields inline items left-to-right while supporting O(1)
 // replacement of the front item when soft-hyphen or overflow splitting breaks
 // one token into multiple parts. Split remainders sit on a small LIFO stack
@@ -87,39 +89,6 @@ func (s *inlineStream) tailFits(limit, negBound float64) bool {
 	}
 
 	return rem <= limit
-}
-
-// tailRemaining sums the advance of unread items up to the next hard break and
-// estimates the line height of the tail.
-func (s *inlineStream) tailRemaining() (float64, float64) {
-	rem := 0.0
-	estLH := 0.0
-
-	for i := len(s.pending) - 1; i >= 0; i-- {
-		item := s.pending[i]
-		if item.forceBreak {
-			return rem, estLH
-		}
-
-		rem += item.marginL + item.w + item.marginR
-		if estLH <= 0 && item.h > 0 {
-			estLH = item.h
-		}
-	}
-
-	for j := s.srcIdx; j < len(s.src); j++ {
-		item := s.src[j]
-		if item.forceBreak {
-			break
-		}
-
-		rem += item.marginL + item.w + item.marginR
-		if estLH <= 0 && item.h > 0 {
-			estLH = item.h
-		}
-	}
-
-	return rem, estLH
 }
 
 // wrapInsideGroupWidth returns the total advance of the consecutive run of
@@ -233,6 +202,15 @@ func (e *engine) packInlineLineStream(
 
 		adv := item.marginL + item.w + item.marginR
 		if lineAdv > 0 && lineAdv+adv > lineW+1e-6 {
+			// A collapsible space after the last word or box hangs past the
+			// edge. emitLine trims it, so it must not start a line of its own.
+			if isHangingSpace(item) {
+				line = append(line, stream.pop())
+				lineAdv += adv
+
+				continue
+			}
+
 			// Hanging-punctuation force-end (text_lines_tail.go): the
 			// trailing mark may hang outside the line, so its advance does
 			// not force this item to wrap. Allow-end gets no packing credit.
@@ -294,6 +272,21 @@ func (e *engine) packInlineLineStream(
 	return line, lineX, lineW, leftY
 }
 
+// isHangingSpace reports a text item that is only collapsible spaces.
+func isHangingSpace(item *inlineItem) bool {
+	if item.img || item.blockBox != nil || item.style == nil || item.text == "" ||
+		item.marginL != 0 || item.marginR != 0 {
+		return false
+	}
+
+	switch item.style.WhiteSpace {
+	case cssWhiteSpacePre, cssWhiteSpacePreWrap, "break-spaces":
+		return false
+	}
+
+	return strings.TrimLeft(item.text, " ") == ""
+}
+
 // glueStickyTailStream attaches trailing punctuation or a nowrap cluster from
 // stream onto line when it must not break away from the previous item.
 func (e *engine) glueStickyTailStream(stream *inlineStream, line []inlineItem, adv float64) []inlineItem {
@@ -331,77 +324,4 @@ func (e *engine) glueStickyTailStream(stream *inlineStream, line []inlineItem, a
 	}
 
 	return line
-}
-
-// preferClearForTailStream drops the current line below active floats when the
-// remaining tail fits one full-width line.
-func (e *engine) preferClearForTailStream(
-	stream *inlineStream, isFirstItem bool,
-	lineX, lineW, contentX, contentW, lineY float64,
-	floats *floatState, inside *shapeExclusion, negBound float64,
-) (float64, float64, float64) {
-	if floats == nil || lineW >= contentW-0.5 {
-		return lineY, lineX, lineW
-	}
-
-	if next, ok := e.preferFloatClearForTailStream(stream, isFirstItem, contentW, lineW, lineY, floats, negBound); ok {
-		nextX, nextW := e.lineBounds(floats, inside, contentX, contentW, next)
-
-		return next, nextX, nextW
-	}
-
-	return lineY, lineX, lineW
-}
-
-// preferFloatClearForTailStream reports whether remaining inline content fits
-// one full-width line below the active floats. It bails out in O(items/line)
-// via stream.tailFits before calling tailRemaining, avoiding O(n^2) scans on
-// long paragraphs beside tall floats.
-func (e *engine) preferFloatClearForTailStream(
-	stream *inlineStream, isFirstItem bool,
-	contentW, lineW, lineY float64, floats *floatState, negBound float64,
-) (float64, bool) {
-	if floats == nil || !stream.more() || isFirstItem {
-		return lineY, false
-	}
-
-	next := floats.clearY(lineY)
-	if next-lineY <= floatClearEpsilon {
-		return lineY, false
-	}
-
-	if !stream.tailFits(contentW+1, negBound) {
-		return lineY, false
-	}
-
-	rem, estLH := stream.tailRemaining()
-	if rem <= 0 {
-		return lineY, false
-	}
-
-	if estLH < 1 {
-		estLH = 12
-	}
-
-	if rem > contentW+1 {
-		return lineY, false
-	}
-
-	// Only drop an orphan tail below a float once at least two lines have
-	// already wrapped beside it; on short floats (or line 2 of any float),
-	// keep wrapping beside the float instead of leaving an empty vertical gap.
-	if lineY-floats.activeTop(lineY) < estLH*2-floatClearEpsilon {
-		return lineY, false
-	}
-
-	maxGap := estLH * tailGapBaseFactor
-	if rem > lineW+inlineFitEpsilon {
-		maxGap = estLH * tailGapNarrowFactor
-	}
-
-	if next-lineY <= maxGap {
-		return next, true
-	}
-
-	return lineY, false
 }
