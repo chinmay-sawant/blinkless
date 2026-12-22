@@ -37,7 +37,7 @@ and are not listed here.
   `ridge`, `inset` and `outset`, and stop at the column ends.
 - **Vertical text** flows `::before`/`::after`, inline-blocks, images and
   relative spans down the column, and draws Chinese, Japanese and Korean
-  characters upright.
+  characters upright, in the WASM drawing list too (one text entry per glyph).
 - **Chinese, Japanese and Korean line breaking** follows Chrome: between
   characters, with punctuation rules, `keep-all`, `strict` and `loose`.
 - **Vertical and sideways text sits inside its line box**, so descenders no

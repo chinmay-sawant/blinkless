@@ -332,6 +332,10 @@ func serializeDisplay(display *layout.Display) ([]byte, error) {
 		return nil, errNilDisplay
 	}
 
+	// A consumer draws a text entry as one line, so upright vertical runs
+	// reach it as one entry per glyph.
+	display = display.ExpandUprightText()
+
 	// Every op serializes to at least minOpJSONBytes, so an op count past the
 	// cap can be refused before building the document and its buffer.
 	if maxOutputBytes >= 0 && len(display.Ops) > maxOutputBytes/minOpJSONBytes {
