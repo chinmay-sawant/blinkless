@@ -60,16 +60,11 @@ func applyColumnRuleLineProps(style *ResolvedStyle, prop, value string, fsize fl
 			style.editColumns().ColumnRuleWidth = width
 		}
 	case "column-rule-style":
-		if ruleStyle, parsed := parseOutlineStyle(value); parsed {
+		if ruleStyle, parsed := parseGapRuleStyle(value); parsed {
 			style.editColumns().ColumnRuleStyle = ruleStyle
 		}
 	case "column-rule-color":
-		if isCurrentColor(strings.TrimSpace(value)) {
-			style.editColumns().ColumnRuleColorSet = false
-		} else if color, parsed := parseUsedColor(value, style.Color); parsed {
-			style.editColumns().ColumnRuleColor = color
-			style.editColumns().ColumnRuleColorSet = true
-		}
+		setColumnRuleColor(style, value)
 	default:
 		return false
 	}
@@ -95,36 +90,53 @@ func applyColumnRuleInsetProps(style *ResolvedStyle, prop, value string, fsize f
 	return true
 }
 
-func applyColumnRuleShorthand(style *ResolvedStyle, value string, fsize float64) {
-	width, ruleStyle, color, ok := parseRuleShorthand(value, fsize, style.Color)
-	if !ok {
+// setColumnRuleColor stores one rule color with its alpha. currentColor is
+// left unset so paint follows the element's used color.
+func setColumnRuleColor(style *ResolvedStyle, value string) {
+	color, alpha, parsed := parseUsedColorAlpha(value, style.Color)
+	if !parsed {
 		return
 	}
 
-	hasExplicitColor := false
-	for _, tok := range strings.Fields(value) {
-		if _, isStyle := parseOutlineStyle(tok); isStyle {
-			continue
-		}
-		if _, isWidth := parseOutlineWidth(tok, fsize); isWidth {
-			continue
-		}
-		if isCurrentColor(tok) {
-			continue
-		}
-		if _, isColor := parseUsedColor(tok, style.Color); isColor {
-			hasExplicitColor = true
-		}
+	cols := style.editColumns()
+	if isCurrentColor(value) {
+		cols.ColumnRuleColorSet, cols.ColumnRuleClear = false, 0
+
+		return
 	}
 
-	style.editColumns().ColumnRuleWidth = width
-	style.editColumns().ColumnRuleStyle = ruleStyle
-	if hasExplicitColor {
-		style.editColumns().ColumnRuleColor = color
-		style.editColumns().ColumnRuleColorSet = true
-	} else {
-		style.editColumns().ColumnRuleColorSet = false
+	cols.ColumnRuleColor = color
+	cols.ColumnRuleClear = 1 - min(max(alpha, 0), 1)
+	cols.ColumnRuleColorSet = true
+}
+
+// applyColumnRuleShorthand handles a column-rule value the cascade kept whole
+// (it held var()). Tokens split outside parentheses, so rgb(255, 0, 0) stays
+// one color.
+func applyColumnRuleShorthand(style *ResolvedStyle, value string, fsize float64) {
+	width, ruleStyle, color := borderWidth(mediumKeyword, fsize), cssDisplayNone, currentColorKeyword
+
+	for start := 0; ; {
+		token, next, ok := nextSpaceToken(value, start)
+		if !ok {
+			break
+		}
+
+		if parsedStyle, parsed := parseGapRuleStyle(token); parsed {
+			ruleStyle = parsedStyle
+		} else if parsedWidth, parsed := parseOutlineWidth(token, fsize); parsed {
+			width = parsedWidth
+		} else {
+			color = token
+		}
+
+		start = next
 	}
+
+	cols := style.editColumns()
+	cols.ColumnRuleWidth = width
+	cols.ColumnRuleStyle = ruleStyle
+	setColumnRuleColor(style, color)
 }
 
 func applyColumnCountWidthProps(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {

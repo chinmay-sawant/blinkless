@@ -1509,13 +1509,9 @@ func (e *engine) emitColumnRuleSpannerContinuation(
 	if ruleTop >= ruleEnd {
 		return
 	}
-	col := style.Color
-	if style.columns().ColumnRuleColorSet {
-		col = style.columns().ColumnRuleColor
-	}
 	for i := 0; i < nCols-1; i++ {
 		ruleX := contentX + float64(i+1)*(colW+gap) - gap/2
-		e.emitBorderLine(ruleX, ruleTop, 0, ruleEnd-ruleTop, ruleW, style.columns().ColumnRuleStyle, col[0], col[1], col[2])
+		e.emitColumnRuleLine(&style, ruleX, ruleTop, ruleEnd-ruleTop, ruleW)
 	}
 }
 
@@ -1555,20 +1551,13 @@ func (e *engine) emitColumnRules(
 		return
 	}
 
-	var col [3]float64
-	if style.columns().ColumnRuleColorSet {
-		col = style.columns().ColumnRuleColor
-	} else {
-		col = style.Color
-	}
-
 	for i := 0; i < nCols-1; i++ {
 		if !columnRuleGapPaints(&style, occupied, hasMore, i) {
 			continue
 		}
 
 		ruleX := contentX + float64(i+1)*(colW+gap) - gap/2
-		e.emitBorderLine(ruleX, ruleTop, 0, ruleEnd-ruleTop, ruleW, style.columns().ColumnRuleStyle, col[0], col[1], col[2])
+		e.emitColumnRuleLine(&style, ruleX, ruleTop, ruleEnd-ruleTop, ruleW)
 	}
 }
 

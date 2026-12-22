@@ -70,7 +70,7 @@ func applyRowRuleGroup(
 // shorthand competes with an earlier longhand by source order. Omitted pieces
 // are the same initials parseRuleShorthand writes: medium, none, and currentColor.
 func expandRowRuleDeclaration(prop, value string) ([]logicalPropDecl, bool) {
-	if prop != "row-rule" || !outlineShorthandValueAccepted(value) {
+	if prop != "row-rule" || !columnRuleShorthandValueAccepted(value) {
 		return nil, false
 	}
 
@@ -84,7 +84,7 @@ func expandRowRuleDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 			break
 		}
 
-		if _, parsed := parseOutlineStyle(token); parsed {
+		if _, parsed := parseGapRuleStyle(token); parsed {
 			ruleStyle = token
 		} else if _, parsed := parseOutlineWidth(token, 0); parsed {
 			width = token
@@ -124,7 +124,7 @@ func expandGapRuleDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 
 	switch prop {
 	case "rule":
-		if !outlineShorthandValueAccepted(value) {
+		if !columnRuleShorthandValueAccepted(value) {
 			return nil, false
 		}
 
@@ -425,6 +425,8 @@ func applyRowRuleShorthand(style *ResolvedStyle, value string, fsize float64) {
 		return
 	}
 
+	ruleStyle = gapRuleShorthandStyle(value, ruleStyle)
+
 	style.editColumns().RowRuleWidth = width
 	style.editColumns().RowRuleStyle = ruleStyle
 	style.editColumns().RowRuleColor = color
@@ -544,7 +546,7 @@ func parseRowRuleStyleToken(token string) (string, bool) {
 		return cssDisplayNone, true
 	}
 
-	return parseOutlineStyle(token)
+	return parseGapRuleStyle(token)
 }
 
 // parseRowRuleColorToken accepts a used color plus auto. auto means
