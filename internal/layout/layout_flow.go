@@ -313,7 +313,7 @@ func (e *engine) flowChildrenPtr(
 
 	sizeContained := containsSize(sty)
 
-	prevBottom := 0.0
+	var prevBottom marginStrut
 
 	floats := e.flowFloatsOrLocal(contentX, contentW)
 
@@ -374,10 +374,10 @@ func (e *engine) flowChildrenPtr(
 	// A size-contained box is sized as empty, so it gets neither.
 	switch {
 	case flowKeepsTrailingMargin(sty, sizeContained):
-		curY += prevBottom
+		curY += prevBottom.sum()
 	case sizeContained || parent == nil:
 	case e.keepsChildMargins(parent.node, sty):
-		curY += prevBottom
+		curY += prevBottom.sum()
 	default:
 		parent.escapeBottom = prevBottom
 	}
@@ -626,9 +626,9 @@ func (e *engine) flushDeferredFlowChildren(
 // deferred list (extracted from flowChildren to keep each piece focused).
 func (e *engine) flowOneChild(
 	parent *box, children []*html.Node, idx int, sty *ResolvedStyle,
-	contentW, contentX, posY, curY, prevBottom float64, floats *floatState, deferred []*html.Node,
+	contentW, contentX, posY, curY float64, prevBottom marginStrut, floats *floatState, deferred []*html.Node,
 	parentTrim string, firstBlockIdx, lastBlockIdx int,
-) (float64, float64, int, []*html.Node) {
+) (float64, marginStrut, int, []*html.Node) {
 	node := children[idx]
 	// Fetch the child's resolved style once; all flow-child predicates and
 	// the float branch reuse it (was four e.styles map lookups per child).
@@ -642,7 +642,7 @@ func (e *engine) flowOneChild(
 		// line. They are deferred so they paint above in-flow content.
 		run, next := collectInlineRun(children, idx, e)
 		run, next = e.hoistRunFloats(parent, children, run, next, sty, floats,
-			contentW, contentX, posY, curY+prevBottom)
+			contentW, contentX, posY, curY+prevBottom.sum())
 		idx = next
 
 		var found []*html.Node
@@ -652,7 +652,7 @@ func (e *engine) flowOneChild(
 	case isFlowFloat(node, cst):
 		// A float starts below the preceding margin, which still collapses
 		// with whatever follows it. Clearance moves the float alone.
-		floatY := floats.clearFloats(cst.positioning().Clear, posY, curY+prevBottom)
+		floatY := floats.clearFloats(cst.positioning().Clear, posY, curY+prevBottom.sum())
 		attachFlowBox(parent, e.placeFloat(node, cst, floats, contentW, contentX, posY, floatY), e)
 
 		idx++
@@ -680,8 +680,8 @@ func (e *engine) flowOneChild(
 // and the margin accumulator.
 func (e *engine) layoutInlineRun(
 	parent *box, _ *ResolvedStyle, run []*html.Node, contentW, contentX, posY, curY float64,
-	floats *floatState, prevBottom float64,
-) (float64, float64, []*html.Node) {
+	floats *floatState, prevBottom marginStrut,
+) (float64, marginStrut, []*html.Node) {
 	if e.makesNoLine(run) {
 		return curY, prevBottom, nil
 	}
@@ -703,7 +703,7 @@ func (e *engine) layoutInlineRun(
 		// emitLine tolerates a nil box (skips firstBaseline / text-align).
 		// The lines start below the preceding block's bottom margin. A run
 		// with no line box leaves that margin to collapse onward.
-		lineY := posY + curY + prevBottom
+		lineY := posY + curY + prevBottom.sum()
 		mark := len(e.inlineAbs.found)
 		e.inlineAbs.depth++
 		h := e.layoutInlineFloats(parent, run, contentW, contentX, lineY, floats)
@@ -711,8 +711,8 @@ func (e *engine) layoutInlineRun(
 
 		runY := posY + curY
 		if h > 0 {
-			curY += prevBottom + h
-			prevBottom = 0
+			curY += prevBottom.sum() + h
+			prevBottom = marginStrut{}
 		}
 
 		found = e.placeInlineAbs(mark, contentX, runY)
@@ -890,9 +890,9 @@ func (e *engine) insetImageMargins(
 // block-start => top of first, block-end => bottom of last,
 // inline-start => left of first, inline-end => right of last.
 func (e *engine) layoutBlockChild(
-	node *html.Node, hint *ResolvedStyle, floats *floatState, contentW, contentX, posY, curY, prevBottom float64,
-	parentTrim string, isFirst, isLast bool,
-) (float64, float64, *box) {
+	node *html.Node, hint *ResolvedStyle, floats *floatState, contentW, contentX, posY, curY float64,
+	prevBottom marginStrut, parentTrim string, isFirst, isLast bool,
+) (float64, marginStrut, *box) {
 	entryCurY := curY
 
 	// margin-trim lite: override child margins at container edges. The hint
@@ -923,7 +923,8 @@ func (e *engine) layoutBlockChild(
 
 	marginTop, marginOverrides := e.absorbChildTopMargin(node, cstate, floats)
 	beforeMargin := curY
-	curY += joinMargins(prevBottom, marginTop)
+	adjoining := prevBottom.join(marginTop)
+	curY += adjoining.sum()
 	// Clearance replaces the margin when the float reaches further down.
 	cleared := floats.clearFloats(clearVal, posY, beforeMargin)
 	clearance := cleared > beforeMargin &&
@@ -960,7 +961,7 @@ func (e *engine) layoutBlockChild(
 		if culledH, ok := e.cullOffscreenBlock(cstate, posY+curY); ok {
 			e.popStyleOverrides(marginOverrides)
 
-			return curY + culledH, e.scalePt(cstate.MarginBottom), nil
+			return curY + culledH, strutOf(e.scalePt(cstate.MarginBottom)), nil
 		}
 	}
 
@@ -973,11 +974,11 @@ func (e *engine) layoutBlockChild(
 	endWrapThroughBypass(floats, bypass)
 
 	if cblock == nil {
-		return curY, 0, nil
+		return curY, marginStrut{}, nil
 	}
 
 	if !clearance && !exclusionApplies(cstate) && cblock.height <= marginEpsilon && e.isSelfCollapsing(node, cstate) {
-		return beforeMargin, e.selfCollapsedMargin(cblock, cstate, prevBottom, marginTop), cblock
+		return beforeMargin, e.selfCollapsedMargin(cblock, cstate, adjoining), cblock
 	}
 
 	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW, node, posY)
@@ -989,9 +990,9 @@ func (e *engine) layoutBlockChild(
 // so the child assembly stays within the complexity budget.
 func (e *engine) finishBlockChild(
 	cblock *box, cstate *ResolvedStyle, floats *floatState,
-	entryCurY, prevBottom, curY, contentX, contentW float64,
+	entryCurY float64, prevBottom marginStrut, curY, contentX, contentW float64,
 	node *html.Node, posY float64,
-) (float64, float64, *box) {
+) (float64, marginStrut, *box) {
 	if exclusionApplies(cstate) && floats != nil {
 		floats.placeExclusion(
 			cblock, cstate.positioning().WrapFlow, contentX, contentW,
@@ -1017,7 +1018,9 @@ func (e *engine) finishBlockChild(
 		stepAdvance += shift
 	}
 
-	return curY + cblock.height + stepAdvance, joinMargins(e.scalePt(cstate.MarginBottom), cblock.escapeBottom), cblock
+	below := strutOf(e.scalePt(cstate.MarginBottom)).join(cblock.escapeBottom)
+
+	return curY + cblock.height + stepAdvance, below, cblock
 }
 
 // cullOffscreenBlock reports whether a block child can be skipped under opt-in

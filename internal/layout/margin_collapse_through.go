@@ -15,9 +15,9 @@ import (
 
 // marginState is what margin collapsing through a box leaves on it.
 type marginState struct {
-	// escapeBottom is the last child's bottom margin that passes through this
+	// escapeBottom holds the last child's bottom margins that pass through this
 	// box's bottom edge to the next sibling.
-	escapeBottom float64
+	escapeBottom marginStrut
 }
 
 // keepsChildMargins reports boxes whose children's margins stay inside them:
@@ -45,7 +45,7 @@ func settleEscapedMargin(boxNode *box, sty *ResolvedStyle, natural float64) {
 	if sty.Height >= 0 || sty.geometry().AspectRatio > 0 ||
 		isVerticalWritingMode(sty.positioning().WritingMode) ||
 		math.Abs(boxNode.height-natural) > marginEpsilon {
-		boxNode.escapeBottom = 0
+		boxNode.escapeBottom = marginStrut{}
 	}
 }
 
@@ -58,14 +58,29 @@ func joinMargins(first, second float64) float64 {
 }
 
 // marginStrut gathers adjoining margins. They collapse to the largest positive
-// one plus the most negative one.
+// one plus the most negative one, over the whole set, so the set is carried
+// until a line, edge or clearance ends it.
 type marginStrut struct{ pos, neg float64 }
+
+// strutOf is the set holding one margin.
+func strutOf(margin float64) marginStrut {
+	var strut marginStrut
+
+	strut.add(margin)
+
+	return strut
+}
+
+// join is the union of two sets of adjoining margins.
+func (s marginStrut) join(other marginStrut) marginStrut {
+	return marginStrut{pos: max(s.pos, other.pos), neg: min(s.neg, other.neg)}
+}
 
 func (s *marginStrut) add(margin float64) {
 	s.pos, s.neg = max(s.pos, margin), min(s.neg, margin)
 }
 
-func (s *marginStrut) sum() float64 { return s.pos + s.neg }
+func (s marginStrut) sum() float64 { return s.pos + s.neg }
 
 // isPlainBlock reports a block or list-item box in a horizontal writing mode.
 func isPlainBlock(sty *ResolvedStyle) bool {
@@ -215,18 +230,16 @@ func (e *engine) addTopMargins(parent *html.Node, floated bool, strut *marginStr
 // absorbChildTopMargin places a block with no top edge on the margin it shares
 // with its first children. It returns that margin and the number of overrides
 // to pop after the build.
-func (e *engine) absorbChildTopMargin(node *html.Node, sty *ResolvedStyle, floats *floatState) (float64, int) {
-	own := e.scalePt(sty.MarginTop)
+func (e *engine) absorbChildTopMargin(node *html.Node, sty *ResolvedStyle, floats *floatState) (marginStrut, int) {
+	own := strutOf(e.scalePt(sty.MarginTop))
 	if node.Name == htmlBodyName || node.Name == htmlRootName || !e.topPassesThrough(node, sty) {
 		return own, 0
 	}
 
-	var strut marginStrut
-
-	strut.add(own)
+	strut := own
 	pushed := e.addTopMargins(node, floats != nil && (floats.hasLeft || floats.hasRight), &strut)
 
-	return strut.sum(), pushed
+	return strut, pushed
 }
 
 // joinedTopMargins is the margin that passes through node's top edge from its
@@ -270,17 +283,12 @@ func (e *engine) relayoutTopMargins(prev *Result, node *html.Node) (int, bool) {
 	return e.addTopMargins(node, false, &strut), false
 }
 
-// selfCollapsedMargin returns the margin an empty block leaves for the next
-// sibling: the margins before it, its own two, and its children's.
-func (e *engine) selfCollapsedMargin(cblock *box, cstate *ResolvedStyle, prevBottom, top float64) float64 {
-	var strut marginStrut
+// selfCollapsedMargin returns the margins an empty block leaves for the next
+// sibling: the ones before it, its own two, and its children's.
+func (e *engine) selfCollapsedMargin(cblock *box, cstate *ResolvedStyle, adjoining marginStrut) marginStrut {
+	adjoining.add(e.scalePt(cstate.MarginBottom))
 
-	strut.add(prevBottom)
-	strut.add(top)
-	strut.add(e.scalePt(cstate.MarginBottom))
-	strut.add(cblock.escapeBottom)
-
-	return strut.sum()
+	return adjoining.join(cblock.escapeBottom)
 }
 
 // blockHeightStyle returns style unchanged unless an aspect ratio rewrites the

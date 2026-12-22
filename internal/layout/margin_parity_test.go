@@ -297,19 +297,45 @@ func TestClearanceAfterAdjoiningFloat(t *testing.T) {
 
 	const (
 		float = `<div style="float:left;width:10px;height:10px"></div>`
-		clear = `<div id=a style="margin-top:30px;clear:left;height:20px"></div>`
+		box   = `<div id=a style="margin-top:30px;clear:left;height:20px"></div>`
 		next  = `<p id=b>b</p>`
 	)
 
 	at := func(y float64) map[string][4]float64 { return map[string][4]float64{"a": {0, y, 600, 20}} }
 
 	checkMarginParity(t, map[string]marginParityCase{
-		"inCollapsingParent": {float + `<div id=w>` + clear + `</div>` + next, map[string][4]float64{
+		"inCollapsingParent": {float + `<div id=w>` + box + `</div>` + next, map[string][4]float64{
 			"w": {0, 0, 600, 30}, "a": {0, 10, 600, 20}, "b": {0, 30, 600, 20},
 		}},
-		"floatInParent": {`<div>` + float + clear + `</div>` + next, at(10)},
-		"sibling":       {float + clear + next, at(10)},
-		"paddedParent":  {`<div style="padding-top:1px">` + float + clear + `</div>`, at(31)},
-		"afterContent":  {`<p>a</p>` + float + clear, at(50)},
+		"floatInParent": {`<div>` + float + box + `</div>` + next, at(10)},
+		"sibling":       {float + box + next, at(10)},
+		"paddedParent":  {`<div style="padding-top:1px">` + float + box + `</div>`, at(31)},
+		"afterContent":  {`<p>a</p>` + float + box, at(50)},
+	})
+}
+
+// Any number of adjoining margins collapse to the largest positive one plus
+// the most negative one, taken over the whole set and not pair by pair.
+func TestMixedSignMarginSets(t *testing.T) {
+	t.Parallel()
+
+	box := func(id, style, content string) string {
+		return `<div id=` + id + ` style="` + style + `">` + content + `</div>`
+	}
+	ink := func(id, style string) string { return box(id, "height:10px;"+style, "") }
+	last := ink("c", "margin-top:5px")
+	at := func(y float64) map[string][4]float64 { return map[string][4]float64{"c": {0, y, 600, 10}} }
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"escapedThenSibling": {
+			box("w", "margin-bottom:-15px", ink("x", "margin-bottom:20px")) + ink("c", "margin-top:10px"), at(15),
+		},
+		"emptyBlocks": {
+			ink("x", "margin-bottom:20px") + box("e", "margin:-15px 0 -5px", "") + box("g", "margin:8px 0 10px", "") + last,
+			at(15),
+		},
+		"twoLevels": {
+			box("w", "margin-bottom:10px", box("v", "margin-bottom:-15px", ink("x", "margin-bottom:20px"))) + last, at(15),
+		},
 	})
 }

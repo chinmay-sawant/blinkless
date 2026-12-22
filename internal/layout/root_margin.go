@@ -100,8 +100,8 @@ func (e *engine) lastInFlowBlockChild(parent *html.Node) *html.Node {
 // collapsedBottomThrough returns the bottom margin that collapses through
 // node's bottom edge: the max of its own bottom margin and, when the edge has
 // no border or padding, its last in-flow block child's chain.
-func (e *engine) collapsedBottomThrough(node *html.Node, style *ResolvedStyle) float64 {
-	margin := e.scalePt(style.MarginBottom)
+func (e *engine) collapsedBottomThrough(node *html.Node, style *ResolvedStyle) marginStrut {
+	margin := strutOf(e.scalePt(style.MarginBottom))
 	if !e.marginCollapsesThrough(style, false) {
 		return margin
 	}
@@ -111,7 +111,7 @@ func (e *engine) collapsedBottomThrough(node *html.Node, style *ResolvedStyle) f
 		return margin
 	}
 
-	return joinMargins(margin, e.collapsedBottomThrough(child, e.stylePtr(child)))
+	return margin.join(e.collapsedBottomThrough(child, e.stylePtr(child)))
 }
 
 // absorbRootBodyTopMargin is the layout-time half of the root top-margin
@@ -153,7 +153,7 @@ func (e *engine) extendRootHTMLHeight(boxNode *box, curY float64) float64 {
 	// the absorbed child margins (absorbRootBodyTopMargin ran before the body
 	// flowed its children), so the escaped bottom margin is all that remains
 	// to extend the html height.
-	escaped := e.collapsedBottomThrough(body.node, body.style)
+	escaped := e.collapsedBottomThrough(body.node, body.style).sum()
 	bodyBottom := body.y + body.height - boxNode.y + escaped
 
 	if bodyBottom > curY {
