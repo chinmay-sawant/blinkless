@@ -259,10 +259,13 @@ func establishesBFC(sty *ResolvedStyle) bool {
 		return true
 	}
 
-	switch sty.Overflow {
-	case overflowHidden, overflowScroll, overflowAuto, overflowClip:
-		return true
-	}
+	return isScrollContainer(sty)
+}
 
-	return false
+// isScrollContainer reports overflow that makes a box a formatting context:
+// hidden, scroll or auto on either axis. clip does not (css-overflow-3).
+func isScrollContainer(sty *ResolvedStyle) bool {
+	return overflowForcesAutoOnOtherAxis(sty.Overflow) ||
+		overflowForcesAutoOnOtherAxis(sty.geometry().OverflowX) ||
+		overflowForcesAutoOnOtherAxis(sty.geometry().OverflowY)
 }

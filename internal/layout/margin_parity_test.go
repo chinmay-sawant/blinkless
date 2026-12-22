@@ -239,3 +239,31 @@ func TestAbsoluteAutoMargins(t *testing.T) {
 		"percentage": {abs("left:0;right:0;margin:0 auto;width:50%;height:10px"), at(75, 0, 150, 10)},
 	})
 }
+
+// overflow: clip is not a formatting context, so margins pass through and
+// floats stick out. hidden, scroll and auto still keep them.
+func TestOverflowClipMarginsPassThrough(t *testing.T) {
+	t.Parallel()
+
+	const (
+		top  = `<p style="margin-top:30px">a</p>`
+		next = `<p id=b>b</p>`
+	)
+
+	wrap := func(style, content string) string {
+		return `<div id=w style="` + style + `">` + content + `</div>` + next
+	}
+	at := func(y, height float64) map[string][4]float64 {
+		return map[string][4]float64{"w": {0, y, 600, height}}
+	}
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"x":      {wrap("overflow-x:clip", top), at(30, 20)},
+		"y":      {wrap("overflow-y:clip", top), at(30, 20)},
+		"both":   {wrap("overflow:clip", top), at(30, 20)},
+		"bottom": {wrap("overflow-x:clip", `<p style="margin-bottom:30px">a</p>`), at(0, 20)},
+		"float":  {wrap("overflow-x:clip", `<div style="float:left;width:10px;height:50px"></div>`), at(0, 0)},
+		"mixed":  {wrap("overflow-x:hidden;overflow-y:clip", top), at(0, 50)},
+		"yOnly":  {wrap("overflow-y:hidden", top), at(0, 50)},
+	})
+}

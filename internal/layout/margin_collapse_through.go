@@ -31,7 +31,7 @@ func (e *engine) keepsChildMargins(node *html.Node, sty *ResolvedStyle) bool {
 		return true
 	}
 
-	if overflowClipsPaint(sty.geometry().OverflowX) || overflowClipsPaint(sty.geometry().OverflowY) {
+	if isScrollContainer(sty) {
 		return true
 	}
 
