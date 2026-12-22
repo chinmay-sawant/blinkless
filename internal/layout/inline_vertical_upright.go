@@ -22,9 +22,12 @@ const (
 )
 
 const (
-	// rotatedUpright are the CJK runes mixed still turns: brackets, dashes and
-	// the marks whose vertical form is their horizontal one turned (UAX 50 Tr).
-	rotatedUpright = "〈〉《》「」『』【】〔〕〖〗〘〙〚〛（）［］｛｝｟｠：；＝｜～〜ー゠〰＿－"
+	// rotatedUpright are the CJK runes mixed turns when the face has no
+	// vertical form for them: brackets, dashes and the marks whose vertical
+	// form is their horizontal one turned (UAX 50 Tr).
+	rotatedUpright = "〈〉《》「」『』【】〔〕〖〗〘〙〚〛（）［］｛｝｟｠：；｜～〜ー゠〰＿"
+	// alwaysTurned keep their turn whatever the face offers (UAX 50 R).
+	alwaysTurned = "＝－"
 	// cornerPunct moves to the upper right of its cell when it stands upright.
 	cornerPunct = "、。，．"
 	// defaultEmOver places the baseline when a face states no line metrics.
@@ -53,9 +56,14 @@ func columnMeasureMode(style *ResolvedStyle) string {
 	}
 }
 
-// isUprightRune reports a rune that stands upright under mixed orientation.
-func isUprightRune(r rune) bool {
+// isUprightRune reports a rune that stands upright under mixed orientation in
+// face, which may be nil.
+func isUprightRune(face *pdf.Font, r rune) bool {
 	if strings.ContainsRune(rotatedUpright, r) {
+		return face.HasVerticalForm(r)
+	}
+
+	if strings.ContainsRune(alwaysTurned, r) {
 		return false
 	}
 
@@ -94,7 +102,7 @@ func (e *engine) uprightAdjustment(text string, sty *ResolvedStyle, primary *pdf
 	total := 0.0
 
 	for _, r := range text {
-		if mode == measureColumnMixed && !isUprightRune(r) || r == softHyphenRune {
+		if r == softHyphenRune {
 			continue
 		}
 
@@ -103,6 +111,10 @@ func (e *engine) uprightAdjustment(text string, sty *ResolvedStyle, primary *pdf
 			if fallback := e.faceForRuneFallback(sty, r, primary); fallback != nil {
 				face = fallback
 			}
+		}
+
+		if mode == measureColumnMixed && !isUprightRune(face, r) {
+			continue
 		}
 
 		cell := 0.0
@@ -145,7 +157,7 @@ func (e *engine) orientColumnRuns(flat *ResolvedStyle, runs []faceRun) []columnR
 		}
 
 		for at, r := range run.text {
-			stands := mode == measureColumnUpright || mode == measureColumnMixed && isUprightRune(r)
+			stands := mode == measureColumnUpright || mode == measureColumnMixed && isUprightRune(run.face, r)
 
 			switch {
 			case at == 0:
@@ -173,6 +185,7 @@ func markUprightRuns(ops []Op, length float64) {
 		ops[i].RotateDeg = float32(writingModeRotate(writingModeVerticalRL))
 		ops[i].W = length
 		ops[i].detachExtra().UprightText = true
+		ops[i].Font = ops[i].Font.Vertical()
 	}
 }
 
@@ -192,9 +205,11 @@ type UprightGlyph struct {
 // UprightGlyphs places the glyphs of an upright run whose column baseline is
 // baseX, top is top and length down the column is length; its glyphs share the
 // length evenly. ascent and descent are in font units; advance is the
-// horizontal advance of a rune at size.
+// horizontal advance of a rune at size. placed, if given, reports a rune whose
+// glyph is a vertical form, already where it belongs in its cell.
 func UprightGlyphs(
 	text string, baseX, top, length, size float64, ascent, descent int, advance func(rune) float64,
+	placed ...func(rune) bool,
 ) []UprightGlyph {
 	// over is the part of the em above the baseline.
 	over := defaultEmOver
@@ -227,7 +242,7 @@ func UprightGlyphs(
 		width := advance(r)
 		glyph := UprightGlyph{Text: text[at:end], X: centre - width/2, Y: top + (cell-size)/2 + size*over, W: width}
 
-		if strings.ContainsRune(cornerPunct, r) {
+		if strings.ContainsRune(cornerPunct, r) && (len(placed) == 0 || !placed[0](r)) {
 			glyph.X += size / 2
 			glyph.Y -= size / 2
 		}
@@ -262,7 +277,7 @@ func ExpandUprightOp(op Op) []Op {
 
 	text := transformInlineText(op.Text, op.TextTransformValue())
 	glyphs := UprightGlyphs(text, op.X, op.Y, op.W, op.Size, int(op.Font.Ascent()), int(op.Font.Descent()),
-		func(r rune) float64 { return op.Font.AdvanceInPoints(r, op.Size) })
+		func(r rune) float64 { return op.Font.AdvanceInPoints(r, op.Size) }, op.Font.HasVerticalForm)
 	out := make([]Op, len(glyphs))
 
 	for i, glyph := range glyphs {
