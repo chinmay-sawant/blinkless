@@ -156,6 +156,13 @@ func (e *engine) decorationPaint(style *ResolvedStyle, runColor [3]float64) ([3]
 		return inline.TextDecorationColor, restore
 	}
 
+	// With no color of its own a line takes the glyph fill, as Chrome does.
+	if inline.TextFillSet {
+		e.lineClear = inline.TextFillClear
+
+		return inline.TextFillColor, restore
+	}
+
 	e.lineClear = inline.ColorClear
 
 	return runColor, restore
