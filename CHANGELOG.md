@@ -29,6 +29,7 @@ and are not listed here.
   counter style, and `decimal-leading-zero` pads with a zero.
 - **A line no longer wraps one word early.** The space after a line's last word
   hangs past the edge, as in Chrome, instead of counting against the width.
+- Text inputs, textareas, range sliders and button, submit and reset inputs with no authored size get Chrome's intrinsic size; submit and reset show their default label; range, progress and meter paint a track with Chrome's colors. Controls in vertical text keep authored padding, borders and min/max sizes on their physical sides.
 - **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
   author `list-item` counters win over them. Alphabetic and Roman markers below 1
   show as decimal numbers.

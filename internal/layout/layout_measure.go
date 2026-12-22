@@ -407,6 +407,10 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		return
 	}
 
+	if m.measureControl(nodeN, childCS) {
+		return
+	}
+
 	if nodeN != m.root && minIntrinsicZeroesContent(childCS) {
 		m.measureCompressedMinIntrinsic(nodeN, childCS, nowrap)
 
@@ -1350,4 +1354,25 @@ func DeactivateOp(paintOp *Op) {
 
 	paintOp.Kind = opKindNoop
 	paintOp.setURI("")
+}
+
+// measureControl counts an auto-width native control at its intrinsic width.
+// The root's own padding and borders are added by measureCellMinMax.
+func (m *cellMeasure) measureControl(node *html.Node, style *ResolvedStyle) bool {
+	width, ok := m.engine.controlContentWidth(node, style)
+	if !ok {
+		return false
+	}
+
+	if node != m.root {
+		width += m.engine.scalePt(style.PaddingLeft + style.PaddingRight + style.MarginLeft + style.MarginRight +
+			style.borders().BorderLeft.Width + style.borders().BorderRight.Width)
+	}
+
+	m.noteWord(width)
+	m.lineOnlyNowrap = false
+	m.lineHasInk = true
+	m.lineW += width
+
+	return true
 }

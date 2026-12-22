@@ -15,12 +15,20 @@ func turnedControl(node *html.Node) bool {
 }
 
 // turnedControlStyle is the horizontal style a turned control is laid out
-// with. An authored width and height are physical, so they swap. The default
-// size of progress and meter (10em by 1em) is along and across the column.
+// with. Authored sizes, padding, borders and corners are physical, so they turn
+// back a quarter here and land on their own sides once the box is turned. The
+// default size of progress (10em by 1em) and meter (5em) is along and across
+// the column.
 func turnedControlStyle(node *html.Node, style *ResolvedStyle) *ResolvedStyle {
 	flat := horizontalMeasureStyle(style)
 
-	const trackEms = 10
+	upward := style.positioning().WritingMode == writingModeSidewaysLR
+	turnChromeBack(flat, style, upward)
+
+	trackEms := 10.0
+	if node.Name == htmlMeter {
+		trackEms = 5
+	}
 
 	if (node.Name == htmlMeter || node.Name == "progress") &&
 		flat.Width == trackEms*flat.FontSize && flat.Height == flat.FontSize {
@@ -30,7 +38,51 @@ func turnedControlStyle(node *html.Node, style *ResolvedStyle) *ResolvedStyle {
 	flat.Width, flat.Height = flat.Height, flat.Width
 	flat.WidthPercent, flat.HeightPercent = flat.HeightPercent, flat.WidthPercent
 
+	geometry := *style.geometry()
+	geometry.MinWidth, geometry.MinHeight = geometry.MinHeight, geometry.MinWidth
+	geometry.MaxWidth, geometry.MaxHeight = geometry.MaxHeight, geometry.MaxWidth
+	geometry.MinWidthPercent, geometry.MinHeightPercent = geometry.MinHeightPercent, geometry.MinWidthPercent
+	geometry.MaxWidthPercent, geometry.MaxHeightPercent = geometry.MaxHeightPercent, geometry.MaxWidthPercent
+	flat.geometryGroup = &geometry
+
 	return flat
+}
+
+// turnChromeBack gives flat the padding, borders and corner radii that become
+// style's own after the quarter turn: clockwise, or the other way when upward.
+func turnChromeBack(flat, style *ResolvedStyle, upward bool) {
+	borders := *style.borders()
+	from := style.borders()
+
+	if upward {
+		flat.PaddingTop, flat.PaddingRight, flat.PaddingBottom, flat.PaddingLeft =
+			style.PaddingLeft, style.PaddingTop, style.PaddingRight, style.PaddingBottom
+		borders.BorderTop, borders.BorderRight, borders.BorderBottom, borders.BorderLeft =
+			from.BorderLeft, from.BorderTop, from.BorderRight, from.BorderBottom
+		borders.BorderRadiusTopLeft, borders.BorderRadiusTopRight,
+			borders.BorderRadiusBottomRight, borders.BorderRadiusBottomLeft =
+			from.BorderRadiusBottomLeft, from.BorderRadiusTopLeft,
+			from.BorderRadiusTopRight, from.BorderRadiusBottomRight
+		borders.BorderRadiusTopLeftY, borders.BorderRadiusTopRightY,
+			borders.BorderRadiusBottomRightY, borders.BorderRadiusBottomLeftY =
+			from.BorderRadiusBottomLeftY, from.BorderRadiusTopLeftY,
+			from.BorderRadiusTopRightY, from.BorderRadiusBottomRightY
+	} else {
+		flat.PaddingTop, flat.PaddingRight, flat.PaddingBottom, flat.PaddingLeft =
+			style.PaddingRight, style.PaddingBottom, style.PaddingLeft, style.PaddingTop
+		borders.BorderTop, borders.BorderRight, borders.BorderBottom, borders.BorderLeft =
+			from.BorderRight, from.BorderBottom, from.BorderLeft, from.BorderTop
+		borders.BorderRadiusTopLeft, borders.BorderRadiusTopRight,
+			borders.BorderRadiusBottomRight, borders.BorderRadiusBottomLeft =
+			from.BorderRadiusTopRight, from.BorderRadiusBottomRight,
+			from.BorderRadiusBottomLeft, from.BorderRadiusTopLeft
+		borders.BorderRadiusTopLeftY, borders.BorderRadiusTopRightY,
+			borders.BorderRadiusBottomRightY, borders.BorderRadiusBottomLeftY =
+			from.BorderRadiusTopRightY, from.BorderRadiusBottomRightY,
+			from.BorderRadiusBottomLeftY, from.BorderRadiusTopLeftY
+	}
+
+	flat.bordersGroup = &borders
 }
 
 // collectTurnedControl lays node out horizontally and turns what it painted.
@@ -105,5 +157,36 @@ func (turn quarterTurn) apply(ops []Op) {
 			op.X = turn.x + turn.height - across
 			op.W, op.H = -op.H, op.W
 		}
+
+		if op.Kind == OpLine && op.LineInset != 0 {
+			turnBorderLine(op, turn.upward)
+		}
+	}
+}
+
+// turnBorderLine moves a border stroke's inset side with the turn and keeps
+// the stroke running right or down from its start, as painters expect.
+func turnBorderLine(op *Op, upward bool) {
+	sides := [...]uint8{LineInsetTop, LineInsetRight, LineInsetBottom, LineInsetLeft}
+
+	step := 1
+	if upward {
+		step = len(sides) - 1
+	}
+
+	for i, side := range sides {
+		if op.LineInset == side {
+			op.LineInset = sides[(i+step)%len(sides)]
+
+			break
+		}
+	}
+
+	if op.W < 0 {
+		op.X, op.W = op.X+op.W, -op.W
+	}
+
+	if op.H < 0 {
+		op.Y, op.H = op.Y+op.H, -op.H
 	}
 }

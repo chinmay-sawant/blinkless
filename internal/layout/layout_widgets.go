@@ -64,6 +64,8 @@ func (e *engine) autoSizedControlContentBottom(
 		curY = e.nativeWidgetAutoContentBottom(*boxStyle)
 	}
 
+	curY = e.controlAutoContentBottom(node, boxStyle, curY)
+
 	if node.Name == "textarea" && boxStyle.Height < 0 && boxStyle.HeightPercent < 0 {
 		curY = e.textareaAutoContentBottom(*boxStyle, node, boxStyle, curY)
 	}
@@ -260,13 +262,35 @@ func isInputRange(node *html.Node) bool {
 	return strings.ToLower(node.Attribute("type")) == "range"
 }
 
-// isInputButton reports whether node is an input button control.
+// isInputButton reports whether node is an input button, submit or reset.
 func isInputButton(node *html.Node) bool {
 	if node == nil || node.Name != htmlInput {
 		return false
 	}
 
-	return strings.ToLower(node.Attribute("type")) == "button"
+	switch strings.ToLower(node.Attribute("type")) {
+	case htmlButton, "submit", "reset":
+		return true
+	}
+
+	return false
+}
+
+// buttonLabel is the value of an input button, or Chrome's default for a
+// submit or reset without one.
+func buttonLabel(node *html.Node) string {
+	if node.HasAttr("value") {
+		return node.Attribute("value")
+	}
+
+	switch strings.ToLower(node.Attribute("type")) {
+	case "submit":
+		return "Submit"
+	case "reset":
+		return "Reset"
+	}
+
+	return ""
 }
 
 // rangeThumbDiameterPx is the Chrome range thumb diameter in CSS px.
@@ -287,23 +311,37 @@ func rangeThumbColor(style ResolvedStyle) [3]float64 {
 		return style.content().AccentColor
 	}
 
-	return [3]float64{0, 117.0 / 255.0, 1}
+	return controlValueBlue
 }
 
-// paintRangeWidget paints the range thumb: a fully rounded circle centered in
-// the control's border box. Chrome keeps the thumb visible for the fixture's
-// appearance:none range input.
-func (e *engine) paintRangeWidget(style ResolvedStyle, leftX, topY, width, height float64) {
+// paintRangeWidget paints a slider: the groove, its filled part, and the thumb
+// at the value. appearance:none drops the native groove and keeps the thumb.
+func (e *engine) paintRangeWidget(node *html.Node, style ResolvedStyle, leftX, topY, width, height float64) {
 	diameter := e.scalePt(pxToPt(rangeThumbDiameterPx))
 	if diameter <= 0 || width <= 0 || height <= 0 {
 		return
 	}
 
+	low := widgetNumber(node.Attribute("min"), 0)
+	high := widgetNumber(node.Attribute("max"), 100)
+	ratio := valueRatio(node, low, high, low+(high-low)/two)
+	thumbX := leftX + (width-diameter)*ratio
 	color := rangeThumbColor(style)
+
+	if !style.appearanceNone() {
+		grooveH := e.scalePt(pxToPt(controlTrackHeightPx))
+		grooveY := topY + (height-grooveH)/two
+		e.paintControlTrack(leftX, grooveY, width, grooveH)
+		e.add(Op{
+			Kind: OpFillRect, X: leftX, Y: grooveY, W: thumbX - leftX + diameter/two, H: grooveH,
+			R: color[0], G: color[1], B: color[2], Alpha: 1,
+			Radius: grooveH / two,
+		})
+	}
 
 	e.add(Op{
 		Kind:   OpFillRect,
-		X:      leftX + (width-diameter)/two,
+		X:      thumbX,
 		Y:      topY + (height-diameter)/two,
 		W:      diameter,
 		H:      diameter,
@@ -318,7 +356,7 @@ func (e *engine) paintRangeWidget(style ResolvedStyle, leftX, topY, width, heigh
 // paintButtonWidget paints the input[type=button] value attribute centered in
 // the control's border box at the UA form-control font size.
 func (e *engine) paintButtonWidget(node *html.Node, style ResolvedStyle, leftX, topY, width, height float64) {
-	text := node.Attribute("value")
+	text := buttonLabel(node)
 	if text == "" {
 		return
 	}
@@ -364,7 +402,7 @@ func (e *engine) paintWidgetControl(
 	case chkWidget:
 		e.paintCheckboxWidget(node, *style, boxNode.x, posY, boxNode.w, boxNode.height)
 	case isInputRange(node):
-		e.paintRangeWidget(*style, boxNode.x, posY, boxNode.w, boxNode.height)
+		e.paintRangeWidget(node, *style, boxNode.x, posY, boxNode.w, boxNode.height)
 	case isInputButton(node):
 		e.paintButtonWidget(node, *style, boxNode.x, posY, boxNode.w, boxNode.height)
 	case isTextInput(node):
