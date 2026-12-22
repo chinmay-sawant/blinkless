@@ -2,8 +2,10 @@ package prepare
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -66,7 +68,7 @@ func TestMergeFontFacesDataURLTTF(t *testing.T) {
 	}
 }
 
-// TestMergeFontFacesDataURLWOFF2 documents that data: WOFF2 sources are skipped.
+// TestMergeFontFacesDataURLWOFF2 proves a data: WOFF2 source is loaded.
 func TestMergeFontFacesDataURLWOFF2(t *testing.T) {
 	t.Parallel()
 
@@ -77,8 +79,8 @@ func TestMergeFontFacesDataURLWOFF2(t *testing.T) {
 	}
 
 	registry := testResources(t).MergeFontFaces(t.Context(), pdf.NewRegistry(), []*css.Stylesheet{sheet}, 1, io.Discard)
-	if font := registry.Lookup([]string{"InlineWoff2"}, 400, false); font != nil {
-		t.Fatal("data: WOFF2 font-face must be skipped")
+	if font := registry.Lookup([]string{"InlineWoff2"}, 400, false); font == nil {
+		t.Fatal("data: WOFF2 font-face must load")
 	}
 }
 
@@ -146,7 +148,7 @@ func TestFetchFontFaceRejectsWOFF2WithTTFExtension(t *testing.T) {
 	}))
 	defer server.Close()
 
-	if _, ok := fetchFontFace(t.Context(), testResources(t), server.URL+"/face.ttf", 1, io.Discard); ok {
+	if _, ok := fetchFontFace(t.Context(), testResources(t), server.URL+"/face.ttf", 1, io.Discard, newBudget()); ok {
 		t.Fatal("WOFF2 payload disguised as a TTF must be skipped")
 	}
 }
@@ -167,23 +169,149 @@ func TestFetchFontFaceMalformedPayloads(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			if _, ok := fetchFontFace(t.Context(), testResources(t), uri, 1, io.Discard); ok {
+			if _, ok := fetchFontFace(t.Context(), testResources(t), uri, 1, io.Discard, newBudget()); ok {
 				t.Fatalf("%s: fetchFontFace accepted a malformed payload", name)
 			}
 		})
 	}
 }
 
-// TestFetchFontFaceTransformedWOFF2Rejected pins the documented limit: a
-// transformed glyf table is rejected, not silently mis-reconstructed.
+// TestFetchFontFaceTransformedWOFF2Rejected covers a glyf table that claims
+// the transform but holds plain glyf bytes: it must be rejected.
 func TestFetchFontFaceTransformedWOFF2Rejected(t *testing.T) {
 	t.Parallel()
 
 	woff2 := buildWOFF2(t, readFontAsset(t), true)
 	uri := dataURL("font/woff2", woff2)
 
-	if _, ok := fetchFontFace(t.Context(), testResources(t), uri, 1, io.Discard); ok {
-		t.Fatal("transformed glyf WOFF2 must be rejected")
+	if _, ok := fetchFontFace(t.Context(), testResources(t), uri, 1, io.Discard, newBudget()); ok {
+		t.Fatal("mislabelled transformed glyf WOFF2 must be rejected")
+	}
+}
+
+func newBudget() *int {
+	budget := maxDocumentFontBytes
+
+	return &budget
+}
+
+func realWOFF2(t *testing.T) []byte {
+	t.Helper()
+
+	data, err := os.ReadFile(filepath.Join("..", "..", "fonts", "testdata", "fixture.woff2"))
+	if err != nil {
+		t.Fatalf("read woff2 fixture: %v", err)
+	}
+
+	return data
+}
+
+func TestFetchFontFaceWOFF2Sources(t *testing.T) {
+	t.Parallel()
+
+	woff2 := realWOFF2(t)
+
+	var (
+		mu   sync.Mutex
+		hits []string
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, r.URL.Path)
+		mu.Unlock()
+
+		_, _ = w.Write(woff2)
+	}))
+	t.Cleanup(server.Close)
+
+	path := filepath.Join(t.TempDir(), "face.woff2")
+	if err := os.WriteFile(path, woff2, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	loader, err := load.NewLoaderWithError(settings.LoadGlobal{EnableLocalFileAccess: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page := settings.DefaultLoadPage()
+	page.BlockLocalFileAccess = false
+	local := NewResourceContext(loader, "file://"+filepath.ToSlash(path), page)
+	hostFetch := NewResourceContext(nil, "inline", page).WithFetch(
+		func(context.Context, string) ([]byte, error) { return woff2, nil })
+
+	cases := []struct {
+		name      string
+		resources ResourceContext
+		uri       string
+		want      string // log text of the refusal; empty means the face loads
+	}{
+		{"local file", local, "face.woff2", ""},
+		{"host fetch local", hostFetch, "face.woff2", ""},
+		{"data", hostFetch, dataURL("font/woff2", woff2), ""},
+		{"local file without access", testResources(t), "file://" + filepath.ToSlash(path), "font-face"},
+		{"network extension", testResources(t), server.URL + "/face.woff2", "accepted:"},
+		{"network disguised", testResources(t), server.URL + "/face.ttf", "from the network"},
+		{"host fetch network", hostFetch, "https://example.test/face.ttf", "from the network"},
+		{"protocol relative", hostFetch, "//example.test/face.woff2", "accepted:"},
+		{"data ttf", hostFetch, dataURL("font/ttf", readFontAsset(t)), "must be WOFF2"},
+		{"data woff1", hostFetch, dataURL("font/woff", []byte("wOFFxxxx")), "must be WOFF2"},
+		{"data malformed", hostFetch, "data:font/woff2;base64,!!!!", "data URL"},
+	}
+
+	for _, tc := range cases {
+		var logBuf bytes.Buffer
+
+		_, ok := fetchFontFace(t.Context(), tc.resources, tc.uri, 1, &logBuf, newBudget())
+		if ok != (tc.want == "") || !strings.Contains(logBuf.String(), tc.want) {
+			t.Errorf("%s: ok = %v, log = %q", tc.name, ok, logBuf.String())
+		}
+
+		if logBuf.Len() > 600 {
+			t.Errorf("%s: log not clipped (%d bytes)", tc.name, logBuf.Len())
+		}
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+
+	if len(hits) != 1 || hits[0] != "/face.ttf" {
+		t.Fatalf("server hits = %v, want only the disguised request", hits)
+	}
+}
+
+func TestFetchFontFaceDocumentBudget(t *testing.T) {
+	t.Parallel()
+
+	uris := []string{dataURL("font/woff2", realWOFF2(t))}
+
+	budget := maxDocumentFontBytes
+	if _, ok := fetchFontFace(t.Context(), testResources(t), uris[0], 1, io.Discard, &budget); !ok {
+		t.Fatal("face must load under the full budget")
+	}
+
+	used := maxDocumentFontBytes - budget
+	if used <= 0 {
+		t.Fatalf("budget not charged: %d", used)
+	}
+
+	var logBuf bytes.Buffer
+
+	budget = used - 1
+	if _, ok := fetchFontFace(t.Context(), testResources(t), uris[0], 1, &logBuf, &budget); ok {
+		t.Fatal("face must be refused once the budget is short")
+	}
+
+	if !strings.Contains(logBuf.String(), "budget") {
+		t.Fatalf("log = %q, want a budget refusal", logBuf.String())
+	}
+
+	sfnt := readFontAsset(t)
+	budget = len(sfnt) - 1
+
+	if _, err := decodeFontBody(sfnt, &budget); !errors.Is(err, errFontBudget) {
+		t.Fatalf("TTF over budget: %v", err)
 	}
 }
 

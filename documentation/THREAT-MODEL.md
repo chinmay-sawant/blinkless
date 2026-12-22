@@ -178,8 +178,19 @@ writer. Every platform rejects non-regular files before reading their bodies.
   (`PdfGlobal.FontPaths` / `PdfGlobal.UseSystemFonts` in the settings model)
   is operator-controlled and separate from the HTML ACL.
   Remote `https://` `@font-face` **is fetched** via `FetchSub` (same ACL
-  and `NetworkPolicy` as `img` / `link`). `.woff2`, `.eot`, and `data:`
-  src are skipped. WOFF2 is rejected (Brotli not allowlisted).
+  and `NetworkPolicy` as `img` / `link`). `.eot` is skipped.
+- **WOFF2 and `data:` fonts:** WOFF2 is accepted only from local files (under
+  the file ACL, or from a host `Fetch` answering a scheme-less or `file:`
+  reference) and from `data:` URLs. A `.woff2` network URL is refused before
+  any request, and a network response that starts with `wOF2` is dropped.
+  `data:` TTF, OTF and WOFF1 are still refused. `data:` URLs are decoded in
+  process and never reach `Fetch`. Decoding (`internal/fonts/woff2.go`,
+  `woff2_glyf.go`) bounds-checks every stream, caps a table at 16 MiB and
+  one SFNT at 32 MiB, and has fuzz targets. One document may decode at most
+  128 MiB of `@font-face` bytes; a WOFF2 file that fails after
+  decompression counts too. Brotli decoding is done by
+  `github.com/andybalholm/brotli`. CFF/OTTO and font collections are
+  refused. Refusals are written to `css.Options.Log` when it is set.
 - Operator credentials (custom headers, basic auth) are attached
   to the requests the operator configured them for. Cross-host auth
   headers are stripped by `net/http` on redirects, but custom

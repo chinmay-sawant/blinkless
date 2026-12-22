@@ -147,7 +147,7 @@ prepare.ResourceContext.Fetch (prepare.go:92)
 Consumers of the seam:
 
 - Stylesheets: `internal/convert/prepare/styles.go:199,350` (`CollectSheets` walks `<link rel="stylesheet">` and `@import` and fetches each through the seam).
-- Fonts: `@font-face` URLs are fetched through the same seam (`styles.go:518`), then decoded by `internal/fonts`. The merge skips `.woff2` and `.eot` URLs with a warning (`styles.go:512-515`); `data:` payloads still go through `fonts.Decode`, which reconstructs WOFF2 to SFNT (`internal/fonts/decode.go:10-15`).
+- Fonts: `@font-face` URLs are fetched through the same seam, then decoded by `internal/fonts` (`fontSourceBytes` and `decodeFontBody` in `internal/convert/prepare/styles.go`). WOFF2 is accepted from local files and `data:` URLs only; `data:` URLs are decoded by `load.DecodeDataURL` and never reach a host `Fetch`. `.eot`, network WOFF2, and other `data:` fonts are refused with a warning.
 - Images: layout takes a caller-supplied resolver (`layout.Options.Images` / `ImagesContext`); the browser adapter passes a resolver that accepts `data:` URLs only and fetches them through the loader (`bindings/wasm/resources.go:24-51`).
 
 ### 4.3 Policy cloning invariant
@@ -233,7 +233,7 @@ Network behaviour (section 4). Connect timeout 30 s; whole-request timeout 60 s 
 
 Exfiltration channels (section 5). By default any URL in the HTML can be fetched, including `http://localhost` and RFC1918 addresses; this is upstream behaviour, and `TestHTTPLocalhostAllowedByDesign` pins it. `RestrictedNetworkPolicy` (`load.go:181`) blocks private and link-local destinations plus cross-host redirects; `NetworkAllowedHosts` adds exact or wildcard exceptions (`hostMatchesAllowlist`, `load.go:855`). The only sensitive channel is local file reads, gated by the ACL.
 
-Untrusted font input. `@font-face` TTF/OTF/WOFF1 bytes are untrusted parse input under the same ACL. `fonts.Decode` also reconstructs WOFF2 to SFNT with table and size caps (`internal/fonts/decode.go:4-8`), while the prepare merge skips `.woff2` and `.eot` URLs by extension (`internal/convert/prepare/styles.go:512-515`).
+Untrusted font input. `@font-face` TTF/OTF/WOFF1 bytes are untrusted parse input under the same ACL. `fonts.DecodeWOFF2Budget` reconstructs WOFF2 to SFNT with table, size, and per-document caps (`internal/fonts/woff2.go`, `internal/fonts/woff2_glyf.go`); the prepare merge applies the source policy (`internal/convert/prepare/styles.go`).
 
 Credential hygiene (section 5). `buildHTTPRequest` (`load.go:1573`) attaches operator-configured basic auth and custom headers; `net/http` strips `Authorization` on cross-host redirects. Do not combine credential-bearing loads with untrusted HTML.
 

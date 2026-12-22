@@ -80,6 +80,7 @@ func Relayout(
 			states:           doc.states,
 
 			restrictNetwork: doc.restrictNetwork,
+			log:             doc.log,
 			baseURL:         doc.baseURL,
 			fetch:           doc.fetch,
 			fontPaths:       doc.fontPaths,
@@ -96,6 +97,7 @@ func Relayout(
 		Active:   active,
 
 		RestrictNetwork: doc.restrictNetwork,
+		Log:             doc.log,
 		BaseURL:         doc.baseURL,
 		Fetch:           doc.fetch,
 		FontPaths:       doc.fontPaths,
@@ -120,6 +122,7 @@ func Relayout(
 		states:   statesFor(sheets, doc),
 
 		restrictNetwork: doc.restrictNetwork,
+		log:             doc.log,
 		baseURL:         doc.baseURL,
 		fetch:           doc.fetch,
 		fontPaths:       doc.fontPaths,

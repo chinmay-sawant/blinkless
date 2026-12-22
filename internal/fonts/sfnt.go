@@ -1,6 +1,10 @@
 package fonts
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"slices"
+	"strings"
+)
 
 const (
 	sfntHeaderSize = 12
@@ -11,8 +15,8 @@ const (
 	ottoFlavor     = 0x4F54544F // 'OTTO'
 )
 
-// assembleWOFF2SFNT builds an SFNT file from the decompressed, untransformed
-// WOFF2 tables. Table checksums are recomputed; head.checkSumAdjustment is
+// assembleWOFF2SFNT builds an SFNT file from the decompressed WOFF2 tables,
+// after any transforms have been reversed. The directory is sorted by tag. Table checksums are recomputed; head.checkSumAdjustment is
 // left to the PDF subsetter, matching the WOFF1 path.
 func assembleWOFF2SFNT(flavor uint32, tables []woff2Table, data [][]byte) ([]byte, error) {
 	numTables := len(tables)
@@ -48,8 +52,16 @@ func assembleWOFF2SFNT(flavor uint32, tables []woff2Table, data [][]byte) ([]byt
 
 	offset := uint32(headerSize) //nolint:gosec // bounded by maxSFNTSize
 
-	for idx, table := range tables {
-		rec := out[sfntHeaderSize+sfntRecordSize*idx:]
+	order := make([]int, numTables)
+	for idx := range order {
+		order[idx] = idx
+	}
+
+	slices.SortFunc(order, func(a, b int) int { return strings.Compare(tables[a].tag, tables[b].tag) })
+
+	for pos, idx := range order {
+		table := tables[idx]
+		rec := out[sfntHeaderSize+sfntRecordSize*pos:]
 		copy(rec[0:4], table.tag)
 		binary.BigEndian.PutUint32(rec[4:8], sfntChecksum(data[idx]))
 		binary.BigEndian.PutUint32(rec[8:12], offset)

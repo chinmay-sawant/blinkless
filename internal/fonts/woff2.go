@@ -35,7 +35,10 @@ var (
 	errWOFF2BadDirectory  = errors.New("fonts: woff2 bad table directory")
 	errWOFF2SFNTTooLarge  = errors.New("fonts: woff2 reconstructed SFNT too large")
 	errWOFF2BadTable      = errors.New("fonts: woff2 table empty or too large")
-	errWOFF2Transform     = errors.New("fonts: woff2 transformed glyf/loca/hmtx unsupported (null transform only)")
+	errWOFF2Transform     = errors.New("fonts: woff2 unsupported table transform")
+	errWOFF2Glyf          = errors.New("fonts: woff2 malformed transformed glyf/loca")
+	errWOFF2Hmtx          = errors.New("fonts: woff2 malformed transformed hmtx")
+	errWOFF2Budget        = errors.New("fonts: woff2 decoded size exceeds the remaining byte budget")
 	errWOFF2CFF           = errors.New("fonts: woff2 CFF/OTTO not supported (TrueType outlines only)")
 	errWOFF2Length        = errors.New("fonts: woff2 brotli output length mismatch")
 )
@@ -52,11 +55,14 @@ var woff2KnownTags = [woff2TagMask]string{
 	"trak", "Zapf", "Silf", "Glat", "Gloc", "Feat", "Sill",
 }
 
-// woff2Table is one WOFF2 table directory entry. Only untransformed tables
-// reach the assembler, so the stored length equals origLength.
+// woff2Table is one WOFF2 table directory entry. storedLength is the byte
+// count the table takes in the decompressed stream: transformLength for a
+// transformed table, origLength otherwise.
 type woff2Table struct {
-	tag        string
-	origLength uint32
+	tag          string
+	origLength   uint32
+	storedLength uint32
+	transformed  bool
 }
 
 // decodeWOFF2Header validates the fixed WOFF2 header and returns the flavor,
@@ -88,80 +94,110 @@ func decodeWOFF2Header(data []byte) (uint32, int, uint32, error) {
 	return flavor, numTables, binary.BigEndian.Uint32(data[20:24]), nil
 }
 
-// DecodeWOFF2 reconstructs a WOFF2 file into SFNT bytes. The glyf/loca/hmtx
-// transforms are not implemented: files whose glyf, loca, or hmtx table
-// carries a transform are rejected with errWOFF2Transform, so only
-// null-transform fonts decode. CFF/OTTO flavor is rejected like the WOFF1 path.
+// DecodeWOFF2 reconstructs a WOFF2 file into SFNT bytes. It reverses the
+// glyf/loca transform and the hmtx transform. CFF/OTTO and font collections
+// are rejected.
 func DecodeWOFF2(data []byte) ([]byte, error) {
+	sfnt, _, err := DecodeWOFF2Budget(data, maxSFNTSize)
+
+	return sfnt, err
+}
+
+// DecodeWOFF2Budget is DecodeWOFF2 with a cap of budget bytes on both the
+// decompressed table stream and the reconstructed SFNT. used is the larger of
+// the two sizes that were produced, and is set on late failures too, so a
+// caller can charge rejected files against a shared budget.
+func DecodeWOFF2Budget(data []byte, budget int) (sfnt []byte, used int, err error) {
 	flavor, numTables, compressedSize, err := decodeWOFF2Header(data)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	tables, dataOff, transformed, err := parseWOFF2Directory(data, numTables)
+	tables, dataOff, err := parseWOFF2Directory(data, numTables)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
-	if transformed {
-		return nil, errWOFF2Transform
-	}
-
-	compressedLen := int(compressedSize)
-	if compressedLen > len(data)-dataOff {
-		return nil, errWOFF2TooShort
+	if int64(compressedSize) > int64(len(data)-dataOff) {
+		return nil, 0, errWOFF2TooShort
 	}
 
 	var want uint64
 	for _, table := range tables {
-		want += uint64(table.origLength)
+		want += uint64(table.storedLength)
 	}
 
-	compressed := data[dataOff : dataOff+compressedLen]
+	if want > maxSFNTSize {
+		return nil, 0, errWOFF2SFNTTooLarge
+	}
 
-	plain, err := decompressWOFF2(compressed, want)
+	if budget < 0 || want > uint64(budget) {
+		return nil, 0, errWOFF2Budget
+	}
+
+	used = int(want)
+
+	plain, err := decompressWOFF2(data[dataOff:dataOff+int(compressedSize)], want)
 	if err != nil {
-		return nil, err
+		return nil, used, err
 	}
 
 	parts := splitWOFF2Tables(plain, tables)
 
-	return assembleWOFF2SFNT(flavor, tables, parts)
+	if err := reverseWOFF2Transforms(tables, parts); err != nil {
+		return nil, used, err
+	}
+
+	sfnt, err = assembleWOFF2SFNT(flavor, tables, parts)
+	if err != nil {
+		return nil, used, err
+	}
+
+	used = max(used, len(sfnt))
+	if len(sfnt) > budget {
+		return nil, used, errWOFF2Budget
+	}
+
+	return sfnt, used, nil
 }
 
 // parseWOFF2Directory reads every table directory entry and returns the
-// directory, the compressed-data offset, and whether any table is transformed.
-func parseWOFF2Directory(data []byte, numTables int) ([]woff2Table, int, bool, error) {
+// directory and the compressed-data offset.
+func parseWOFF2Directory(data []byte, numTables int) ([]woff2Table, int, error) {
 	tables := make([]woff2Table, 0, numTables)
-	transformed := false
+	seen := make(map[string]struct{}, numTables)
 	off := woff2HeaderSize
 
 	var total uint64
 
 	for range numTables {
-		table, next, entryTransformed, err := parseWOFF2Entry(data, off)
+		table, next, err := parseWOFF2Entry(data, off)
 		if err != nil {
-			return nil, 0, false, err
+			return nil, 0, err
 		}
 
+		if _, dup := seen[table.tag]; dup {
+			return nil, 0, errWOFF2BadDirectory
+		}
+
+		seen[table.tag] = struct{}{}
 		tables = append(tables, table)
-		transformed = transformed || entryTransformed
 		off = next
 
 		total += uint64(table.origLength)
 		if total > maxSFNTSize {
-			return nil, 0, false, errWOFF2SFNTTooLarge
+			return nil, 0, errWOFF2SFNTTooLarge
 		}
 	}
 
-	return tables, off, transformed, nil
+	return tables, off, nil
 }
 
 // parseWOFF2Entry reads one flags byte, the tag, origLength, and the
 // transformLength when the table carries a transform.
-func parseWOFF2Entry(data []byte, off int) (woff2Table, int, bool, error) {
+func parseWOFF2Entry(data []byte, off int) (woff2Table, int, error) {
 	if off >= len(data) {
-		return woff2Table{}, 0, false, errWOFF2TooShort
+		return woff2Table{}, 0, errWOFF2TooShort
 	}
 
 	flags := data[off]
@@ -169,33 +205,38 @@ func parseWOFF2Entry(data []byte, off int) (woff2Table, int, bool, error) {
 
 	tag, off, err := woff2Tag(data, flags, off)
 	if err != nil {
-		return woff2Table{}, 0, false, err
+		return woff2Table{}, 0, err
 	}
 
 	orig, off, err := readUIntBase128(data, off)
 	if err != nil {
-		return woff2Table{}, 0, false, err
+		return woff2Table{}, 0, err
 	}
 
 	if orig == 0 || orig > maxTableLen {
-		return woff2Table{}, 0, false, errWOFF2BadTable
+		return woff2Table{}, 0, errWOFF2BadTable
 	}
 
 	transformed, err := woff2TableTransform(tag, flags>>woff2VersionShift)
 	if err != nil {
-		return woff2Table{}, 0, false, err
+		return woff2Table{}, 0, err
 	}
 
+	stored := orig
+
 	if transformed {
-		// The length is read so the directory stays aligned; the transform
-		// itself is rejected after the directory pass.
-		_, off, err = readUIntBase128(data, off)
+		stored, off, err = readUIntBase128(data, off)
 		if err != nil {
-			return woff2Table{}, 0, false, err
+			return woff2Table{}, 0, err
+		}
+
+		// Only the transformed loca is stored empty.
+		if stored > maxTableLen || (stored == 0) != (tag == "loca") {
+			return woff2Table{}, 0, errWOFF2BadTable
 		}
 	}
 
-	return woff2Table{tag: tag, origLength: orig}, off, transformed, nil
+	return woff2Table{tag: tag, origLength: orig, storedLength: stored, transformed: transformed}, off, nil
 }
 
 // woff2TableTransform reports whether the table's version selects a transform.
@@ -204,7 +245,12 @@ func parseWOFF2Entry(data []byte, off int) (woff2Table, int, bool, error) {
 func woff2TableTransform(tag string, version byte) (bool, error) {
 	switch tag {
 	case "glyf", "loca":
-		return version != woff2NullTransformVersion, nil
+		// Version 0 is the transform; 1 and 2 are reserved.
+		if version != 0 && version != woff2NullTransformVersion {
+			return false, errWOFF2Transform
+		}
+
+		return version == 0, nil
 	case "hmtx":
 		if version != 0 && version != woff2HmtxTransformVersion {
 			return false, errWOFF2BadDirectory
@@ -281,14 +327,13 @@ func decompressWOFF2(compressed []byte, want uint64) ([]byte, error) {
 }
 
 // splitWOFF2Tables cuts the decompressed block into tables in directory order.
-// Untransformed tables store origLength bytes each.
 func splitWOFF2Tables(plain []byte, tables []woff2Table) [][]byte {
 	parts := make([][]byte, len(tables))
 	off := 0
 
 	for i, table := range tables {
-		end := off + int(table.origLength)
-		parts[i] = plain[off:end]
+		end := off + int(table.storedLength)
+		parts[i] = plain[off:end:end]
 		off = end
 	}
 

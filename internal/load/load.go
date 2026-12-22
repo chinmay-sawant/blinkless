@@ -1681,6 +1681,14 @@ func resolveReference(base, ref string) (*url.URL, error) {
 	return baseURL.ResolveReference(refURL), nil
 }
 
+// DecodeDataURL returns the payload of a data: URL of at most maxBytes. It
+// touches neither the network nor the file system.
+func DecodeDataURL(rawURL string, maxBytes int64) ([]byte, error) {
+	body, _, err := decodeDataURLLimited(rawURL, maxBytes)
+
+	return body, err
+}
+
 // decodeDataURLLimited decodes a data URL while enforcing the same non-negative
 // body cap used by file and HTTP resources.
 func decodeDataURLLimited(rawURL string, maxBytes int64) ([]byte, string, error) {

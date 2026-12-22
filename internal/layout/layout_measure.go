@@ -51,6 +51,14 @@ func (e *engine) measureCellMinMax(node *html.Node, style *ResolvedStyle) (float
 		return width, width
 	}
 
+	// A vertical block is as wide as the columns its text breaks into.
+	if columns, ok := e.verticalColumnsWidth(node, style); ok {
+		width := columns + e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
+			e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width)
+
+		return width, width
+	}
+
 	cellMeas := &cellMeasure{
 		engine: e,
 		em:     style.FontSize,
@@ -383,6 +391,10 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	if nodeN != m.root && minIntrinsicZeroesContent(childCS) {
 		m.measureCompressedMinIntrinsic(nodeN, childCS, nowrap)
 
+		return
+	}
+
+	if nodeN != m.root && m.measureVerticalBlock(nodeN, childCS) {
 		return
 	}
 

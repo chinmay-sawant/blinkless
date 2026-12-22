@@ -34,6 +34,7 @@ type PrintBox struct {
 	Widows           int
 	IsTable          bool
 	IsThead          bool
+	IsTfoot          bool // cell of the table's footer group, repeated per page
 	IsTableRow       bool
 	IsTableCell      bool
 	Fixed            bool
@@ -134,6 +135,7 @@ func ExtractPaginationMeta(res *Result, visit PaginationVisitor) *PaginationMeta
 			H:            node.height,
 			IsTable:      node.kind == boxKindTable,
 			IsTableCell:  node.kind == boxKindCell,
+			IsTfoot:      node.inFooter,
 			Sticky:       node.sticky,
 			StickyID:     node.stickyID,
 			StickyInsets: [4]float64{node.stickyTop, node.stickyRight, node.stickyBottom, node.stickyLeft},

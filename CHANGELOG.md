@@ -9,14 +9,32 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- **WOFF2 `@font-face` from local files and `data:` URLs.** The decoder now
+  reverses the glyf/loca and hmtx transforms that real WOFF2 files use
+  (`internal/fonts/woff2.go`, `internal/fonts/woff2_glyf.go`). Network WOFF2
+  and `data:` TTF/OTF/WOFF1 stay refused, CFF/OTTO stays unsupported, and one
+  document may decode at most 128 MiB of `@font-face` bytes. New
+  `css.Options.Log` reports refused and undecodable sources.
+
 ### Fixed
+- **Vertical text wraps.** A `writing-mode: vertical-rl` or `vertical-lr` block
+  of text ran as one line down the page. It now breaks into columns at the box
+  height (or the page content height), right to left for `vertical-rl` and left
+  to right for `vertical-lr`, and a shrink-to-fit box widens to hold them.
+  Block children still stack downward
+  (`internal/layout/inline_vertical_flow.go`). Tests:
+  `internal/layout/vertical_wrap_test.go`.
 - **`<tfoot>` rows are no longer dropped.** Any element with
   `display: table-footer-group` was skipped while table rows were collected, so
   totals rows never reached the drawing list. The footer group is now laid out
   after all body rows, even when `<tfoot>` is written before `<tbody>`, and a
   body rowspan stops before it (`internal/layout/layout_tables.go`). Header
-  group rows are now laid out first as well. The footer is not repeated on each
-  page. Tests: `internal/layout/table_footer_group_test.go`.
+  group rows are now laid out first as well. Layout places the footer once;
+  repeating it on each page is up to the paginating backend, which finds the
+  cells through the new `PrintBox.IsTfoot` flag. Tests:
+  `internal/layout/table_footer_group_test.go`,
+  `internal/layout/table_footer_repeat_meta_test.go`.
 - **Multicol no longer drops overflow content.** Text past the last column was
   switched off. It now goes to overflow columns beside the box when the column
   height is constrained (`column-fill: auto` with a height, or `column-height`

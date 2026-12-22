@@ -25,13 +25,14 @@ An image on the list keeps its encoded bytes. Orientation or a clip that cannot 
   - `Fetch`: custom `func(ctx context.Context, rawURL string) ([]byte, error)` replacing the built-in loader.
   - `FontPaths`: directories or individual `.ttf`/`.otf` files indexed into the base font registry before `@font-face` merge.
   - `RestrictNetwork`: refuses loopback, private, link-local, and metadata destinations and blocks cross-host redirects.
+  - `Log`: optional `io.Writer` that receives one warning line for each stylesheet or `@font-face` source that was refused or failed to load or decode (nil discards). `Relayout` reuses it when it has to collect again.
   - `PageBoxViewport`: callback resolving inline `@page` rules (`[]PageRule`) into printable content box points before evaluating `<link media>` and `@import` media queries.
   - All options carry across `css.Document.Relayout`. `css.Document.PageRules()` returns all collected `@page` rules (`PageRule`, `PageStyle`, `PageMarginBoxes`) in cascade order.
 - **`layout.Options` (`layout/layout.go:178-227`).** Beyond `Images`, `RetainState`, and `CullWindow`, `layout.Options` accepts:
   - `Zoom`: uniform CSS length scale factor (0 keeps default 1 with print width fitting; positive locks layout to that factor; negative, NaN, or Inf returns an error).
   - `NoBackground`: suppresses background color and background image paint operations when true.
   - `NormalLineHeightRatio`: resolves `line-height: normal` to `ratio * font-size` when positive instead of face `hhea` metrics.
-  - `IncludePagination`: populates `Display.Pagination` (`*PaginationMeta`, containing `Boxes []PrintBox`, `RootColorScheme`, `RootColorAdjust`) and `Display.AnchorVisible` (`[]AnchorVisiblePair`) for paginating PDF backends. Off by default so image-only callers pay zero extra allocation.
+  - `IncludePagination`: populates `Display.Pagination` (`*PaginationMeta`, containing `Boxes []PrintBox`, `RootColorScheme`, `RootColorAdjust`) and `Display.AnchorVisible` (`[]AnchorVisiblePair`) for paginating PDF backends. `PrintBox.IsThead` and `PrintBox.IsTfoot` mark the header and footer cells a backend repeats on each page. Off by default so image-only callers pay zero extra allocation.
 - **`layout.Box` spacing and `DisplayOp` helpers (`layout/layout.go:62-68`, `layout/displaylist.go:53-135,999`).**
   - `Box.Margin` and `Box.Padding` report computed spacing as `[4]float64` in CSS pixels (`top, right, bottom, left`; `auto` margins read as `0`).
   - `DisplayOp.ZIndex` is `int32` (narrowed from `int` in `v0.2.0`). `Display.Width` and `Display.Height` clamp to `math.MaxInt32` on oversize canvases.

@@ -117,11 +117,19 @@ layout path.
 
 | `src` | Behavior |
 |-------|----------|
-| `.woff2`, `.eot` | **Skipped** (warning). WOFF2 needs Brotli; not allowlisted |
-| `data:` | **Skipped** (warning) |
+| WOFF2 from a local file or a `data:` URL | Reconstructed to SFNT, including the glyf/loca and hmtx transforms (TrueType outlines only) |
+| WOFF2 from `http(s)` or any other scheme | **Refused** (warning) |
+| `data:` TTF, OTF, WOFF1 | **Refused** (warning) |
+| `.eot` | **Skipped** (warning) |
 | `https://` / `http://` TTF, OTF, WOFF1 | **Fetched** via `Fetch` → `load.FetchSub`, under the **same ACL, network policy, timeout, and body cap** as CSS/images |
 | Local `url(...ttf\|otf\|woff)` | Denied by the default ACL; needs an allow prefix in the internal settings model |
 | WOFF1 | Decompress → `ParseTTF` (TrueType outlines only) |
+
+One document may decode at most 128 MiB of `@font-face` bytes. Set
+`css.Options.Log` to see why a face was refused; without it the fallback face
+is used with no message. CFF/OTTO fonts and font collections are not
+supported in any container. The default `css.Apply` loader denies local file
+access, so a local font reaches it through `css.Options.Fetch`.
 
 `font-weight` / `font-style` on `@font-face` are parsed but **ignored at
 register time**. The alias is the family name only.
@@ -144,9 +152,9 @@ that shaper; text operations carry the shaped run and the face reference.
   reordering).
 - **CJK (Han / kana / Hangul)** works when a capable TTF is on the font
   path. `writing-mode: vertical-rl` and `vertical-lr` rotate glyphs by -90
-  degrees while the block still flows horizontally
-  (`internal/layout/inline_vertical_writing.go`). Full vertical line
-  stacking is not implemented. Per-grapheme-cluster vertical metrics and a
+  degrees and wrap a block's text into columns
+  (`internal/layout/inline_vertical_flow.go`). Block children still stack
+  downward. Per-grapheme-cluster vertical metrics and a
   dedicated vertical CJK face are still out.
 - **IPA / uncommon Unicode:** when the CSS `font-family` face and Liberation
   lack a glyph, layout falls back to DejaVu (bundled) and then to any

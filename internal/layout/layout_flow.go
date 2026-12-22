@@ -341,6 +341,13 @@ func (e *engine) flowChildrenPtr(
 
 	flowOpsStart := len(e.ops)
 	idx := 0
+
+	// A vertical block of text takes all its children at once, so a br starts
+	// a new column instead of a new inline run.
+	if h, ok := e.layoutVerticalColumns(parent, children, contentW, contentX, posY+curY, floats); ok {
+		curY, idx = curY+h, len(children)
+	}
+
 	for idx < len(children) {
 		if e.checkContext() {
 			return curY

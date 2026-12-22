@@ -1898,12 +1898,12 @@ type box struct {
 	relDX, relDY float64
 	kind         boxKind
 	// packed flags — keep together to avoid padding.
-	hasInk          bool // cell has non-whitespace ink (see nodeHasTableInk)
-	sticky          bool
-	stickyTopSet    bool
-	stickyRightSet  bool
-	stickyBottomSet bool
-	stickyLeftSet   bool
+	hasInk, inFooter bool // cell has non-whitespace ink; cell is in the footer group
+	sticky           bool
+	stickyTopSet     bool
+	stickyRightSet   bool
+	stickyBottomSet  bool
+	stickyLeftSet    bool
 	// posSeqBase and posSeq are the positioned numbering this box got in the
 	// full layout: the counter before it and its own number (0 when it is not
 	// positioned). A standalone relayout reuses them so the ops it splices in
