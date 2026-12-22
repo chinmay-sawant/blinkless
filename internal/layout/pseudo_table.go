@@ -95,10 +95,14 @@ func (e *engine) anonymousBox(host *html.Node, name, display string) *html.Node 
 	return node
 }
 
-// tableCellRuns gives the generated table-cell boxes among a host's children
-// their anonymous table. Adjacent cells, generated or not, share one; a lone
+// tableCellRuns gives the table-cell boxes among a host's children their
+// anonymous table. Adjacent cells, generated or not, share one; a lone
 // generated cell shrinks to its content.
 func (e *engine) tableCellRuns(host *html.Node, children []*html.Node) []*html.Node {
+	if !slices.ContainsFunc(children, e.isCellElement) {
+		return children
+	}
+
 	switch e.stylePtr(host).Display {
 	case displayTableRow, displayFlex, displayInlineFlex, displayGrid, displayInlineGrid:
 		return children
@@ -108,13 +112,12 @@ func (e *engine) tableCellRuns(host *html.Node, children []*html.Node) []*html.N
 
 	for start := 0; start < len(children); {
 		cells, end := e.cellRun(children, start)
-		pseudo := slices.IndexFunc(cells, isPseudoBox)
 
 		switch {
-		case pseudo < 0:
+		case len(cells) == 0:
 			end = max(end, start+1)
 			out = append(out, children[start:end]...)
-		case len(cells) == 1:
+		case len(cells) == 1 && isPseudoBox(cells[0]):
 			e.shrinkStrayCell(cells[0], e.stylePtr(cells[0]))
 			out = append(out, children[start:end]...)
 		default:
@@ -125,6 +128,10 @@ func (e *engine) tableCellRuns(host *html.Node, children []*html.Node) []*html.N
 	}
 
 	return out
+}
+
+func (e *engine) isCellElement(node *html.Node) bool {
+	return node.Type == html.ElementNode && e.stylePtr(node).Display == displayTableCell
 }
 
 // cellRun collects the table-cell boxes from start on, past white space, and
@@ -170,6 +177,11 @@ func (e *engine) sharedCellTable(host *html.Node, cells []*html.Node) *html.Node
 	row := e.anonymousBox(host, anonymousRowName, displayTableRow)
 	row.Children = cells
 	table := e.anonymousTableBox(host, anonymousTableName, displayTable, row)
+
+	if e.pseudoBoxes == nil { // no pseudo-element made a box before this run
+		e.pseudoBoxes = make(map[pseudoContentKey]*html.Node)
+	}
+
 	e.pseudoBoxes[key] = table
 
 	return table

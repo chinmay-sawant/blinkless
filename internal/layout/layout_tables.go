@@ -82,6 +82,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	gridHint, gridAvail, captionW := e.sideCaptionGridBudget(capNode, capStyle, side, tableHint, fillW)
 	switch {
 	case gridHint >= 0:
+		e.definiteSpanWidths(cellData, colW, colMin, colPct, colAbs, fixedTable)
 	case nCols == 0:
 		gridHint = chrome
 	default:
@@ -139,14 +140,7 @@ func (e *engine) layoutTableGrid(
 	tableHeight := e.borderBoxBottom(&style, curY)
 	tableBox.height = tableY + tableHeight - tableBox.y
 
-	if style.BGColor[3] > 0 && e.backgroundPaintEnabled(&style) &&
-		style.Visibility != overflowHidden && style.Visibility != borderCollapseValue {
-		usedBG := usedBGForPaintActive(&style, e.forcedColorsForPaint())
-		e.add(Op{
-			Kind: OpFillRect, X: posX, Y: tableY, W: tableBox.w, H: tableHeight,
-			R: usedBG[0], G: usedBG[1], B: usedBG[2], Alpha: usedBG[3],
-		})
-	}
+	e.emitTableBackground(tableBox, &style, clipRect{x: posX, y: tableY, w: tableBox.w, h: tableHeight})
 
 	e.emitTableCells(tableBox, style, posX, tableY, tableHeight, padL, colW, rowTops, rowHeights, cellData)
 }
@@ -340,6 +334,7 @@ func (e *engine) emitTableCells(
 	}
 
 	lastNonEmpty := lastNonEmptyRow(rowHeights)
+	parts := e.tablePartRects(cellData, rowTops, rowHeights)
 
 	if collapse {
 		// Column boundaries and collapsed border edges are the same for every
@@ -360,7 +355,7 @@ func (e *engine) emitTableCells(
 				// Skip paint for collapsed empty rows (h≈0); content was
 				// ink-less and would only re-inflate phantom bands.
 				if cell.height > 0.01 {
-					e.emitCell(cell, true)
+					e.emitCell(cell, true, parts)
 				}
 			}
 
@@ -377,7 +372,7 @@ func (e *engine) emitTableCells(
 			continue
 		}
 		if cell.height > 0.01 {
-			e.emitCell(cell, false)
+			e.emitCell(cell, false, parts)
 		}
 	}
 }
@@ -1017,9 +1012,9 @@ func (s *rowGridStroker) hline(x0, x1, yy float64, side border) {
 		return
 	}
 
-	if !s.batch {
-		s.e.emitBorderLine(x0, yy, x1-x0, 0,
-			s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+	// A grid segment has no alpha, so a translucent side is never batched.
+	if !s.batch || side.Clear > 0 {
+		s.e.emitBorderSide(x0, yy, x1-x0, 0, s.e.scalePt(side.Width), side)
 
 		return
 	}
@@ -1033,9 +1028,8 @@ func (s *rowGridStroker) vline(xx, ya, yb float64, side border) {
 		return
 	}
 
-	if !s.batch {
-		s.e.emitBorderLine(xx, ya, 0, yb-ya,
-			s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+	if !s.batch || side.Clear > 0 {
+		s.e.emitBorderSide(xx, ya, 0, yb-ya, s.e.scalePt(side.Width), side)
 
 		return
 	}
@@ -1285,46 +1279,18 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	e.resetStyles(smark)
 }
 
-// cellBG returns the background to paint for a cell: the cell's own color,
-// or the parent table-row's background when the cell is transparent (CSS
-// does not inherit background, but row backgrounds show through empty
-// cells in browsers — required for tr.good / tr.warn / tr.bad).
-func (e *engine) cellBG(cell *box) (float64, float64, float64, float64, bool) {
-	style := cell.style
-	if style.BGColor[3] > 0 {
-		return style.BGColor[0], style.BGColor[1], style.BGColor[2], style.BGColor[3], true
-	}
-
-	if cell.node != nil && cell.node.Parent != nil {
-		ps := e.stylePtr(cell.node.Parent)
-		if ps.Display == displayTableRow && ps.BGColor[3] > 0 {
-			return ps.BGColor[0], ps.BGColor[1], ps.BGColor[2], ps.BGColor[3], true
-		}
-	}
-
-	return 0, 0, 0, 0, false
-}
-
 // emitCell paints a placed cell's background, borders and content.
 // skipBorders is set for border-collapse tables whose grid is stroked once
 // by the parent table (avoids doubled/gapped per-cell edges).
-func (e *engine) emitCell(cell *box, skipBorders bool) {
+func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clipRect) {
 	sty := *cell.style
 	start := len(e.ops)
 
 	hideEmpty := isEmptyCellHidden(e, cell, sty)
 	hidden := sty.Visibility == overflowHidden || sty.Visibility == borderCollapseValue
 
-	if e.backgroundPaintEnabled(&sty) && !hideEmpty && !hidden {
-		if r, g, bl, a, ok := e.cellBG(cell); ok {
-			rgb := forcedColorsPaintColor(e.forcedColorsForPaint(), sty.containment().ForcedColorAdjust,
-				[3]float64{r, g, bl}, [3]float64{})
-			rgb = clampDynamicRangeColor(rgb, sty.containment().DynamicRangeLimit)
-			e.add(Op{
-				Kind: OpFillRect, X: cell.x, Y: cell.y, W: cell.w, H: cell.height,
-				R: rgb[0], G: rgb[1], B: rgb[2], Alpha: a,
-			})
-		}
+	if !hideEmpty && !hidden {
+		e.emitCellBackground(cell, parts)
 	}
 
 	if !skipBorders && !hideEmpty && !hidden {

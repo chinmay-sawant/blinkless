@@ -720,8 +720,8 @@ func TestWebkitPrefixAliases(t *testing.T) {
 				t.Fatalf("-webkit-box-pack: justify got %q, want %q", sty.flex().JustifyContent, fxBetween)
 			}
 		case "text-fill":
-			if sty.Color != [3]float64{1, 0, 0} {
-				t.Fatalf("-webkit-text-fill-color: got %v, want red", sty.Color)
+			if got := sty.inlineText().TextFillColor; got != [3]float64{1, 0, 0} || sty.Color != [3]float64{} {
+				t.Fatalf("-webkit-text-fill-color: got fill %v color %v, want red fill and black color", got, sty.Color)
 			}
 		case "webkit-box":
 			if sty.Display != displayFlex {
@@ -744,7 +744,6 @@ func TestWebkitPrefixAliases(t *testing.T) {
 		"-webkit-box-ordinal-group": "2",
 		"-webkit-box-orient":        "vertical",
 		"-webkit-box-pack":          "center",
-		"-webkit-text-fill-color":   "blue",
 	}
 	unprefixed := map[string]string{
 		"-webkit-box-align":         "align-items: center",
@@ -752,7 +751,6 @@ func TestWebkitPrefixAliases(t *testing.T) {
 		"-webkit-box-ordinal-group": "order: 1",
 		"-webkit-box-orient":        "flex-direction: column",
 		"-webkit-box-pack":          "justify-content: center",
-		"-webkit-text-fill-color":   "color: blue",
 	}
 	for prop, val := range prefixed {
 		stylePrefixed := styleForDecl(t, prop+": "+val)
@@ -806,8 +804,6 @@ func stylesEqualForProp(prop string, first, second *ResolvedStyle) bool {
 		return first.flex().FlexDirection == second.flex().FlexDirection
 	case "-webkit-box-pack":
 		return first.flex().JustifyContent == second.flex().JustifyContent
-	case "-webkit-text-fill-color":
-		return first.Color == second.Color
 	default:
 		return false
 	}

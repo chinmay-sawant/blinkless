@@ -163,7 +163,7 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 	clipImage := backgroundClipTextImage(style)
 	colorAlpha := 1 - style.inlineText().ColorClear
 	if style.Declared == nil && clipImage == "" {
-		return op.withTextAlpha(colorAlpha).withOutlineAlpha(style, colorAlpha)
+		return op.withColorAlpha(style)
 	}
 
 	declared := *style.declared()
@@ -173,14 +173,18 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 
 	if declared.FillColor == "" && declared.FillImage == "" &&
 		declared.StrokeColor == "" && declared.StrokeImage == "" {
-		return op.withTextAlpha(colorAlpha).withOutlineAlpha(style, colorAlpha)
+		return op.withColorAlpha(style)
 	}
 
 	fillTile := textTileOf(declared.FillOrigin, declared.FillRepeat, declared.FillSize, declared.FillPosition)
 	fillSrc := e.textPaintSource(style, declared.FillImage, declared.FillBreak, fillTile, ascent, descent, lineTop-baseline)
 	fillAlpha := colorAlpha
 
-	if !style.inlineText().TextColorWins {
+	if inline := style.inlineText(); inline.TextFillSet {
+		// -webkit-text-fill-color beats both color and fill-color.
+		op.R, op.G, op.B = inline.TextFillColor[0], inline.TextFillColor[1], inline.TextFillColor[2]
+		fillAlpha = 1 - inline.TextFillClear
+	} else if !inline.TextColorWins {
 		if color, alpha, ok := parseUsedColorAlpha(declared.FillColor, style.Color); ok {
 			op.R, op.G, op.B = color[0], color[1], color[2]
 			fillAlpha = alpha

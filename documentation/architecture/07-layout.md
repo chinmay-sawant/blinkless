@@ -238,7 +238,7 @@ The HTML parser inserts an implicit `tbody` when it sees `tr`, `td`, or `th` dir
 - A box that shrinks to fit (flex item, float, inline-block, absolute box, table cell, or a child of a horizontal block) is as wide as its columns (`measureCellMinMax`, `layout_measure.go`).
 - A table cell sizes its row from its columns, and from its CSS `height` when that is taller; a definite height is also the column length (`internal/layout/table_cell_vertical.go`).
 - The path takes text, `br`, and plain inline elements such as `b`, `span`, and `a`. A block holding anything else (block children, images, inline-blocks, floats, positioned or relatively offset spans, blend effects, generated `::before` or `::after` content, upright glyphs, RTL) keeps the older layout, where each run is one unbroken line.
-- Limits: block children stack downward, not sideways; `text-align` along the column, margins and backgrounds of inline spans, `line-clamp`, and `text-overflow` are not applied; `sideways-rl` and `sideways-lr` are rejected.
+- Limits: block children stack downward, not sideways; `text-align` along the column, margins and backgrounds of inline spans, `line-clamp`, and `text-overflow` are not applied; `sideways-rl` lays out like `vertical-rl`; `sideways-lr` columns read bottom to top.
 
 ## Multicol balance
 

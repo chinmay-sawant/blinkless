@@ -11,18 +11,19 @@ const (
 )
 
 // backgroundRepeatAxes resolves the independent horizontal and vertical
-// repeat values. An axis longhand starts the other axis at its CSS initial
+// repeat values of one layer. An axis longhand starts the other axis at its CSS initial
 // value, repeat, before applying the explicit axis value.
-func backgroundRepeatAxes(sty *ResolvedStyle) (string, string) {
-	repeatX, repeatY := backgroundRepeatBase(sty)
-	repeatX = overrideBackgroundRepeat(repeatX, sty.background().BackgroundRepeatX)
-	repeatY = overrideBackgroundRepeat(repeatY, sty.background().BackgroundRepeatY)
+func backgroundRepeatAxes(sty *ResolvedStyle, layer int) (string, string) {
+	repeatX, repeatY := backgroundRepeatBase(sty, layer)
+	repeatX = overrideBackgroundRepeat(repeatX, backgroundSizeForLayer(sty.background().BackgroundRepeatX, layer))
+	repeatY = overrideBackgroundRepeat(repeatY, backgroundSizeForLayer(sty.background().BackgroundRepeatY, layer))
 
 	return applyLogicalBackgroundRepeat(sty, repeatX, repeatY)
 }
 
-func backgroundRepeatBase(sty *ResolvedStyle) (string, string) {
-	repeatX, repeatY := parseBackgroundRepeatShorthand(sty.background().BackgroundRepeat)
+func backgroundRepeatBase(sty *ResolvedStyle, layer int) (string, string) {
+	repeatX, repeatY := parseBackgroundRepeatShorthand(
+		backgroundSizeForLayer(sty.background().BackgroundRepeat, layer))
 
 	if sty.background().BackgroundRepeat == "" && hasBackgroundRepeatAxisLonghand(sty) {
 		return backgroundRepeatRepeat, backgroundRepeatRepeat
@@ -56,7 +57,7 @@ func applyLogicalBackgroundRepeat(sty *ResolvedStyle, repeatX, repeatY string) (
 }
 
 func backgroundRepeatIsVerticalWritingMode(writingMode string) bool {
-	return writingMode == writingModeVerticalRL || writingMode == writingModeVerticalLR
+	return isVerticalWritingMode(writingMode)
 }
 
 func parseBackgroundRepeatShorthand(value string) (string, string) {
@@ -106,7 +107,35 @@ func normalizedRepeatOrDefault(value string) string {
 func setBackgroundRepeatShorthand(style *ResolvedStyle, value string) {
 	background := style.editBackground()
 	background.BackgroundRepeat = strings.TrimSpace(value)
-	background.BackgroundRepeatX, background.BackgroundRepeatY = parseBackgroundRepeatShorthand(value)
+	layers := splitCommaLayers(value)
+	xs, ys := make([]string, len(layers)), make([]string, len(layers))
+
+	for idx, layer := range layers {
+		xs[idx], ys[idx] = parseBackgroundRepeatShorthand(layer)
+	}
+
+	background.BackgroundRepeatX, background.BackgroundRepeatY = strings.Join(xs, ", "), strings.Join(ys, ", ")
 	background.BackgroundRepeatBlock = ""
 	background.BackgroundRepeatInline = ""
+}
+
+// setBackgroundPosition stores background-position as per-axis lists with one
+// entry per layer. An invalid layer drops the whole declaration.
+func setBackgroundPosition(style *ResolvedStyle, value string) {
+	layers := splitCommaLayers(value)
+	xs, ys := make([]string, len(layers)), make([]string, len(layers))
+
+	for idx, layer := range layers {
+		x, y, ok := ParseBackgroundPosition(layer)
+		if !ok {
+			return
+		}
+
+		xs[idx], ys[idx] = x, y
+	}
+
+	if len(layers) > 0 {
+		background := style.editBackground()
+		background.BackgroundPosX, background.BackgroundPosY = strings.Join(xs, ", "), strings.Join(ys, ", ")
+	}
 }

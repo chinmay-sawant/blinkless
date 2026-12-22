@@ -620,7 +620,8 @@ func measureGridPreferredHeights(
 		}
 
 		contW, curX := gridCellExtentAt(cols, colXs, page)
-		prefH := measureGridItemPrefH(eng, page.n, contW, curX, posY+curY)
+		margins := eng.gridItemMargins(eng.stylePtr(page.n))
+		prefH := measureGridItemPrefH(eng, page.n, contW, curX, posY+curY) + margins.top + margins.bottom
 
 		pboxes = append(pboxes, gridPlacedBox{
 			gridCell: page,
@@ -860,7 +861,8 @@ func emitGridItem(
 	justify := gridItemJustifyPtr(cstate, containerJustify)
 	align := gridItemAlignPtr(cstate, containerAlign)
 
-	buildH := gridStretchBuildHeightPtr(align, cellH, cstate)
+	margins := eng.gridItemMargins(cstate)
+	buildH := gridStretchBuildHeightPtr(align, cellH-margins.top-margins.bottom, cstate)
 	buildW := gridItemBuildWidthPtr(eng, pbox.n, cstate, justify, pbox.cellW)
 
 	oldMax := eng.imgMaxW
@@ -889,10 +891,8 @@ func emitGridItem(
 
 	pbox.b = cblock
 
-	deltaX := targetX - pbox.b.x
-	deltaY := targetY - pbox.b.y
-	deltaX += gridAlignOffset(justify, pbox.cellW, pbox.b.w)
-	deltaY += gridAlignOffset(align, cellH, pbox.b.height)
+	deltaX := targetX - pbox.b.x + margins.offsetX(justify, pbox.cellW, pbox.b.w)
+	deltaY := targetY - pbox.b.y + margins.offsetY(align, cellH, pbox.b.height)
 
 	eng.shiftBoxOps(pbox.b, deltaX, deltaY)
 	pbox.b.x += deltaX
@@ -905,7 +905,8 @@ func emitGridItem(
 func gridItemBuildWidthPtr(
 	eng *engine, node *html.Node, style *ResolvedStyle, justify string, cellW float64,
 ) float64 {
-	if cellW <= 0 || !isPlaceAlignmentKeyword(justify) {
+	geom := style.geometry()
+	if cellW <= 0 || !isPlaceAlignmentKeyword(justify) && !geom.MarginLeftAuto && !geom.MarginRightAuto {
 		return cellW
 	}
 
@@ -961,7 +962,9 @@ func gridItemAlignPtr(cstate *ResolvedStyle, container string) string {
 // grid emission.
 func gridStretchBuildHeightPtr(align string, cellH float64, cstate *ResolvedStyle) float64 {
 	// Default stretch: border box fills the grid area (CSS Grid Section 10.2).
+	// An auto block margin turns stretch off.
 	if (align == fxStretch || align == "") && cellH > 0 &&
+		!cstate.geometry().MarginTopAuto && !cstate.geometry().MarginBottomAuto &&
 		cstate.Height < 0 && cstate.HeightPercent < 0 {
 		return cellH
 	}

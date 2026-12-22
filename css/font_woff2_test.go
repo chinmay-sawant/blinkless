@@ -15,7 +15,7 @@ import (
 )
 
 // TestApplyWOFF2FontFace loads a transformed WOFF2 face from a data: URL and
-// from a host-served local file, and reports the refused sources on Log.
+// and from host-served local and network files, with nothing on Log.
 func TestApplyWOFF2FontFace(t *testing.T) {
 	t.Parallel()
 
@@ -58,8 +58,8 @@ p{font-family:Fixture}</style><p>ABC</p>`))
 			t.Errorf("%s: text faces = %q, log = %q", name, got, log.String())
 		}
 
-		if !strings.Contains(log.String(), "a.woff2") || strings.Contains(log.String(), "Fixture") {
-			t.Errorf("%s: log = %q, want only the network refusal", name, log.String())
+		if log.Len() != 0 {
+			t.Errorf("%s: log = %q, want no refusal", name, log.String())
 		}
 	}
 }

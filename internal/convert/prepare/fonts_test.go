@@ -138,21 +138,6 @@ func TestMergeFontFacesFetchCap(t *testing.T) {
 	}
 }
 
-func TestFetchFontFaceRejectsWOFF2WithTTFExtension(t *testing.T) {
-	t.Parallel()
-
-	font := buildWOFF2(t, readFontAsset(t), false)
-
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(font)
-	}))
-	defer server.Close()
-
-	if _, ok := fetchFontFace(t.Context(), testResources(t), server.URL+"/face.ttf", 1, io.Discard, newBudget()); ok {
-		t.Fatal("WOFF2 payload disguised as a TTF must be skipped")
-	}
-}
-
 // TestFetchFontFaceMalformedPayloads covers the reject path for bad base64,
 // non-font bytes, and a truncated WOFF2 header.
 func TestFetchFontFaceMalformedPayloads(t *testing.T) {
@@ -251,10 +236,10 @@ func TestFetchFontFaceWOFF2Sources(t *testing.T) {
 		{"host fetch local", hostFetch, "face.woff2", ""},
 		{"data", hostFetch, dataURL("font/woff2", woff2), ""},
 		{"local file without access", testResources(t), "file://" + filepath.ToSlash(path), "font-face"},
-		{"network extension", testResources(t), server.URL + "/face.woff2", "accepted:"},
-		{"network disguised", testResources(t), server.URL + "/face.ttf", "from the network"},
-		{"host fetch network", hostFetch, "https://example.test/face.ttf", "from the network"},
-		{"protocol relative", hostFetch, "//example.test/face.woff2", "accepted:"},
+		{"network extension", testResources(t), server.URL + "/face.woff2", ""},
+		{"network disguised", testResources(t), server.URL + "/face.ttf", ""},
+		{"host fetch network", hostFetch, "https://example.test/face.ttf", ""},
+		{"protocol relative", hostFetch, "//example.test/face.woff2", ""},
 		{"data ttf", hostFetch, dataURL("font/ttf", readFontAsset(t)), "must be WOFF2"},
 		{"data woff1", hostFetch, dataURL("font/woff", []byte("wOFFxxxx")), "must be WOFF2"},
 		{"data malformed", hostFetch, "data:font/woff2;base64,!!!!", "data URL"},
@@ -276,8 +261,8 @@ func TestFetchFontFaceWOFF2Sources(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 
-	if len(hits) != 1 || hits[0] != "/face.ttf" {
-		t.Fatalf("server hits = %v, want only the disguised request", hits)
+	if len(hits) != 2 {
+		t.Fatalf("server hits = %v, want the two network requests", hits)
 	}
 }
 

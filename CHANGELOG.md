@@ -9,7 +9,30 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- **WOFF2 with CFF (OTTO) outlines** loads; outlines are converted to TrueType.
+- **Network WOFF2 `@font-face` sources are accepted**, under the same load policy
+  and limits as other fonts. This relaxes an earlier security restriction.
+- **WOFF2 files load through `FontPaths`**, and `css.DecodeWOFF2` is public.
+- **`writing-mode: sideways-rl` and `sideways-lr`.**
+- **Gradient and image backgrounds paint on tables, row groups, rows and cells.**
+- **`<mark>` is highlighted**, and inline background colours paint in vertical
+  text.
+
 ### Fixed
+- **Widths on `colspan` cells apply** in fixed and definite-width tables.
+- **Adjacent `display: table-cell` boxes** outside a row sit side by side.
+- **Margins:** grid items keep them; shrink-to-fit widths count nested margins;
+  floats honour vertical margins and stay on short lines; pinned absolute boxes
+  centre with `auto`; `overflow: clip` no longer blocks collapsing; empty inline
+  elements make no line; clearance and mixed-sign sets match browsers.
+- **Translucent decoration, stroke and border colours** are no longer opaque, and
+  borders without a colour follow `color`.
+- **`-webkit-text-fill-color`** no longer paints borders or outlines.
+- **Each background layer keeps its own `repeat` and `position`**, and
+  backgrounds follow `border-radius`.
+- **Text before an inline element** no longer wraps a shrink-to-fit box.
+- **A lone paragraph in a multi-column box** is split across the columns.
 - **The alpha of `color` and `-webkit-text-fill-color` applies to text**, so
   transparent text no longer paints black and translucent text is no longer
   opaque.

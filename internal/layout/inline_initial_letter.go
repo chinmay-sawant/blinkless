@@ -250,7 +250,7 @@ func (e *engine) placeInitialLetter(
 		fbox := &box{
 			x: contentX, y: lineY, w: exclusionW, height: bandH,
 		}
-		floats.place(floatLeft, fbox, 0, 0, shape)
+		floats.place(floatLeft, fbox, floatMargins{}, shape)
 	}
 
 	return letterW

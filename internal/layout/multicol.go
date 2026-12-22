@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -564,8 +565,8 @@ func (e *engine) flowMulticolSegment(
 	definiteH := resolveContentHeight(&style, e)
 	padTop := e.scalePt(style.PaddingTop) + e.scalePt(style.borders().BorderTop.Width)
 
-	// Single anonymous text item: fragment its line strip across columns.
-	if nCols > 1 && len(items) == 1 && isAnonymousMulticolItem(items[0].n) {
+	// A single item of plain text: fragment its line strip across columns.
+	if nCols > 1 && len(items) == 1 && e.multicolSplitsLines(items) {
 		if !e.opts.PaginatedPDF {
 			// Continuous canvases use the viewport height for percentage
 			// layout, not as a page boundary that fragments multicol lines.
@@ -702,6 +703,50 @@ func (e *engine) flowMulticolSegment(
 
 func isAnonymousMulticolItem(n *html.Node) bool {
 	return n != nil && n.Type == html.ElementNode && n.Attribute("data-gowk-anon") == "multicol"
+}
+
+// multicolSplitsLines reports a segment whose one item fragments between its
+// lines: anonymous text, or a block holding only inline content. A block with
+// its own box paint stays whole, because that paint is not sliced.
+func (e *engine) multicolSplitsLines(items []multicolItem) bool {
+	if len(items) != 1 {
+		return false
+	}
+
+	node := items[0].n
+	if isAnonymousMulticolItem(node) {
+		return true
+	}
+
+	style := e.stylePtr(node)
+	if style.Display != displayBlock || style.Float != cssDisplayNone || style.Position != positionStatic ||
+		style.Height >= 0 || style.HeightPercent >= 0 ||
+		style.PaddingTop != 0 || style.PaddingBottom != 0 || inlineHasBorderPtr(style) ||
+		style.BGColor[3] > 0 || style.background().BackgroundImage != "" ||
+		style.fragmentation().PageBreakInside == avoidKeyword ||
+		style.fragmentation().PageBreakInside == avoidColumnValue {
+		return false
+	}
+
+	return !slices.ContainsFunc(node.Children, func(child *html.Node) bool {
+		return !e.multicolInlineOnly(child)
+	})
+}
+
+// multicolInlineOnly reports text, or a plain inline box of the same.
+func (e *engine) multicolInlineOnly(node *html.Node) bool {
+	if node.Type != html.ElementNode {
+		return true
+	}
+
+	style := e.stylePtr(node)
+	if style.Display == cssDisplayNone || node.Name == "br" {
+		return true
+	}
+
+	return e.verticalInlineElement(node, style) && !slices.ContainsFunc(node.Children, func(child *html.Node) bool {
+		return !e.multicolInlineOnly(child)
+	})
 }
 
 // multicolContinuousCap returns the column-height cap for a continuous canvas
@@ -1109,7 +1154,7 @@ func (e *engine) multicolColumnHeight(
 	// multicol text fragments across columns, so a tall measured strip must
 	// not force a page snap.
 	if items[idx].h > maxColH+1e-6 && absTop > pageTop+1e-6 &&
-		!isAnonymousMulticolItem(items[idx].n) {
+		!e.multicolSplitsLines(items) {
 		return 0, snapMulticolToPage(curY, absTop, boundary, pageH), true
 	}
 

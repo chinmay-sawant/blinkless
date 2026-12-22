@@ -182,8 +182,8 @@ func TestSheetURLsNetworkSheetCannotNameLocalFiles(t *testing.T) {
 				map[string]string{"https://cdn.test/s/a.css": body})
 
 			for _, url := range asked {
-				// A remote sheet's WOFF2 stays refused even under a local document.
-				if strings.HasPrefix(url, "file:") || strings.HasPrefix(url, "/") || strings.HasSuffix(url, ".woff2") {
+				// A remote sheet's own remote WOFF2 is fetched; local names never are.
+				if strings.HasPrefix(url, "file:") || strings.HasPrefix(url, "/") {
 					t.Errorf("%s: asked for %q", base, url)
 				}
 			}

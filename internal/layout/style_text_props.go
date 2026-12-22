@@ -40,10 +40,7 @@ func applyTextPropsWave3(
 	case "text-decoration-line":
 		setTextDecorationLine(style, value)
 	case propTextDecorationColor:
-		if c, ok := parseUsedColor(value, style.Color); ok {
-			style.editInlineText().TextDecorationColor = c
-			style.editInlineText().TextDecorationColorSet = true
-		}
+		setDecorationColor(style, value)
 	case "text-decoration-style":
 		setTextDecorationStyle(style, value)
 	case "text-decoration-thickness":

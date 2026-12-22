@@ -204,7 +204,7 @@ func setOverflowClipMarginSide(style *ResolvedStyle, side string, v float64) {
 
 func applyLogicalOverflowClipMargin(style *ResolvedStyle, prop string, vals []float64) {
 	wm := style.positioning().WritingMode
-	rtl := style.positioning().Direction == cssDirectionRTL
+	rtl := inlineReversed(style)
 
 	bStart, bEnd := "top", "bottom"
 	iStart, iEnd := "left", "right"

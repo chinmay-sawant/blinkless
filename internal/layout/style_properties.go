@@ -161,8 +161,7 @@ func setOverflowKeyword(style *ResolvedStyle, prop, value string) {
 }
 
 func setWritingModeKeyword(style *ResolvedStyle, value string) {
-	switch value {
-	case writingModeHorizontalTB, writingModeVerticalRL, writingModeVerticalLR:
+	if isWritingModeKeyword(value) {
 		style.editPositioning().WritingMode = value
 	}
 }
@@ -1206,30 +1205,20 @@ func setFourBorderColor(style *ResolvedStyle, value string) {
 		return
 	}
 
-	colors := make([][3]float64, count)
-	transparent := make([]bool, count)
+	colors := make([]border, count)
 
 	for idx := range count {
-		c, alpha, ok := parseUsedColorAlpha(val[idx], style.Color)
-		if !ok {
+		if !setBorderColor(&colors[idx], val[idx], style.Color) {
 			return
 		}
-
-		colors[idx] = c
-		transparent[idx] = alpha <= 0
 	}
 
 	col := expandTRBL(colors)
-	style.editBorders().BorderTop.Color = col[0]
-	style.editBorders().BorderRight.Color = col[1]
-	style.editBorders().BorderBottom.Color = col[2]
-	style.editBorders().BorderLeft.Color = col[3]
+	borders := style.editBorders()
 
-	tr := expandTRBL(transparent)
-	style.editBorders().BorderTop.Transparent = tr[0]
-	style.editBorders().BorderRight.Transparent = tr[1]
-	style.editBorders().BorderBottom.Transparent = tr[2]
-	style.editBorders().BorderLeft.Transparent = tr[3]
+	for idx, side := range []*border{&borders.BorderTop, &borders.BorderRight, &borders.BorderBottom, &borders.BorderLeft} {
+		side.copyColor(col[idx])
+	}
 }
 
 func applyBorderStyleColorProps(style *ResolvedStyle, prop, value string, parent *ResolvedStyle, hasParent bool) bool {
@@ -1276,22 +1265,13 @@ func setBorderColorSide(
 ) {
 	if strings.EqualFold(strings.TrimSpace(value), inheritKeyword) {
 		if hasParent && parent != nil {
-			pb := fromParent(parent)
-			side.Color = pb.Color
-			side.Transparent = pb.Transparent
+			side.copyColor(fromParent(parent))
 		}
 
 		return
 	}
 
 	setBorderColor(side, value, current)
-}
-
-func setBorderColor(side *border, value string, current [3]float64) {
-	if c, alpha, ok := parseUsedColorAlpha(value, current); ok {
-		side.Color = c
-		side.Transparent = alpha <= 0
-	}
 }
 
 // applyColorGroup handles foreground and background colors.
@@ -1345,10 +1325,7 @@ func applyColorBackgroundProps(style *ResolvedStyle, prop, value string) bool {
 	case "background-image":
 		applyBackgroundImageValue(style, value)
 	case "background-position":
-		if x, y, ok := ParseBackgroundPosition(value); ok {
-			style.editBackground().BackgroundPosX = x
-			style.editBackground().BackgroundPosY = y
-		}
+		setBackgroundPosition(style, value)
 	case "background-position-x":
 		style.editBackground().BackgroundPosX = strings.TrimSpace(value)
 	case "background-position-inline":
@@ -1633,10 +1610,7 @@ func applyTextDecorationProps(style *ResolvedStyle, prop, value string, parent *
 	}
 
 	if parts.hasColor {
-		if color, parsed := parseUsedColor(parts.color, style.Color); parsed {
-			style.editInlineText().TextDecorationColor = color
-			style.editInlineText().TextDecorationColorSet = true
-		}
+		setDecorationColor(style, parts.color)
 	}
 
 	if parts.thickness != "" {

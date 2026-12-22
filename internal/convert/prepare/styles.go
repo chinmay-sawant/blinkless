@@ -620,7 +620,7 @@ func mergeFontFace(
 	budget *int,
 ) *pdf.Registry {
 	for _, uri := range css.FontFaceURLs(face.Src) {
-		if fontSourceFetched(resources, uri) && !allowFontFetch(fetches, fetchCapped, idx, log) {
+		if fontSourceFetched(uri) && !allowFontFetch(fetches, fetchCapped, idx, log) {
 			continue
 		}
 		font, ok := fetchFontFace(ctx, resources, uri, idx, log, budget)
@@ -667,31 +667,11 @@ func isDataURL(uri string) bool {
 	return len(uri) >= len("data:") && strings.EqualFold(uri[:len("data:")], "data:")
 }
 
-// localFontRef reports whether an already resolved reference names a local
-// file. Every other scheme, and every remote host, counts as network.
-func localFontRef(resolved string) bool {
-	parsed, err := url.Parse(resolved)
-	if err != nil {
-		return false
-	}
-
-	if parsed.Scheme != "" && !strings.EqualFold(parsed.Scheme, "file") {
-		return false
-	}
-
-	return parsed.Host == "" || strings.EqualFold(parsed.Host, "localhost")
-}
-
 // fontSourceFetched reports whether uri is loaded with resources.Fetch. data:
-// sources are decoded in process; EOT and network WOFF2 are refused before any
-// request. None of those count against the fetch cap.
-func fontSourceFetched(resources ResourceContext, uri string) bool {
-	if isDataURL(uri) || hasFontExtension(uri, ".eot") {
-		return false
-	}
-
-	return !hasFontExtension(uri, ".woff2") ||
-		localFontRef(resolvedRef(resources.baseURL(), strings.TrimSpace(uri)))
+// sources are decoded in process and EOT is refused before any request.
+// Neither counts against the fetch cap.
+func fontSourceFetched(uri string) bool {
+	return !isDataURL(uri) && !hasFontExtension(uri, ".eot")
 }
 
 // clipFontRef keeps a data: URL from flooding the log.
@@ -732,9 +712,8 @@ const maxDocumentFontBytes = 128 << 20
 
 var (
 	errFontSourceRefused = errors.New(
-		"skipped (accepted: local or http(s) TTF, OTF and WOFF1; WOFF2 from local files and data: URLs)")
+		"skipped (accepted: local or http(s) TTF, OTF, WOFF1 and WOFF2; WOFF2 from data: URLs)")
 	errFontDataNotWOFF2 = errors.New("skipped (data: font sources must be WOFF2)")
-	errFontNetworkWOFF2 = errors.New("skipped (WOFF2 is not accepted from the network)")
 	errFontBodyTooLarge = errors.New("exceeds the font byte limit")
 	errFontBudget       = errors.New("exceeds the per-document font byte limit")
 )
@@ -774,8 +753,8 @@ func loadFontFace(ctx context.Context, resources ResourceContext, uri string, bu
 }
 
 // fontSourceBytes returns the raw font payload after applying the source
-// policy: WOFF2 only from local files and data: URLs, and nothing but WOFF2
-// from data: URLs.
+// policy: nothing but WOFF2 from data: URLs. Files and network URLs go through
+// resources.Fetch, so its access, network, size and time limits apply.
 func fontSourceBytes(ctx context.Context, resources ResourceContext, uri string) ([]byte, error) {
 	if isDataURL(uri) {
 		body, err := load.DecodeDataURL(strings.TrimSpace(uri), fontByteCap(resources))
@@ -790,7 +769,7 @@ func fontSourceBytes(ctx context.Context, resources ResourceContext, uri string)
 		return body, nil
 	}
 
-	if !fontSourceFetched(resources, uri) {
+	if !fontSourceFetched(uri) {
 		return nil, errFontSourceRefused
 	}
 
@@ -801,13 +780,6 @@ func fontSourceBytes(ctx context.Context, resources ResourceContext, uri string)
 
 	if !fontBodyWithinCap(resources, resource.Body) {
 		return nil, fmt.Errorf("%d bytes %w", len(resource.Body), errFontBodyTooLarge)
-	}
-
-	// Check the requested reference and the final URL: a redirect or a host
-	// fetch must not turn a network response into a local one.
-	if isWOFF2(resource.Body) && (!localFontRef(resolvedRef(resources.baseURL(), uri)) ||
-		resource.URL != "" && resource.Kind != load.KindFile && !localFontRef(resource.URL)) {
-		return nil, errFontNetworkWOFF2
 	}
 
 	return resource.Body, nil

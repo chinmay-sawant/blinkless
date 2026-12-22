@@ -41,6 +41,15 @@ func (e *engine) backgroundPaintEnabled(sty *ResolvedStyle) bool {
 func (e *engine) appendBackgroundImage(
 	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64,
 ) []Op {
+	return e.appendBackgroundImageWithin(dst, sty, posX, posY, width, height,
+		clipRect{x: posX, y: posY, w: width, h: height})
+}
+
+// appendBackgroundImageWithin lays the layers out for the box, as
+// appendBackgroundImage does, but paints no further than limit.
+func (e *engine) appendBackgroundImageWithin(
+	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64, limit clipRect,
+) []Op {
 	if sty == nil || !e.backgroundPaintEnabled(sty) || width <= 0 || height <= 0 || sty.background().BackgroundImage == "" {
 		return dst
 	}
@@ -55,8 +64,6 @@ func (e *engine) appendBackgroundImage(
 	if len(layers) == 0 {
 		return dst
 	}
-	repeatX, repeatY := backgroundRepeatAxes(sty)
-
 	originX, originY, originW, originH := resolveBackgroundOriginBox(sty, posX, posY, width, height)
 	if originW <= 0 || originH <= 0 {
 		originX, originY, originW, originH = posX, posY, width, height
@@ -66,7 +73,10 @@ func (e *engine) appendBackgroundImage(
 	if clipW <= 0 || clipH <= 0 {
 		clipX, clipY, clipW, clipH = posX, posY, width, height
 	}
-	clip := clipRect{x: clipX, y: clipY, w: clipW, h: clipH}
+	clip := intersectClip(clipRect{x: clipX, y: clipY, w: clipW, h: clipH}, limit)
+	if clip.empty() {
+		return dst
+	}
 
 	// A clip-path shape on the same element keeps scroll behavior: its mask is
 	// baked against the element box at layout time and cannot follow a page
@@ -89,6 +99,8 @@ func (e *engine) appendBackgroundImage(
 		if layerFixed {
 			originX, originY, originW, originH = 0, pageStart, pageW, pageH
 		}
+
+		repeatX, repeatY := backgroundRepeatAxes(sty, i)
 
 		if isGradientFunc(layer) {
 			dst = e.appendGradientLayer(
@@ -128,7 +140,7 @@ func (e *engine) appendBackgroundImage(
 			}
 		}
 		destX, destY := resolveBackgroundPositionForStyle(
-			sty, originX, originY, originW, originH, destW, destH,
+			sty, i, originX, originY, originW, originH, destW, destH,
 		)
 
 		baseOp := (Op{
@@ -163,6 +175,7 @@ func (e *engine) appendBackgroundImage(
 	}
 	// Clip every layer (including no-repeat / cover overflow) to background-clip.
 	clipOpsSlice(dst[layerStart:], clip)
+	maskBackgroundRadii(dst[layerStart:], sty, posX, posY, width, height)
 
 	// clip-path basic shapes mask the raster layers of this element. Unsupported
 	// or invalid values parse to no shape and leave the ops untouched.
@@ -187,7 +200,7 @@ func (e *engine) appendGradientLayer(
 	}
 
 	destX, destY := resolveBackgroundPositionForStyle(
-		sty, originX, originY, originW, originH, destW, destH,
+		sty, layerIndex, originX, originY, originW, originH, destW, destH,
 	)
 	reqW, reqH := destW, destH
 	// A 1px strip stretched to the box would give a clip-path mask a single
@@ -388,7 +401,7 @@ func parseBgDim(token string, containerDim, fallback float64) float64 {
 }
 
 // resolveBackgroundPositionForStyle resolves the background position for one
-// element. background-position-block/inline share BackgroundPosX/Y with the
+// layer of an element. background-position-block/inline share BackgroundPosX/Y with the
 // physical longhands (style_properties.go maps inline to X and block to Y),
 // so in a vertical writing mode the stored pair is swapped at resolve time:
 // the inline axis is physical Y and the block axis is physical X there.
@@ -398,9 +411,10 @@ func parseBgDim(token string, containerDim, fallback float64) float64 {
 // style_properties.go; until that lands, the swap covers the logical
 // longhands this row is about.
 func resolveBackgroundPositionForStyle(
-	sty *ResolvedStyle, originX, originY, originW, originH, destW, destH float64,
+	sty *ResolvedStyle, layer int, originX, originY, originW, originH, destW, destH float64,
 ) (float64, float64) {
-	specX, specY := sty.background().BackgroundPosX, sty.background().BackgroundPosY
+	specX := backgroundSizeForLayer(sty.background().BackgroundPosX, layer)
+	specY := backgroundSizeForLayer(sty.background().BackgroundPosY, layer)
 
 	if backgroundRepeatIsVerticalWritingMode(sty.positioning().WritingMode) {
 		specX, specY = specY, specX

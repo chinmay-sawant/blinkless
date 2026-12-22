@@ -99,7 +99,7 @@ func (e *engine) appendRoundedDashedBorderOps(
 	}
 	op.setCornerPath(cmds, true)
 
-	return append(dst, op)
+	return append(dst, op.withBorderAlpha(side))
 }
 
 // roundedDashCommands walks the polyline and emits one open contour per dash:

@@ -1071,7 +1071,7 @@ func (e *engine) emitLine(
 	// anchors at the content box's right edge. text-align along the vertical
 	// axis is not implemented; justify keeps the shared path.
 	if blockStyle != nil &&
-		blockStyle.positioning().WritingMode == writingModeVerticalRL && textAlign != cssTextAlignJustify {
+		isBlockRightToLeft(blockStyle.positioning().WritingMode) && textAlign != cssTextAlignJustify {
 		textAlign = floatRight
 	}
 

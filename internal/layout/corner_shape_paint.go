@@ -223,7 +223,7 @@ func cornerShapePaintBorder(
 	}
 	borderOp.setCornerPath(cornerShapePathCommands(points), true)
 
-	return []Op{borderOp}, true
+	return []Op{borderOp.withBorderAlpha(base)}, true
 }
 
 // cornerShapePathCommands converts the flattened outer path into OpPath
@@ -288,7 +288,7 @@ func cornerShapePaintUniformBorder(sty *ResolvedStyle) (border, bool) {
 		if !cornerShapePaintBorderSideUsable(side) ||
 			side.Style != base.Style ||
 			borderPaint(side) != borderPaint(base) ||
-			side.Color != base.Color {
+			side.Color != base.Color || side.Clear != base.Clear {
 			return border{}, false
 		}
 	}

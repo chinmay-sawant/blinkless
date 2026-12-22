@@ -126,7 +126,13 @@ func loadFontFile(path string, entry os.DirEntry) *Font {
 		return nil
 	}
 
-	fnt, err := ParseTTF(data)
+	// Decode reconstructs a .woff2 file into SFNT and passes others through.
+	sfnt, err := Decode(data)
+	if err != nil {
+		return nil
+	}
+
+	fnt, err := ParseTTF(sfnt)
 	if err != nil {
 		return nil
 	}
