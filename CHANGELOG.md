@@ -27,6 +27,9 @@ and are not listed here.
 - **Nested lists match Chrome:** a `ul`, `ol`, `menu`, `dir` or `dl` inside
   another has no block margins, nested bullets are circle then square, `dir` is
   styled as a list, `dl` has `1em` block margins and `dd` is indented 40px.
+- **Line breaking:** the last word's space no longer counts against a
+  `wrap-inside: avoid` group, and right-to-left lines no longer count the space
+  that starts them.
 - **Column boxes:** `max-height` alone sends content into extra columns,
   `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
   no longer balances a lone paragraph in image output, and it splits a
