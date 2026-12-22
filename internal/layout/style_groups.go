@@ -612,6 +612,11 @@ type styleInlineText struct {
 	TextStrokeWidth    float64
 	TextStrokeColor    [3]float64
 	TextStrokeColorSet bool
+	// TextFillColor is -webkit-text-fill-color: it paints the glyphs in place
+	// of color and nothing else. TextFillClear is 1 minus its alpha.
+	TextFillColor [3]float64
+	TextFillClear float64
+	TextFillSet   bool
 	// TextColorWins is true when an ordinary color rule (own or the nearest
 	// ancestor's) is more specific than any fill-color on the path, so a flat
 	// fill-color does not recolor the text (text_fill.go).

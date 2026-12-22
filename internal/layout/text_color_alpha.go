@@ -1,5 +1,7 @@
 package layout
 
+import "strings"
+
 // The alpha of the color property on text. ResolvedStyle.Color holds only the
 // channels, so the alpha travels beside it as ColorClear.
 
@@ -27,9 +29,64 @@ func setColorClear(style *ResolvedStyle, transparency float64) {
 	}
 }
 
-// withColorAlpha applies the element's color alpha to a text op.
+// withColorAlpha paints a text op: its color's alpha, or the color and alpha
+// of -webkit-text-fill-color when that is set. An outline that follows
+// currentcolor keeps the color.
 func (op Op) withColorAlpha(style *ResolvedStyle) Op {
-	return op.withTextAlpha(1 - style.inlineText().ColorClear)
+	inline := style.inlineText()
+	alpha := 1 - inline.ColorClear
+
+	if !inline.TextFillSet {
+		return op.withTextAlpha(alpha).withOutlineAlpha(style, alpha)
+	}
+
+	op.R, op.G, op.B = inline.TextFillColor[0], inline.TextFillColor[1], inline.TextFillColor[2]
+
+	return op.withTextAlpha(1-inline.TextFillClear).withOutlineAlpha(style, alpha)
+}
+
+const webkitTextFillColorProp = "-webkit-text-fill-color"
+
+// applyTextFillColorProp applies -webkit-text-fill-color. currentcolor and
+// initial hand the glyphs back to color.
+func applyTextFillColorProp(
+	style *ResolvedStyle, prop, value string, _ float64, _ *styleContext, parent *ResolvedStyle, hasParent bool,
+) bool {
+	if prop != webkitTextFillColorProp {
+		return false
+	}
+
+	switch keyword := strings.ToLower(strings.TrimSpace(value)); {
+	case keyword == inheritKeyword || keyword == "unset" || keyword == "revert":
+		if hasParent && parent != nil {
+			copyTextFillColor(style, parent)
+		}
+	case keyword == "initial" || isCurrentColor(keyword):
+		if style.inlineText().TextFillSet {
+			style.editInlineText().TextFillSet = false
+		}
+	default:
+		if color, alpha, ok := parseUsedColorAlpha(value, style.Color); ok {
+			inline := style.editInlineText()
+			inline.TextFillColor, inline.TextFillSet = color, true
+			inline.TextFillClear = 1 - min(max(alpha, 0), 1)
+		}
+	}
+
+	return true
+}
+
+// copyTextFillColor writes only on change, so most elements keep the shared
+// group.
+func copyTextFillColor(dst, src *ResolvedStyle) {
+	from, to := src.inlineText(), dst.inlineText()
+	if from.TextFillSet == to.TextFillSet && from.TextFillColor == to.TextFillColor &&
+		from.TextFillClear == to.TextFillClear {
+		return
+	}
+
+	inline := dst.editInlineText()
+	inline.TextFillColor, inline.TextFillClear, inline.TextFillSet = from.TextFillColor, from.TextFillClear, from.TextFillSet
 }
 
 // withOutlineAlpha gives an outline that follows currentcolor the color's

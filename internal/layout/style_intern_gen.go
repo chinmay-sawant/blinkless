@@ -1591,6 +1591,9 @@ func styleInternEqualInlineText(a, b *styleInlineText) bool {
 		a.TextStrokeWidth == b.TextStrokeWidth &&
 		a.TextStrokeColor == b.TextStrokeColor &&
 		a.TextStrokeColorSet == b.TextStrokeColorSet &&
+		a.TextFillColor == b.TextFillColor &&
+		a.TextFillClear == b.TextFillClear &&
+		a.TextFillSet == b.TextFillSet &&
 		a.TextColorWins == b.TextColorWins &&
 		a.ColorClear == b.ColorClear &&
 		a.ContinueLines == b.ContinueLines &&
@@ -1693,6 +1696,11 @@ func computeStyleHashInlineText(s *styleInlineText) uint64 {
 		h = styleInternHashFloat64(h, e)
 	}
 	h = styleInternHashBool(h, s.TextStrokeColorSet)
+	for _, e := range s.TextFillColor {
+		h = styleInternHashFloat64(h, e)
+	}
+	h = styleInternHashFloat64(h, s.TextFillClear)
+	h = styleInternHashBool(h, s.TextFillSet)
 	h = styleInternHashBool(h, s.TextColorWins)
 	h = styleInternHashFloat64(h, s.ColorClear)
 	h = styleInternHashInt(h, s.ContinueLines)
@@ -2014,7 +2022,7 @@ func styleInternGroupFields() map[string][]string {
 		"geometryGroup":      strings.Fields("BoxSizing MinWidth MinWidthPercent MinWidthSet MaxWidth MaxWidthPercent MinHeight MinHeightPercent MinHeightSet MaxHeight MaxHeightPercent OverflowX OverflowY MarginTopAuto MarginBottomAuto MarginLeftAuto MarginRightAuto MarginTrim AspectRatio Zoom EffectiveZoom"),
 		"gridGroup":          strings.Fields("GridTemplateColumns GridTemplateRows GridTemplateAreas GridArea GridAutoFlow GridAutoColumns GridAutoRows GridColumnSpan GridColumnStart GridRowSpan GridRowStart GridColumnEnd GridRowEnd FlowTolerancePt FlowToleranceInfinite"),
 		"imagesGroup":        strings.Fields("ImageOrientation ImageOrientationAngle ImageResolution ImageResolutionDPI ObjectViewBox ObjectFit ObjectPositionX ObjectPositionY ImageRendering"),
-		"inlineTextGroup":    strings.Fields("InitialLetterSize InitialLetterSink InitialLetterAlign InitialLetterWrap TextAlignLast TextTransform VerticalAlign VerticalAlignShift WhiteSpaceCollapse WhiteSpaceTrim TextWrap TextWrapMode TextWrapStyle TabSize Hyphens HyphenateCharacter HyphenateLimitMinWord HyphenateLimitMinBefore HyphenateLimitMinAfter HyphenateLimitLast HyphenateLimitLines HyphenateLimitZonePt HyphenateLimitZonePct HangingPunctuation TextJustify LineBreak OverflowWrap WordBreak TextDecoration TextDecorationLine TextDecorationColor TextDecorationColorSet TextDecorationStyle TextDecorationThickness TextUnderlineOffset TextUnderlinePosition TextShadowX TextShadowY TextShadowBlur TextShadowColor TextShadowSet LetterSpacing WordSpacing WordSpaceTransform TextIndent LinePadding TextOverflow LineClamp MaxLines TextDecorationSkipInk TextCombineUpright TextDecorationInset TextDecorationSkip TextDecorationSkipBox TextDecorationSkipSelf TextDecorationSkipSpaces TextOrientation UnicodeBidi TextBoxTrim TextBoxEdgeOver TextBoxEdgeUnder LineFitEdge TextAutospace TextSpacing TextSpacingTrim TextGroupAlign TextFit DominantBaseline AlignmentBaseline BaselineSource Continue TextStrokeWidth TextStrokeColor TextStrokeColorSet TextColorWins ColorClear ContinueLines InlineSizing WrapBefore WrapAfter WrapInside"),
+		"inlineTextGroup":    strings.Fields("InitialLetterSize InitialLetterSink InitialLetterAlign InitialLetterWrap TextAlignLast TextTransform VerticalAlign VerticalAlignShift WhiteSpaceCollapse WhiteSpaceTrim TextWrap TextWrapMode TextWrapStyle TabSize Hyphens HyphenateCharacter HyphenateLimitMinWord HyphenateLimitMinBefore HyphenateLimitMinAfter HyphenateLimitLast HyphenateLimitLines HyphenateLimitZonePt HyphenateLimitZonePct HangingPunctuation TextJustify LineBreak OverflowWrap WordBreak TextDecoration TextDecorationLine TextDecorationColor TextDecorationColorSet TextDecorationStyle TextDecorationThickness TextUnderlineOffset TextUnderlinePosition TextShadowX TextShadowY TextShadowBlur TextShadowColor TextShadowSet LetterSpacing WordSpacing WordSpaceTransform TextIndent LinePadding TextOverflow LineClamp MaxLines TextDecorationSkipInk TextCombineUpright TextDecorationInset TextDecorationSkip TextDecorationSkipBox TextDecorationSkipSelf TextDecorationSkipSpaces TextOrientation UnicodeBidi TextBoxTrim TextBoxEdgeOver TextBoxEdgeUnder LineFitEdge TextAutospace TextSpacing TextSpacingTrim TextGroupAlign TextFit DominantBaseline AlignmentBaseline BaselineSource Continue TextStrokeWidth TextStrokeColor TextStrokeColorSet TextFillColor TextFillClear TextFillSet TextColorWins ColorClear ContinueLines InlineSizing WrapBefore WrapAfter WrapInside"),
 		"motionGroup":        strings.Fields("Animation Transition ScrollTimelineName ScrollTimelineAxis ViewTimelineName ViewTimelineAxis ViewTimelineInsetStart ViewTimelineInsetEnd ViewTimelineInsetStartSet ViewTimelineInsetEndSet ViewTimelineInsets"),
 		"positioningGroup":   strings.Fields("Clear Top Right Bottom Left TopAuto RightAuto BottomAuto LeftAuto TopPct RightPct BottomPct LeftPct TopIsPct RightIsPct BottomIsPct LeftIsPct ZIndex ZIndexSet WritingMode Direction AnchorNames AnchorScope PositionAnchor PositionArea PositionTryFallbacks PositionTryOrder PositionVisibility AnchorTop AnchorRight AnchorBottom AnchorLeft AnchorWidth AnchorHeight ShapeOutside ShapeMargin ShapeMarginPercent FloatOffset FloatOffsetPercent FloatReference ShapeInside ShapeInsideBox ShapeInsideOutside ShapePadding ShapePaddingPercent WrapFlow WrapThrough"),
 		"svgGroup":           strings.Fields("ClipRule Fill FillSet FillOpacity Stroke StrokeSet StrokeWidth StrokeWidthSet StrokeOpacity StrokeDashArray StrokeDashOffset StrokeLineCap StrokeLineJoin StrokeMiterLimit FillRule ShapeRendering ColorInterpolation ColorInterpolationFilters ColorInterpolationFiltersSet SVGCx SVGCy SVGR SVGRx SVGRy SVGX SVGY SVGD SVGMarkerStart SVGMarkerMid SVGMarkerEnd SVGStopColor SVGStopOpacity SVGPaintOrder SVGPathLength SVGVectorEffect SVGFloodColor SVGFloodOpacity"),
