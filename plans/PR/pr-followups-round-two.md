@@ -55,6 +55,12 @@ Table backgrounds, margin parity, colour and background fixes, multi-column bala
 
 ## Diff stat by extension
 
-X
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 92 | 3746 | 533 |
+| `.md` | 10 | 117 | 28 |
+| `.txt` | 1 | 2 | 3 |
+| `.woff2` | 1 | Binary | Binary |
+| **Total** | **104** | **3865** | **564** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
