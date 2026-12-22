@@ -57,6 +57,8 @@ func (e *engine) controlContentWidth(node *html.Node, sty *ResolvedStyle) (float
 		return e.scalePt(pxToPt(float64(columns*controlCharPx + textInputExtraPx))), true
 	case isInputRange(node):
 		return e.scalePt(pxToPt(rangeWidthPx)), true
+	case node.Name == htmlSelect:
+		return e.selectContentWidth(node, sty), true
 	case node.Name == htmlTextarea && !fitContent:
 		columns := controlColumns(node, "cols", textareaDefaultCols)
 
@@ -103,7 +105,9 @@ func (e *engine) controlAutoContentBottom(node *html.Node, style *ResolvedStyle,
 	var linePx float64
 
 	switch {
-	case isTextInput(node) || isInputButton(node):
+	case node.Name == htmlSelect && listBoxRows(node) > 0:
+		linePx = float64(listBoxRows(node) * listBoxRowPx)
+	case isTextInput(node) || isInputButton(node) || node.Name == htmlSelect:
 		linePx = controlLineHeightPx
 	case isInputRange(node):
 		linePx = rangeHeightPx

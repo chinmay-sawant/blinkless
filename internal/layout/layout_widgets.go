@@ -405,6 +405,8 @@ func (e *engine) paintWidgetControl(
 		e.paintRangeWidget(node, *style, boxNode.x, posY, boxNode.w, boxNode.height)
 	case isInputButton(node):
 		e.paintButtonWidget(node, *style, boxNode.x, posY, boxNode.w, boxNode.height)
+	case node.Name == htmlSelect:
+		e.paintSelectWidget(node, *style, boxNode, posY)
 	case isTextInput(node):
 		e.paintTextInputWidget(node, *style, boxNode.x, posY, boxNode.w, boxNode.height)
 	}

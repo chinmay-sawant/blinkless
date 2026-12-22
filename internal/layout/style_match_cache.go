@@ -386,7 +386,7 @@ func (ctx *styleContext) attrAffectsMatch(name, value string) bool {
 	case "href", "disabled", "checked", "selected", "readonly", "required",
 		"placeholder", "type", "dir", "lang", "open", "value", "multiple",
 		"indeterminate", "hidden", "min", "max", "step", "pattern",
-		"minlength", "maxlength", "novalidate":
+		"minlength", "maxlength", "novalidate", "size":
 		return true
 	}
 

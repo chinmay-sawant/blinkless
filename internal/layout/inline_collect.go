@@ -794,7 +794,7 @@ func (e *engine) collectInlineElementInner(node *html.Node, sty *ResolvedStyle, 
 	}
 
 	if sty.Display == cssDisplayInlineBlock || sty.Display == displayInlineFlex ||
-		sty.Display == displayInlineGrid {
+		sty.Display == displayInlineGrid || node.Name == htmlSelect {
 		e.collectInlineBlockItem(node, sty, out)
 
 		return
@@ -888,7 +888,8 @@ func (e *engine) collectInlineBlockItem(node *html.Node, sty *ResolvedStyle, out
 		// the bottom margin edge (Chrome 143: case 13's vertical-lr/rl
 		// containers).
 		marginBaseline := cblock.firstBaseline == 0 && len(cblock.children) == 0
-		if sty.Overflow != "" && sty.Overflow != visibleKeyword {
+		// Chrome sits a textarea on its bottom margin edge whatever it holds.
+		if (sty.Overflow != "" && sty.Overflow != visibleKeyword) || node.Name == htmlTextarea {
 			marginBaseline = true
 		}
 

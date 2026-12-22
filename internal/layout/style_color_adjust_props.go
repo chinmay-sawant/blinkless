@@ -477,6 +477,11 @@ func applyDarkFormControlDefaults(node *html.Node, sty *ResolvedStyle, raw map[s
 			sty.BGColor = [4]float64{buttonBG, buttonBG, buttonBG, 1}
 		}
 
+		// A list box has the white field face of a text input.
+		if raw["background"] == "" && raw["background-color"] == "#ffffff" && node.Name == htmlSelect {
+			sty.BGColor = [4]float64{inputBG, inputBG, inputBG, 1}
+		}
+
 		applyDarkUABorder(sty, raw, borderC)
 
 		if _, hasColor := raw["color"]; !hasColor {

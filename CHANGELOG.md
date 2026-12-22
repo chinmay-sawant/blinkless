@@ -30,6 +30,9 @@ and are not listed here.
 - **Line breaking:** the last word's space no longer counts against a
   `wrap-inside: avoid` group, and right-to-left lines no longer count the space
   that starts them.
+- **Form controls:** a closed `<select>` shows the selected option and an arrow,
+  `multiple` and `size` show a list box, textarea placeholders paint, and
+  placeholders are grey.
 - **Column boxes:** `max-height` alone sends content into extra columns,
   `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
   no longer balances a lone paragraph in image output, and it splits a

@@ -344,7 +344,7 @@ func relayoutAttrRelevant(name string, useAttrs, inSVG bool) bool {
 		"width", "height", "value", "type", "min", "max",
 		"checked", "selected", "rows", "placeholder",
 		"colspan", "rowspan", "start",
-		"hidden", "open", "disabled", "readonly", "multiple",
+		"hidden", "open", "disabled", "readonly", "multiple", "size", "label",
 		"data-action", "data-gowk-anon":
 		return true
 	default:

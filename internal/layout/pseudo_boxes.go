@@ -27,6 +27,18 @@ func (e *engine) kids(node *html.Node) []*html.Node {
 
 // withPseudoBoxes wraps children with the pseudo-element boxes of host.
 func (e *engine) withPseudoBoxes(host *html.Node, children []*html.Node) []*html.Node {
+	// A select paints its options itself, and an empty textarea flows its
+	// placeholder as its text.
+	if host != nil && host.Name == htmlSelect {
+		return nil
+	}
+
+	if host != nil && host.Name == htmlTextarea {
+		if text := e.textareaPlaceholder(host); text != nil {
+			return []*html.Node{text}
+		}
+	}
+
 	if !e.hasPseudoContent() || !e.canHostPseudo(host) {
 		return e.tableCellRuns(host, children)
 	}
