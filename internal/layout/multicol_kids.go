@@ -136,9 +136,14 @@ func (e *engine) multicolBundleFloat(node *html.Node) bool {
 		style.columns().ColumnSpan != columnSpanAll
 }
 
-// multicolInlineLevel reports an element that joins an inline run. An inline
-// box holding a block is kept as an item of its own.
+// multicolInlineLevel reports an element that joins an inline run. A br breaks
+// the line inside the run. An inline box holding a block is kept as an item of
+// its own.
 func (e *engine) multicolInlineLevel(node *html.Node) bool {
+	if node.Name == cssTagBR {
+		return true
+	}
+
 	return e.isInlineChild(node) && e.stylePtr(node).columns().ColumnSpan != columnSpanAll &&
 		!e.multicolHoldsBlock(node)
 }
@@ -158,7 +163,7 @@ func (e *engine) multicolHoldsBlock(node *html.Node) bool {
 			return false
 		}
 
-		return !e.isInlineChild(child) || e.multicolHoldsBlock(child)
+		return child.Name != cssTagBR && (!e.isInlineChild(child) || e.multicolHoldsBlock(child))
 	})
 }
 

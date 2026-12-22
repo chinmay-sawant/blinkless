@@ -132,3 +132,24 @@ func TestMulticolInlineRunKeepsImages(t *testing.T) {
 		t.Fatalf("items = %d, want one anonymous block", len(kids))
 	}
 }
+
+// A br breaks the line inside the run, not the run: the two lines stay
+// together under the default orphans and widows, as in Chrome.
+func TestMulticolInlineRunKeepsBr(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0"><div style="column-count:2;width:400px">`+
+		`a <em>b</em> c<br>d</div></body></html>`)
+
+	for _, op := range res.Ops {
+		if op.Kind == OpText && op.Text == "d" {
+			if op.X != 0 || op.Y < 20 {
+				t.Fatalf("d at (%v,%v), want under a in column 1", op.X, op.Y)
+			}
+
+			return
+		}
+	}
+
+	t.Fatal("no text d")
+}
