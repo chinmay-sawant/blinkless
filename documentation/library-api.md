@@ -21,7 +21,7 @@ An image on the list keeps its encoded bytes. Orientation or a clip that cannot 
 - **`html.Document` metadata (`html/parse.go:104-148`).** `Document.Title()` returns the text content of the first `<title>` element (`""` when absent). `Document.Lang()` returns the `lang` (or `xml:lang`) attribute on the document root or `<html>` element (`""` when unset).
 - **`css.Options` and `@page` rules (`css/css.go:89-127`, `css/page.go:5-24`).** Beyond `WidthPx`, `HeightPx`, `Media`, `Extra`, and `Focus`/`Hover`/`Active`, `css.Options` accepts:
   - `ViewportWidthPt`, `ViewportHeightPt`: exact viewport dimensions in points (override `px * 0.75` for non-integer paper sizes such as A4).
-  - `BaseURL`: resolves relative `<link>`, `@import`, and `@font-face` references (empty uses `"inline"`).
+  - `BaseURL`: resolves relative `<link>`, `@import`, and `@font-face` references (empty uses `"inline"`). A `url()` written in a linked or imported sheet resolves against that sheet, including image addresses passed to `layout.Options.Images`.
   - `Fetch`: custom `func(ctx context.Context, rawURL string) ([]byte, error)` replacing the built-in loader.
   - `FontPaths`: directories or individual `.ttf`/`.otf` files indexed into the base font registry before `@font-face` merge.
   - `RestrictNetwork`: refuses loopback, private, link-local, and metadata destinations and blocks cross-host redirects.

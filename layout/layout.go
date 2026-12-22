@@ -178,6 +178,8 @@ type KeyframeDeclaration struct {
 type Options struct {
 	// Images returns encoded image bytes (PNG, JPEG, or SVG) for one source,
 	// such as an <img src> value or a CSS background-image url(...) target.
+	// A url() from a linked or imported stylesheet arrives resolved against
+	// that sheet; other sources arrive as written.
 	// Nil means no source resolves, so image paint is skipped. A transform
 	// that cannot stay in those source bytes is re-encoded as a PNG on the
 	// image operation. That payload is the bitmap fallback. It is not a

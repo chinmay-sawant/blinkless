@@ -113,7 +113,8 @@ type Options struct {
 	// Set it when the document comes from an untrusted source.
 	RestrictNetwork bool
 	// BaseURL resolves relative <link>, @import, and @font-face references.
-	// Empty keeps the default "inline" base.
+	// Empty keeps the default "inline" base. A url() in a linked or imported
+	// sheet resolves against that sheet.
 	BaseURL string
 	// Fetch, when non-nil, serves subresource fetches (<link>, @import, and
 	// @font-face) in place of the built-in loader so a host can enforce its

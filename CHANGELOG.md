@@ -18,6 +18,21 @@ and are not listed here.
   `css.Options.Log` reports refused and undecodable sources.
 
 ### Fixed
+- **A float no longer drops multicol overflow lines.** When a float was
+  followed by text in a multi-column box, lines past the last column were
+  switched off. They now go to overflow columns or rows like any other text,
+  and the float stays in the first column (`internal/layout/multicol.go`).
+- **`row-gap` separates wrapped multicol rows.** Rows made by `column-height`,
+  or by `column-wrap: wrap` with `column-fill: auto` and a height, were stacked
+  with no gap. Page strips still have none.
+- **`url()` in a linked stylesheet resolves against the stylesheet.** Fonts and
+  images used the document base. Image addresses reach
+  `layout.Options.Images` already resolved when the sheet is in another
+  directory or host. A remote sheet can no longer name a local file or load a
+  local WOFF2: only `http`, `https`, `data:` and `#fragment` addresses survive,
+  including through `@import`
+  (`internal/convert/prepare/sheet_urls.go`). Tests:
+  `internal/convert/prepare/sheet_urls_test.go`, `layout/sheet_url_test.go`.
 - **Vertical text wraps.** A `writing-mode: vertical-rl` or `vertical-lr` block
   of text ran as one line down the page. It now breaks into columns at the box
   height (or the page content height), right to left for `vertical-rl` and left

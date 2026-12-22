@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -133,6 +134,134 @@ func TestMulticolRowsGrowTableCell(t *testing.T) {
 		for _, op := range res.Ops {
 			if op.Kind == OpText && op.Text != "After" && op.Y >= after.Y {
 				t.Fatalf("after %d rows: %q at y=%.1f reaches the next row at %.1f", rows, op.Text, op.Y, after.Y)
+			}
+		}
+	}
+}
+
+// TestMulticolFloatKeepsOverflowLines checks that a float bundled with the
+// text of a multi-column box does not switch off the overflow columns or rows,
+// and that the float itself stays in the first column.
+func TestMulticolFloatKeepsOverflowLines(t *testing.T) {
+	t.Parallel()
+
+	styles := []string{
+		"column-count:2;column-fill:auto;height:24px",
+		"columns:2;column-height:48px",
+		"columns:2;column-height:28px;column-wrap:nowrap",
+	}
+	floats := []string{
+		`<div style="float:left;width:10px;height:10px"></div>`,
+		`<div style="float:left;width:10px;height:100px"></div>`,
+		`<div style="float:right;width:24px;font-size:6px">Cap</div>`,
+	}
+
+	for _, style := range styles {
+		for _, float := range floats {
+			for _, paginated := range []bool{false, true} {
+				src := `<html><body style="margin:0;font-size:12px"><div style="width:100px;` + style + `">` +
+					float + overflowWords + `</div></body></html>`
+				text, _, _ := overflowOps(t, src, paginated)
+
+				for word := range strings.FieldsSeq(overflowWords) {
+					if !strings.Contains(text, word) {
+						t.Errorf("%s %s paginated=%v: %q not painted", style, float, paginated, word)
+					}
+				}
+
+				if !strings.Contains(float, "Cap") {
+					continue
+				}
+
+				res, err := Layout(mustParse(t, src), Options{Width: 500, Height: 800, PaginatedPDF: paginated})
+				if err != nil {
+					t.Fatalf("Layout: %v", err)
+				}
+
+				// The right float sits inside the first column (under 37.5pt).
+				if op, ok := findTextOp(res, "Cap"); !ok || op.X > 37.5 || op.Y > 12 {
+					t.Errorf("%s paginated=%v: float text at %.1f,%.1f ok=%v", style, paginated, op.X, op.Y, ok)
+				}
+			}
+		}
+	}
+}
+
+// TestMulticolFloatRowsGrowTableCell checks that the cell measuring pass
+// reserves the wrapped rows of a text strip with a float.
+func TestMulticolFloatRowsGrowTableCell(t *testing.T) {
+	t.Parallel()
+
+	src := `<html><body style="margin:0;font-size:12px"><table><tr><td>` +
+		`<div style="width:100px;columns:2;column-height:48px">` +
+		`<div style="float:left;width:10px;height:10px"></div>` + overflowWords + `</div>` +
+		`</td></tr><tr><td>After</td></tr></table></body></html>`
+
+	res, err := Layout(mustParse(t, src), Options{Width: 500, Height: 800, PaginatedPDF: true})
+	if err != nil {
+		t.Fatalf("Layout: %v", err)
+	}
+
+	after, ok := findTextOp(res, "After")
+	if !ok {
+		t.Fatal("second row not painted")
+	}
+
+	last, ok := findTextOp(res, "Sixteen.")
+	if !ok || last.Y >= after.Y {
+		t.Fatalf("last word at y=%.1f (painted=%v), next row at %.1f", last.Y, ok, after.Y)
+	}
+}
+
+// TestMulticolWrappedRowsUseRowGap checks that row-gap separates wrapped rows
+// of columns, for a text strip and for block children, and that nothing else
+// moves.
+func TestMulticolWrappedRowsUseRowGap(t *testing.T) {
+	t.Parallel()
+
+	var blocks strings.Builder
+	for word := range strings.FieldsSeq(overflowWords) {
+		blocks.WriteString(`<p style="margin:0">` + word + `</p>`)
+	}
+
+	afterY := func(style, body string, paginated bool) float64 {
+		t.Helper()
+
+		src := `<html><body style="margin:0;font-size:12px"><div style="width:100px;` + style + `">` +
+			body + `</div><p style="margin:0">After</p></body></html>`
+
+		res, err := Layout(mustParse(t, src), Options{Width: 500, Height: 800, PaginatedPDF: paginated})
+		if err != nil {
+			t.Fatalf("Layout: %v", err)
+		}
+
+		op, ok := findTextOp(res, "After")
+		if !ok {
+			t.Fatalf("%s: After not painted", style)
+		}
+
+		return op.Y
+	}
+
+	cases := []struct {
+		style string
+		gaps  float64 // row gaps of 30pt each
+	}{
+		{"columns:2;column-height:28px", 3},
+		{"columns:2;column-fill:auto;height:auto;column-height:28px", 3},
+		{"columns:2;column-height:28px;column-wrap:nowrap", 0},
+		{"columns:2", 0},
+	}
+
+	for _, tc := range cases {
+		for _, body := range []string{overflowWords, blocks.String()} {
+			for _, paginated := range []bool{false, true} {
+				for _, gap := range []string{"row-gap:40px", "gap:40px 1em"} {
+					got := afterY(tc.style+";"+gap, body, paginated) - afterY(tc.style, body, paginated)
+					if want := tc.gaps * 30; math.Abs(got-want) > 0.01 {
+						t.Errorf("%s %s paginated=%v: moved %.2f, want %.2f", tc.style, gap, paginated, got, want)
+					}
+				}
 			}
 		}
 	}

@@ -627,6 +627,7 @@ func (e *engine) flowMulticolSegment(
 		}
 	}
 
+	rowGap := e.multicolRowGap(style, balance, definiteH)
 	idx := 0
 	// snappedIdle is set when a snap did not consume an item. One more snap
 	// would walk pages forever when the font is taller than the page:
@@ -689,6 +690,10 @@ func (e *engine) flowMulticolSegment(
 		if placed < len(batch) {
 			// Items that did not fit this line continue on the next page.
 			idx = startIdx + placed
+		}
+
+		if idx < len(items) {
+			curY += rowGap
 		}
 	}
 
@@ -757,15 +762,18 @@ func (e *engine) placeMulticolAnonColumns(
 	opsStart := len(e.ops)
 	// Counting overflow lines needs the text ops, so a measure pass emits a
 	// plain text strip too and drops the ops again below.
-	measuring := e.noEmit && maxColH > 0 && item.n.Name == "span"
+	measuring := e.noEmit && maxColH > 0
 	if measuring {
 		e.noEmit = false
 	}
 	cblock := e.build(item.n, colW, contentX, yPos+curY)
+	// Bundled floats stay in column 0: their text is not part of the line
+	// strip and their ops never move to another column.
+	floats := multicolFloats(cblock)
 	var measured multicolOverflow
 	if measuring {
 		e.noEmit = true
-		e.baselineScratch = stripLineBaselinesInto(e.ops, opsStart, len(e.ops), e.baselineScratch)
+		e.baselineScratch = multicolStripBaselines(e.ops, opsStart, len(e.ops), floats, e.baselineScratch)
 		measured = newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
 		e.ops = e.ops[:opsStart]
 		if cblock != nil {
@@ -815,7 +823,7 @@ func (e *engine) placeMulticolAnonColumns(
 	// Never past a finite maxColH (definite height or remaining page),
 	// where the column box cannot grow. Reference: Chrome 143.0.7499.40
 	// keeps orphans lines together before a column break.
-	e.baselineScratch = stripLineBaselinesInto(e.ops, cblock.opStart, cblock.opEnd+1, e.baselineScratch)
+	e.baselineScratch = multicolStripBaselines(e.ops, cblock.opStart, cblock.opEnd+1, floats, e.baselineScratch)
 	if snapped, ok := snapAnonBandForOrphans(top, totalH, bandH, maxColH,
 		e.baselineScratch, style.fragmentation().Orphans); ok {
 		bandH = snapped
@@ -835,12 +843,8 @@ func (e *engine) placeMulticolAnonColumns(
 
 	// Keep any bundled float box intact in column 0 so band cuts cannot slice it.
 	minFloatBandH := 0.0
-	for _, child := range cblock.children {
-		if child != nil && child.style != nil && child.style.Float != cssDisplayNone {
-			if relBot := child.y + child.height - top; relBot > minFloatBandH {
-				minFloatBandH = relBot
-			}
-		}
+	for _, float := range floats {
+		minFloatBandH = max(minFloatBandH, float.y+float.height-top)
 	}
 
 	if minFloatBandH > 0 && bandH < minFloatBandH {
@@ -852,13 +856,11 @@ func (e *engine) placeMulticolAnonColumns(
 
 	// Lines that do not fit nCols columns of maxColH continue in further
 	// columns (inline) or further rows of columns; none are dropped.
-	var over multicolOverflow
-	if minFloatBandH <= 0 {
-		over = newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
-		if measuring {
-			over = measured
-		}
+	over := newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
+	if measuring {
+		over = measured
 	}
+	over.gap = e.multicolRowGap(style, balance, resolveContentHeight(&style, e))
 	if over.cols > 0 {
 		if canPageSnap {
 			// The box is already attached; detach it with the rollback.
@@ -886,6 +888,11 @@ func (e *engine) placeMulticolAnonColumns(
 		colMinY[i] = math.Inf(1)
 	}
 	for k := opStart; k <= opEnd && k < len(e.ops); k++ {
+		if inFloatOps(floats, k) {
+			assigns = append(assigns, multicolColAssign{idx: k, col: 0})
+
+			continue
+		}
 		relY := e.ops[k].Y - top
 		if relY < 0 {
 			relY = 0
@@ -906,7 +913,7 @@ func (e *engine) placeMulticolAnonColumns(
 		if col > 0 {
 			slot, row := over.position(col, nCols)
 			shiftOpX(&e.ops[k], float64(slot)*(colW+gap))
-			shiftOpY(&e.ops[k], float64(row)*maxColH-float64(col)*bandH)
+			shiftOpY(&e.ops[k], float64(row)*(maxColH+over.gap)-float64(col)*bandH)
 		}
 		if (e.ops[k].Kind == OpText || e.ops[k].Kind == OpBullet) && e.ops[k].Y < colMinY[col] {
 			colMinY[col] = e.ops[k].Y
@@ -926,7 +933,7 @@ func (e *engine) placeMulticolAnonColumns(
 			continue
 		}
 		_, row := over.position(a.col, nCols)
-		shiftOpY(&e.ops[a.idx], -(colMinY[a.col] - anchor - float64(row)*maxColH))
+		shiftOpY(&e.ops[a.idx], -(colMinY[a.col] - anchor - float64(row)*(maxColH+over.gap)))
 	}
 
 	used := bandH
@@ -953,15 +960,21 @@ func (e *engine) placeMulticolAnonColumns(
 		if op.Kind == OpLine || op.Kind == OpStrokeRect || op.Kind == OpGridRun {
 			continue
 		}
-		if over.cols > 0 && (op.Kind == OpText || op.Kind == OpBullet) {
+		opLimit := limit
+		if inFloatOps(floats, a.idx) {
+			// A float never continues into the next row.
+			if maxColH > 0 {
+				opLimit = min(limit, top+maxColH)
+			}
+		} else if over.cols > 0 && (op.Kind == OpText || op.Kind == OpBullet) {
 			continue // every line has a column
 		}
-		if a.col < 0 || op.Y >= limit-0.01 {
+		if a.col < 0 || op.Y >= opLimit-0.01 {
 			DeactivateOp(op)
 			continue
 		}
-		if (op.Kind == OpFillRect || op.Kind == OpImage) && op.Y+op.H > limit {
-			op.H = limit - op.Y
+		if (op.Kind == OpFillRect || op.Kind == OpImage) && op.Y+op.H > opLimit {
+			op.H = opLimit - op.Y
 			if op.H < 0 {
 				op.H = 0
 			}
