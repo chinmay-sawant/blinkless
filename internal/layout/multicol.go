@@ -3,7 +3,6 @@ package layout
 import (
 	"math"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -217,125 +216,6 @@ func (e *engine) collectMulticolSegs(n *html.Node) []multicolSeg {
 	}
 
 	return segs
-}
-
-// multicolKids returns the non-hidden in-flow children of a multicol container.
-// Direct non-whitespace text is wrapped in anonymous block boxes (same idea as
-// flexChildren) because build() ignores TextNode and measureMulticolItems only
-// measures elements. A non-deferred floated element followed directly by inline
-// text is bundled with that text into a flow-root anonymous item so text wraps
-// beside the float in column 0 and continues into later columns.
-func multicolKids(n *html.Node, e *engine) []*html.Node {
-	parentStyle := ResolvedStyle{}
-	if n != nil {
-		parentStyle = e.styleVal(n)
-	}
-
-	isBundleFloat := func(c *html.Node) bool {
-		if c.Type != html.ElementNode {
-			return false
-		}
-
-		st := e.stylePtr(c)
-
-		return st.Display != displayNone &&
-			st.Float != "" && st.Float != cssDisplayNone &&
-			st.declared().FloatDefer == "" &&
-			st.columns().ColumnSpan != columnSpanAll
-	}
-
-	kids := make([]*html.Node, 0, len(n.Children))
-
-	for idx := 0; idx < len(n.Children); idx++ {
-		child := n.Children[idx]
-		if isBundleFloat(child) && multicolFloatHasFollowingText(n.Children, idx+1, isBundleFloat) {
-			bundle := []*html.Node{child}
-			for idx+1 < len(n.Children) {
-				next := n.Children[idx+1]
-				if next.Type == html.TextNode {
-					idx++
-					if strings.TrimSpace(next.Text) != "" {
-						bundle = append(bundle, next)
-					}
-
-					continue
-				}
-
-				if isBundleFloat(next) {
-					idx++
-					bundle = append(bundle, next)
-
-					continue
-				}
-
-				break
-			}
-
-			anonymous := &html.Node{
-				Type: html.ElementNode, Name: "div", Parent: n, Children: bundle,
-				Attrs: map[string]string{"data-gowk-anon": "multicol"},
-			}
-			anonStyle := anonymousMulticolItemStyle(parentStyle)
-			anonStyle.Display = displayFlowRoot
-			e.setSyntheticStyle(anonymous, &anonStyle)
-			kids = append(kids, anonymous)
-
-			continue
-		}
-
-		if child.Type == html.ElementNode {
-			if e.stylePtr(child).Display == displayNone {
-				continue
-			}
-
-			kids = append(kids, child)
-
-			continue
-		}
-
-		if child.Type != html.TextNode || strings.TrimSpace(child.Text) == "" {
-			continue
-		}
-
-		textNodes := []*html.Node{child}
-		for idx+1 < len(n.Children) && n.Children[idx+1].Type == html.TextNode {
-			idx++
-			if strings.TrimSpace(n.Children[idx].Text) != "" {
-				textNodes = append(textNodes, n.Children[idx])
-			}
-		}
-
-		anonymous := &html.Node{
-			Type: html.ElementNode, Name: "span", Parent: n, Children: textNodes,
-			Attrs: map[string]string{"data-gowk-anon": "multicol"},
-		}
-		anonStyle := anonymousMulticolItemStyle(parentStyle)
-		e.setSyntheticStyle(anonymous, &anonStyle)
-		kids = append(kids, anonymous)
-	}
-
-	return kids
-}
-
-func multicolFloatHasFollowingText(children []*html.Node, start int, isBundleFloat func(*html.Node) bool) bool {
-	for j := start; j < len(children); j++ {
-		next := children[j]
-		if next.Type == html.TextNode {
-			if strings.TrimSpace(next.Text) != "" {
-				return true
-			}
-
-			continue
-		}
-
-		if isBundleFloat(next) {
-			continue
-		}
-
-		return false
-	}
-
-	return false
 }
 
 // anonymousMulticolItemStyle inherits text props from the multicol container
