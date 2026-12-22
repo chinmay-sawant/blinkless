@@ -172,7 +172,8 @@ func (collector *sheetCollector) collectStyle(ctx context.Context, node *html.No
 		collector.opts.Cache.noteInline(node, sheet)
 	}
 
-	collector.addWithImports(ctx, sheet, collector.resources.baseURL(), 0, importLayer{})
+	base := collector.resources.baseURL()
+	collector.addWithImports(ctx, sheet, base, 0, importLayer{}, networkBase(base))
 }
 
 func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Node) {
@@ -197,7 +198,7 @@ func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Nod
 
 	if cached := collector.opts.Cache.linkSheet(node); cached.sheet != nil {
 		collector.noteSeen(cached.seen)
-		collector.addWithImports(ctx, cached.sheet, cached.base, 0, importLayer{})
+		collector.addWithImports(ctx, cached.sheet, cached.base, 0, importLayer{}, collector.remoteLink(cached.base))
 
 		return
 	}
@@ -221,13 +222,22 @@ func (collector *sheetCollector) collectLink(ctx context.Context, node *html.Nod
 		collector.warn("skipping <link href=%q>: %v", node.Attribute("href"), err)
 		return
 	}
+	base := resourceBase(resource)
+	remote := collector.remoteLink(base)
+	rebaseSheetURLs(sheet, collector.resources.baseURL(), base, remote)
 	collector.noteSeen(resource.URL)
 	collector.opts.Cache.noteLink(node, cachedSheet{
 		sheet: sheet,
-		base:  resourceBase(resource),
+		base:  base,
 		seen:  resource.URL,
 	})
-	collector.addWithImports(ctx, sheet, resourceBase(resource), 0, importLayer{})
+	collector.addWithImports(ctx, sheet, base, 0, importLayer{}, remote)
+}
+
+// remoteLink reports whether a linked sheet is remote: it came from the
+// network, or a network document supplied it (a data: href).
+func (collector *sheetCollector) remoteLink(base string) bool {
+	return networkBase(base) || networkBase(collector.resources.baseURL())
 }
 
 type importLayer struct {
@@ -251,12 +261,12 @@ func combineImportLayer(outer importLayer, rule css.ImportRule) importLayer {
 // addWithImports appends imported sheets (recursively) before sheet so @import
 // rules precede the importer, matching CSS cascade order.
 func (collector *sheetCollector) addWithImports(
-	ctx context.Context, sheet *css.Stylesheet, base string, depth int, layer importLayer,
+	ctx context.Context, sheet *css.Stylesheet, base string, depth int, layer importLayer, remote bool,
 ) {
 	if sheet == nil || collector.err != nil {
 		return
 	}
-	collector.fetchImports(ctx, sheet, base, depth, layer)
+	collector.fetchImports(ctx, sheet, base, depth, layer, remote)
 	if collector.err != nil {
 		return
 	}
@@ -264,7 +274,7 @@ func (collector *sheetCollector) addWithImports(
 }
 
 func (collector *sheetCollector) fetchImports(
-	ctx context.Context, sheet *css.Stylesheet, base string, depth int, layer importLayer,
+	ctx context.Context, sheet *css.Stylesheet, base string, depth int, layer importLayer, remote bool,
 ) {
 	if collector.err != nil || sheet == nil || len(sheet.Imports) == 0 {
 		return
@@ -274,12 +284,12 @@ func (collector *sheetCollector) fetchImports(
 		return
 	}
 	for index := range sheet.Imports {
-		collector.fetchOneImport(ctx, sheet, index, base, depth, layer)
+		collector.fetchOneImport(ctx, sheet, index, base, depth, layer, remote)
 	}
 }
 
 func (collector *sheetCollector) fetchOneImport(
-	ctx context.Context, sheet *css.Stylesheet, index int, base string, depth int, layer importLayer,
+	ctx context.Context, sheet *css.Stylesheet, index int, base string, depth int, layer importLayer, remote bool,
 ) {
 	if collector.err != nil {
 		return
@@ -296,12 +306,19 @@ func (collector *sheetCollector) fetchOneImport(
 		return
 	}
 
+	// A remote sheet, or anything it imports, stays on the network.
+	if remote && !remoteImportAllowed(base, ref) {
+		collector.warn("skipping @import %q: a remote stylesheet may not load local files", ref)
+
+		return
+	}
+
 	nextLayer := combineImportLayer(layer, sheet.Imports[index])
 
 	key := importKey{sheet: sheet, index: index}
 	if cached := collector.opts.Cache.importSheet(key); cached.sheet != nil {
 		collector.noteSeen(cached.seen)
-		collector.addWithImports(ctx, cached.sheet, cached.base, depth+1, nextLayer)
+		collector.addWithImports(ctx, cached.sheet, cached.base, depth+1, nextLayer, remote || networkBase(cached.base))
 
 		return
 	}
@@ -310,6 +327,9 @@ func (collector *sheetCollector) fetchOneImport(
 	if imported == nil {
 		return
 	}
+
+	remote = remote || networkBase(sheetBase)
+	rebaseSheetURLs(imported, collector.resources.baseURL(), sheetBase, remote)
 
 	if nextLayer.active {
 		imported.WrapInLayer(nextLayer.name)
@@ -320,7 +340,7 @@ func (collector *sheetCollector) fetchOneImport(
 		base:  sheetBase,
 		seen:  seen,
 	})
-	collector.addWithImports(ctx, imported, sheetBase, depth+1, nextLayer)
+	collector.addWithImports(ctx, imported, sheetBase, depth+1, nextLayer, remote)
 }
 
 func (collector *sheetCollector) prepareImportRef(rule css.ImportRule, base string) string {
@@ -389,6 +409,17 @@ func (collector *sheetCollector) loadImportedSheet(
 	}
 
 	return sheet, resourceBase(resource), resource.URL
+}
+
+// remoteImportAllowed reports whether a remote sheet may import ref.
+func remoteImportAllowed(base, ref string) bool {
+	if isDataURL(ref) {
+		return true
+	}
+
+	parsed, err := url.Parse(resolvedRef(base, ref))
+
+	return err == nil && (networkScheme(parsed.Scheme) || parsed.Scheme == "" && parsed.Host != "")
 }
 
 // fetchRef loads ref with the same ACL as <link rel=stylesheet>. Relative

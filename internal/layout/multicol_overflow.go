@@ -46,6 +46,7 @@ type multicolOverflow struct {
 	lines  int     // text lines in the strip
 	keep   int     // whole lines per column
 	pitch  float64 // line pitch
+	gap    float64 // row-gap between wrapped rows
 	bandH  float64 // keep * pitch, the strip height of one column
 	inline bool
 }
@@ -91,11 +92,70 @@ func (o multicolOverflow) height(nCols int, rowH float64, fixedRows bool) float6
 	}
 
 	rows := (o.cols + nCols - 1) / nCols
+	gaps := float64(rows-1) * o.gap
 	if fixedRows {
-		return float64(rows) * rowH
+		return float64(rows)*rowH + gaps
 	}
 
 	last := min(o.keep, o.lines-(rows-1)*nCols*o.keep)
 
-	return float64(rows-1)*rowH + float64(last)*o.pitch
+	return float64(rows-1)*rowH + float64(last)*o.pitch + gaps
+}
+
+// multicolRowGap is the row-gap between wrapped rows of columns (Multicol 2).
+// Rows exist only when the author set their height: column-height, or
+// column-wrap:wrap with column-fill:auto against a definite height. Rows that
+// are page strips get no gap, since a gap is dropped at a page break.
+func (e *engine) multicolRowGap(style ResolvedStyle, balance bool, definiteH float64) float64 {
+	authored := style.columns().ColumnHeight >= 0 || !balance && definiteH >= 0
+	if !authored || !columnWrapCreatesRows(style) {
+		return 0
+	}
+
+	return e.scalePt(style.flex().RowGap)
+}
+
+// multicolFloats returns the floated boxes bundled into an anonymous item.
+func multicolFloats(item *box) []*box {
+	if item == nil {
+		return nil
+	}
+
+	var floats []*box
+
+	for _, child := range item.children {
+		if child != nil && child.style != nil && child.style.Float != "" && child.style.Float != cssDisplayNone {
+			floats = append(floats, child)
+		}
+	}
+
+	return floats
+}
+
+func inFloatOps(floats []*box, index int) bool {
+	for _, float := range floats {
+		if index >= float.opStart && index <= float.opEnd {
+			return true
+		}
+	}
+
+	return false
+}
+
+// multicolStripBaselines returns the line baselines of ops[start:end], leaving
+// out the text inside floats.
+func multicolStripBaselines(ops []Op, start, end int, floats []*box, dst []float64) []float64 {
+	if len(floats) == 0 {
+		return stripLineBaselinesInto(ops, start, end, dst)
+	}
+
+	strip := make([]Op, 0, max(end-start, 0))
+
+	for k := max(start, 0); k < end && k < len(ops); k++ {
+		if !inFloatOps(floats, k) {
+			strip = append(strip, ops[k])
+		}
+	}
+
+	return stripLineBaselinesInto(strip, 0, len(strip), dst)
 }

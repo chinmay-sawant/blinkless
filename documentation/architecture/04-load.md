@@ -148,6 +148,7 @@ Consumers of the seam:
 
 - Stylesheets: `internal/convert/prepare/styles.go:199,350` (`CollectSheets` walks `<link rel="stylesheet">` and `@import` and fetches each through the seam).
 - Fonts: `@font-face` URLs are fetched through the same seam, then decoded by `internal/fonts` (`fontSourceBytes` and `decodeFontBody` in `internal/convert/prepare/styles.go`). WOFF2 is accepted from local files and `data:` URLs only; `data:` URLs are decoded by `load.DecodeDataURL` and never reach a host `Fetch`. `.eot`, network WOFF2, and other `data:` fonts are refused with a warning.
+- `url()` in fetched sheets: `rebaseSheetURLs` (`internal/convert/prepare/sheet_urls.go`) rewrites relative addresses in declarations, keyframes, and `@font-face src` against the sheet's own URL right after parsing. A sheet in the document's directory, and inline `<style>`, keep the written address. See `../THREAT-MODEL.md` section 3 for what a remote sheet may name.
 - Images: layout takes a caller-supplied resolver (`layout.Options.Images` / `ImagesContext`); the browser adapter passes a resolver that accepts `data:` URLs only and fetches them through the loader (`bindings/wasm/resources.go:24-51`).
 
 ### 4.3 Policy cloning invariant
