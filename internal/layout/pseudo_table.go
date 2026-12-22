@@ -1,15 +1,21 @@
 package layout
 
-import "github.com/chinmay-sawant/blinkless/internal/html"
+import (
+	"slices"
+
+	"github.com/chinmay-sawant/blinkless/internal/html"
+)
 
 // A table, row group or row lays out only rows and cells, so generated content
 // there gets the anonymous boxes of CSS 2.1 section 17.2.1 around it: a cell
 // in a row, and a row holding a cell elsewhere. A table-cell box elsewhere
-// gets the shrink-to-fit width of the anonymous table around it.
+// gets the shrink-to-fit width of the anonymous table around it, and shares
+// that table with the table-cell boxes next to it.
 
 const (
-	anonymousRowName  = "::row"
-	anonymousCellName = "::cell"
+	anonymousTableName = "::table"
+	anonymousRowName   = "::row"
+	anonymousCellName  = "::cell"
 )
 
 // tableKids returns the children the table walk reads for node: its DOM
@@ -70,8 +76,15 @@ func (e *engine) tablePseudo(host *html.Node, pseudoEl string, inRow bool) *html
 }
 
 func (e *engine) anonymousTableBox(host *html.Node, name, display string, child *html.Node) *html.Node {
-	node := &html.Node{Type: html.ElementNode, Name: name, Parent: host, Children: []*html.Node{child}}
+	node := e.anonymousBox(host, name, display)
+	node.Children = []*html.Node{child}
 	child.Parent = node
+
+	return node
+}
+
+func (e *engine) anonymousBox(host *html.Node, name, display string) *html.Node {
+	node := &html.Node{Type: html.ElementNode, Name: name, Parent: host}
 
 	style := *e.stylePtr(host)
 	style.groups = nil // edits below must not reach the host's own groups
@@ -80,6 +93,86 @@ func (e *engine) anonymousTableBox(host *html.Node, name, display string, child 
 	e.setSyntheticStyle(node, &style)
 
 	return node
+}
+
+// tableCellRuns gives the generated table-cell boxes among a host's children
+// their anonymous table. Adjacent cells, generated or not, share one; a lone
+// generated cell shrinks to its content.
+func (e *engine) tableCellRuns(host *html.Node, children []*html.Node) []*html.Node {
+	switch e.stylePtr(host).Display {
+	case displayTableRow, displayFlex, displayInlineFlex, displayGrid, displayInlineGrid:
+		return children
+	}
+
+	out := make([]*html.Node, 0, len(children))
+
+	for start := 0; start < len(children); {
+		cells, end := e.cellRun(children, start)
+		pseudo := slices.IndexFunc(cells, isPseudoBox)
+
+		switch {
+		case pseudo < 0:
+			end = max(end, start+1)
+			out = append(out, children[start:end]...)
+		case len(cells) == 1:
+			e.shrinkStrayCell(cells[0], e.stylePtr(cells[0]))
+			out = append(out, children[start:end]...)
+		default:
+			out = append(out, e.sharedCellTable(host, cells))
+		}
+
+		start = end
+	}
+
+	return out
+}
+
+// cellRun collects the table-cell boxes from start on, past white space, and
+// returns the index after the last one.
+func (e *engine) cellRun(children []*html.Node, start int) ([]*html.Node, int) {
+	var cells []*html.Node
+
+	end := start
+
+	for i := start; i < len(children); i++ {
+		child := children[i]
+		if child.Type != html.ElementNode {
+			if child.Type == html.TextNode && !isAllWhitespace(child.Text) {
+				break
+			}
+
+			continue
+		}
+
+		style := e.stylePtr(child)
+		if style.Display == cssDisplayNone {
+			continue
+		}
+
+		if style.Display != displayTableCell || outOfFlowStyle(style) || style.Float != cssDisplayNone {
+			break
+		}
+
+		cells, end = append(cells, child), i+1
+	}
+
+	return cells, end
+}
+
+// sharedCellTable is the anonymous table and row around a run of cells, built
+// once per run. The cells keep their parents, so DOM nodes are not changed.
+func (e *engine) sharedCellTable(host *html.Node, cells []*html.Node) *html.Node {
+	key := pseudoContentKey{node: cells[0], pseudo: anonymousTableName}
+	if cached, ok := e.pseudoBoxes[key]; ok {
+		return cached
+	}
+
+	row := e.anonymousBox(host, anonymousRowName, displayTableRow)
+	row.Children = cells
+	table := e.anonymousTableBox(host, anonymousTableName, displayTable, row)
+	e.pseudoBoxes[key] = table
+
+	return table
 }
 
 // shrinkStrayCell sizes a table-cell box outside a row as the anonymous table

@@ -211,20 +211,6 @@ func (f *floatState) exclusion(contentX, contentW, y, cy float64) (float64, floa
 	return outX, outW
 }
 
-// activeTop returns the highest top edge among floats still active at top.
-func (f *floatState) activeTop(top float64) float64 {
-	res := top
-	if f.hasLeft && f.leftBottom > top+floatEdgeEpsilon && f.leftTop < res {
-		res = f.leftTop
-	}
-
-	if f.hasRight && f.rightBottom > top+floatEdgeEpsilon && f.rightTop < res {
-		res = f.rightTop
-	}
-
-	return res
-}
-
 // clearY returns the canvas Y just past any float that still shortens the
 // line at top (so a line box that cannot fit can restart at full width).
 func (f *floatState) clearY(top float64) float64 {

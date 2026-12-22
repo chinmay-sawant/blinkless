@@ -72,9 +72,9 @@ img { display: block; width: 80pt; height: 60pt; }
 	}
 }
 
-// Short end-of-paragraph tails must not sit as orphans in the narrow column
-// beside a float when they fit as one full-width line under the float.
-func TestFloatOrphanTailClearsBelow(t *testing.T) {
+// The last words of a paragraph keep wrapping beside a float until its bottom,
+// even when they would fit on one full-width line under it (CSS2.1 §9.5).
+func TestFloatTailKeepsWrappingBeside(t *testing.T) {
 	t.Parallel()
 
 	png := []byte{
@@ -93,8 +93,7 @@ figure { float: left; width: 100pt; margin: 0 8pt 4pt 0; }
 img { display: block; width: 100pt; height: 120pt; }
 `)
 	// Enough text to wrap several lines beside a tall float, ending with a
-	// short marker that must reclaim full width under the float rather than
-	// sit alone in the narrow column (wiki "big time."[71]).
+	// short marker while the float is still active.
 	lead := strings.Repeat("words beside the float image ", 18)
 
 	root, err := html.Parse(`<html><body>
@@ -127,10 +126,8 @@ img { display: block; width: 100pt; height: 120pt; }
 
 		return
 	}
-	// Full-width reclaim: left edge near content origin, not stuck at ~108pt
-	// (float width + margin).
-	if tail.X > 25 {
-		t.Fatalf("orphan tail x=%.1f, want full-width under float (~0), not beside float", tail.X)
+	if tail.X < 100 {
+		t.Fatalf("tail x=%.1f y=%.1f, want beside the float (>=100) until its bottom", tail.X, tail.Y)
 	}
 }
 

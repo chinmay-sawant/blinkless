@@ -19,6 +19,9 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 
 	tableBox := e.allocBox(node, e.stylePtr(node), boxKindTable, posX, posY)
 	tableBox.headerRows = headerRows
+	// Last, so absolute pseudo-elements paint over the finished grid.
+	defer e.paintTableAbsPseudos(tableBox, rows)
+
 	if len(rows) == 0 {
 		return tableBox
 	}
@@ -75,7 +78,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	case nCols == 0:
 		gridHint = chrome
 	default:
-		e.autoTableWidths(placed, colW, colMin, gridAvail-chrome)
+		e.autoTableWidths(placed, cellData, colW, colMin, gridAvail-chrome)
 	}
 
 	colW, gridW := sizeTableColumns(tableColumnEnv{
@@ -1240,7 +1243,7 @@ func (e *engine) buildCell(node *html.Node, col, span int) *box {
 	cellBox := e.allocBox(node, cellStyle, boxKindCell, 0, 0)
 	cellBox.col = col
 	cellBox.span = span
-	cellBox.hasInk = nodeHasTableInk(node) || e.pseudoInk(node)
+	cellBox.hasInk = nodeHasTableInk(node) || e.pseudoInk(node) || e.nodeHasSizedBox(node)
 	cellBox.contentMin, cellBox.contentW = e.measureCellMinMax(node, cellStyle)
 
 	return cellBox

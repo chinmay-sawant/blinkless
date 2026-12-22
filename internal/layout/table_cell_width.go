@@ -10,8 +10,8 @@ import (
 // ask for, in place of their max-content width. A column with a percentage
 // takes that share of the columns, and the table grows until every column fits
 // its share, up to avail. Nothing goes under its min-content width. Spanning
-// cells are sized from content.
-func (e *engine) autoTableWidths(placed []tcell, colW, colMin []float64, avail float64) {
+// cells are sized from content, or share out their percentage.
+func (e *engine) autoTableWidths(placed []tcell, cellData [][]*box, colW, colMin []float64, avail float64) {
 	given := make([]float64, len(colW))
 	share := make([]float64, len(colW))
 
@@ -41,6 +41,7 @@ func (e *engine) autoTableWidths(placed []tcell, colW, colMin []float64, avail f
 		}
 	}
 
+	e.spanPercentWidths(cellData, share, given, colW, colMin)
 	shareColumnWidths(share, colW, colMin, avail)
 }
 

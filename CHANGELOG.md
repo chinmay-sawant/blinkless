@@ -9,6 +9,26 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- **A last child's bottom margin passes through a parent with no bottom edge**
+  and collapses with the next block's margin. Flex and grid items, absolute
+  boxes, fieldsets and multicol containers keep it inside their height.
+- **A table row whose cells hold only an empty sized box keeps its height.**
+- **A collapsible space at the end of a full line** no longer makes an extra
+  empty line.
+- **Absolute and fixed `::before` and `::after` are painted** on tables, row
+  groups and rows.
+- **Adjacent table-cell `::before` and `::after` boxes** outside a row sit side
+  by side in one anonymous table.
+- **Percentage widths on `colspan` cells** size the spanned columns in
+  auto-width tables.
+- **Text keeps wrapping beside a float** down to the float's bottom.
+- **Gradient stops with spaces inside `rgba()` or `hsl()`** keep their own
+  colour.
+- **`overflow` on a multi-column container** no longer hides every column after
+  the first.
+- **The `line-clamp` ellipsis** fits inside the line.
+
 ### Changed
 - **Table cells are vertically centred by default**, as in browsers: `tbody`,
   `thead` and `tfoot` are `middle`, and `tr`, `td` and `th` inherit it. Text in
@@ -26,8 +46,7 @@ and are not listed here.
   only when painted. Measured rows and flex items were taller than their
   content when an inline-block had bottom padding or border.
 - **Percentage cell widths apply in a table with `width: auto`.** The columns
-  take their shares and the table grows up to the line to fit them. Spanning
-  cells are still sized from content.
+  take their shares and the table grows up to the line to fit them.
 - **A table of spacer rows alone has their height**, and a spacer row after the
   last row with cells is no longer dropped.
 

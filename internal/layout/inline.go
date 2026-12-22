@@ -32,14 +32,11 @@ const (
 	writingModeVerticalLR        = "vertical-lr"
 	nonASCIIStart                = 0x80
 
-	minInlinePairLen    = 2
-	glueBaseEmFactor    = 2.5
-	glueNowrapEmFactor  = 8
-	inlineFitEpsilon    = 0.01
-	floatClearEpsilon   = 0.5
-	tailGapBaseFactor   = 2.5
-	tailGapNarrowFactor = 3.5
-	inlineHalfDivisor   = 2
+	minInlinePairLen   = 2
+	glueBaseEmFactor   = 2.5
+	glueNowrapEmFactor = 8
+	inlineFitEpsilon   = 0.01
+	inlineHalfDivisor  = 2
 )
 
 // inlineItem is one atomic piece of inline content.
@@ -395,13 +392,6 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		lineX, lineW = e.linePaddingInset(boxNode, lineX, lineW)
 
-		// Short remaining tail beside a float: if it fits as one full-width
-		// line under the float, drop there instead of leaving an orphan in
-		// the narrow column (e.g. wiki "big time."[71] left of a thumb).
-		leftY, lineX, lineW = e.preferClearForTailStream(
-			&stream, isFirstItem, lineX, lineW, contentX, contentW, leftY, floats, inside, negBound,
-		)
-
 		atSegStart := isFirstItem || afterForceBreak
 		if balanceEligible && atSegStart {
 			seg := stream.segmentFrom(nil)
@@ -517,8 +507,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		if clampLimit > 0 && clampLimit == explicitClamp && lineCount >= clampLimit && stream.more() {
 			if marker := blockEllipsisMarker(boxNode.style); len(line) > 0 && line[len(line)-1].text != "" && marker != "" {
-				// A space left by wrapping would sit between the last word and the marker.
-				line[len(line)-1].text = strings.TrimRight(line[len(line)-1].text, " ") + marker
+				line = e.appendBlockEllipsis(line, marker, lineW)
 			}
 		}
 
