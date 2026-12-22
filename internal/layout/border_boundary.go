@@ -114,7 +114,7 @@ func (e *engine) borderBoundaryChrome(child, parent *box, ops []Op) []Op {
 	if inner := shrinkConvexPolygon(clipped, width/2); len(inner) >= 3 {
 		stroke := polygonPathOp(inner, true)
 		stroke.R, stroke.G, stroke.B, stroke.Width = side.Color[0], side.Color[1], side.Color[2], width
-		kept = append(kept, stroke)
+		kept = append(kept, stroke.withBorderAlpha(side))
 	}
 
 	return kept

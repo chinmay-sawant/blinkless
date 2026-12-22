@@ -115,6 +115,24 @@ func (op Op) TextFlatAlpha() float64 {
 	return op.opExtra.TextFlatAlpha
 }
 
+// setDecorationColor applies text-decoration-color. currentcolor stays unset
+// so the line follows color and its alpha.
+func setDecorationColor(style *ResolvedStyle, value string) {
+	if isCurrentColor(value) {
+		if style.inlineText().TextDecorationColorSet {
+			style.editInlineText().TextDecorationColorSet = false
+		}
+
+		return
+	}
+
+	if color, alpha, ok := parseUsedColorAlpha(value, style.Color); ok {
+		inline := style.editInlineText()
+		inline.TextDecorationColor, inline.TextDecorationColorSet = color, true
+		inline.TextDecorationColorClear = 1 - min(max(alpha, 0), 1)
+	}
+}
+
 // bindPaint prepares an op for emission: a decoration line takes the alpha of
 // its color.
 func (e *engine) bindPaint(op *Op) {
@@ -126,14 +144,14 @@ func (e *engine) bindPaint(op *Op) {
 }
 
 // decorationPaint returns the color of a run's decoration lines and sets their
-// alpha until restore is called. An explicit text-decoration-color is opaque.
+// alpha until restore is called.
 func (e *engine) decorationPaint(style *ResolvedStyle, runColor [3]float64) ([3]float64, func()) {
 	prev := e.lineClear
 	restore := func() { e.lineClear = prev }
 	inline := style.inlineText()
 
 	if inline.TextDecorationColorSet {
-		e.lineClear = 0
+		e.lineClear = inline.TextDecorationColorClear
 
 		return inline.TextDecorationColor, restore
 	}

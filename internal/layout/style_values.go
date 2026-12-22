@@ -394,15 +394,12 @@ func parseBorder(value string, fsize float64, current [3]float64) (border, bool)
 		case cssDisplayNone, overflowHidden:
 			boxNode.Style = cssDisplayNone
 		default:
-			if isCurrentColor(face) {
-				boxNode.Color = current
-			} else if keyword := strings.ToLower(strings.TrimSpace(face)); isBorderWidthKeyword(keyword) {
+			if keyword := strings.ToLower(strings.TrimSpace(face)); isBorderWidthKeyword(keyword) {
 				boxNode.Width = borderWidth(keyword, fsize)
 				boxNode.PaintWidth = boxNode.Width
 				widthSet = true
-			} else if r, g, bb, a, ok := css.ParseColor(face); ok {
-				boxNode.Color = [3]float64{float64(r) / 255, float64(g) / 255, float64(bb) / 255}
-				boxNode.Transparent = a <= 0
+			} else if setBorderColor(&boxNode, face, current) {
+				// A color token.
 			} else if v, unit, ok := css.ParseLength(face); ok {
 				if pt, converted := lengthToPt(v, unit, fsize); converted {
 					boxNode.Width = pt

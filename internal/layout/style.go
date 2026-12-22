@@ -190,6 +190,9 @@ type border struct {
 	// Transparent marks a fully transparent color: layout keeps its width,
 	// paint emits nothing. Zero value false keeps every other border opaque.
 	Transparent bool
+	// Explicit marks a color of its own; without it the side is currentColor.
+	Explicit bool
+	Clear    float64 // 1 minus the color's alpha
 }
 
 // initialStyle returns the CSS initial values.
@@ -902,6 +905,8 @@ func applyRawToUsed(
 
 	// CSS zoom scales every absolute length by own times ancestor zoom.
 	applyZoomScaled(sty, parent, raw)
+
+	resolveBorderCurrentColor(sty)
 
 	// Resolve currentColor for column-rule-color after color has settled. A
 	// rule whose style is none never paints, and writing the color anyway

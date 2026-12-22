@@ -550,21 +550,23 @@ type styleInlineText struct {
 	// OverflowWrap is CSS overflow-wrap / word-wrap: "normal" | "break-word" | "anywhere".
 	OverflowWrap string
 	// WordBreak is CSS word-break: "normal" | "break-all" | "keep-all".
-	WordBreak               string
-	TextDecoration          string // cssDisplayNone | "underline" | "line-through"
-	TextDecorationLine      string
-	TextDecorationColor     [3]float64
-	TextDecorationColorSet  bool
-	TextDecorationStyle     string
-	TextDecorationThickness float64
-	TextUnderlineOffset     float64
-	TextUnderlinePosition   string
-	TextShadowX             float64
-	TextShadowY             float64
-	TextShadowBlur          float64
-	TextShadowColor         [3]float64
-	TextShadowSet           bool
-	LetterSpacing           float64
+	WordBreak              string
+	TextDecoration         string // cssDisplayNone | "underline" | "line-through"
+	TextDecorationLine     string
+	TextDecorationColor    [3]float64
+	TextDecorationColorSet bool
+	// TextDecorationColorClear is 1 minus the alpha of TextDecorationColor.
+	TextDecorationColorClear float64
+	TextDecorationStyle      string
+	TextDecorationThickness  float64
+	TextUnderlineOffset      float64
+	TextUnderlinePosition    string
+	TextShadowX              float64
+	TextShadowY              float64
+	TextShadowBlur           float64
+	TextShadowColor          [3]float64
+	TextShadowSet            bool
+	LetterSpacing            float64
 	// WordSpacing is CSS word-spacing in points; 0 is normal.
 	WordSpacing float64
 	// WordSpaceTransform is CSS word-space-transform. "none" (initial)
@@ -612,6 +614,8 @@ type styleInlineText struct {
 	TextStrokeWidth    float64
 	TextStrokeColor    [3]float64
 	TextStrokeColorSet bool
+	// TextStrokeColorClear is 1 minus the alpha of TextStrokeColor.
+	TextStrokeColorClear float64
 	// TextFillColor is -webkit-text-fill-color: it paints the glyphs in place
 	// of color and nothing else. TextFillClear is 1 minus its alpha.
 	TextFillColor [3]float64

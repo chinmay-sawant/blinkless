@@ -388,8 +388,10 @@ func (e *engine) appendBorderOpsSides(
 		topX := posX + adjL
 		topW := wid - adjL - adjR
 		if topW > 0 {
+			start := len(ops)
 			ops = appendBorderLineOpsForSide(ops, topX, posY, topW, 0, wTop, sty.borders().BorderTop.Style,
 				sty.borders().BorderTop.Color[0], sty.borders().BorderTop.Color[1], sty.borders().BorderTop.Color[2], topInset)
+			fadeBorderOps(ops[start:], sty.borders().BorderTop)
 		}
 	}
 
@@ -405,8 +407,10 @@ func (e *engine) appendBorderOpsSides(
 		rightY := posY + adjT
 		rightH := height - adjT - adjB
 		if rightH > 0 {
+			start := len(ops)
 			ops = appendBorderLineOpsForSide(ops, posX+wid, rightY, 0, rightH, wRight, sty.borders().BorderRight.Style,
 				sty.borders().BorderRight.Color[0], sty.borders().BorderRight.Color[1], sty.borders().BorderRight.Color[2], rightInset)
+			fadeBorderOps(ops[start:], sty.borders().BorderRight)
 		}
 	}
 
@@ -422,8 +426,10 @@ func (e *engine) appendBorderOpsSides(
 		botX := posX + adjL
 		botW := wid - adjL - adjR
 		if botW > 0 {
+			start := len(ops)
 			ops = appendBorderLineOpsForSide(ops, botX, posY+height, botW, 0, wBottom, sty.borders().BorderBottom.Style,
 				sty.borders().BorderBottom.Color[0], sty.borders().BorderBottom.Color[1], sty.borders().BorderBottom.Color[2], bottomInset)
+			fadeBorderOps(ops[start:], sty.borders().BorderBottom)
 		}
 	}
 
@@ -439,8 +445,10 @@ func (e *engine) appendBorderOpsSides(
 		leftY := posY + adjT
 		leftH := height - adjT - adjB
 		if leftH > 0 {
+			start := len(ops)
 			ops = appendBorderLineOpsForSide(ops, posX, leftY, 0, leftH, wLeft, sty.borders().BorderLeft.Style,
 				sty.borders().BorderLeft.Color[0], sty.borders().BorderLeft.Color[1], sty.borders().BorderLeft.Color[2], leftInset)
+			fadeBorderOps(ops[start:], sty.borders().BorderLeft)
 		}
 	}
 
@@ -1014,7 +1022,7 @@ func (e *engine) appendRoundedBorderOps(
 			R: base.Color[0], G: base.Color[1], B: base.Color[2], Width: e.scalePt(borderPaint(base)),
 			Radius: uniformRadius(radii), RadiusTopLeft: radii[0], RadiusTopRight: radii[1],
 			RadiusBottomRight: radii[2], RadiusBottomLeft: radii[3],
-		})
+		}.withBorderAlpha(base))
 	}
 
 	var sides [4]mixedChromeSide
@@ -1040,7 +1048,7 @@ func (e *engine) appendRoundedBorderOps(
 			RadiusTopLeft: sideRadii[0], RadiusTopRight: sideRadii[1],
 			RadiusBottomRight: sideRadii[2], RadiusBottomLeft: sideRadii[3],
 			StrokeMask: side.mask,
-		})
+		}.withBorderAlpha(side.border))
 	}
 
 	return ops
@@ -1070,7 +1078,7 @@ func (e *engine) appendRoundedAccentBorderOps(
 			RadiusTopLeft: sideRadii[0], RadiusTopRight: sideRadii[1],
 			RadiusBottomRight: sideRadii[2], RadiusBottomLeft: sideRadii[3],
 			StrokeMask: mask,
-		})
+		}.withBorderAlpha(side))
 	}
 
 	appendDashedSide := func(sideX, sideY, sideW, sideH float64, side border) {
@@ -1078,11 +1086,13 @@ func (e *engine) appendRoundedAccentBorderOps(
 			return
 		}
 
+		start := len(ops)
 		ops = appendBorderLineOps(
 			ops, sideX, sideY, sideW, sideH,
 			e.scalePt(borderPaint(side)), side.Style,
 			side.Color[0], side.Color[1], side.Color[2],
 		)
+		fadeBorderOps(ops[start:], side)
 	}
 
 	rightRadii := squareSideBorderRadii(sty.borders().BorderRight, radii, false)
