@@ -57,6 +57,10 @@ func inheritExtraProps(dst, parent *ResolvedStyle, raw map[string]string) {
 
 	inheritTextStroke(dst, parent, raw)
 	inheritTextFillColor(dst, parent, raw)
+
+	if _, ok := raw[webkitTextFillColorProp]; !ok {
+		copyTextFillColor(dst, parent)
+	}
 	inheritTriggerProps(dst, parent, raw)
 	inheritDeclaredProps(dst, parent, raw)
 }

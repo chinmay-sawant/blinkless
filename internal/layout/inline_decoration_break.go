@@ -256,7 +256,7 @@ func (e *engine) paintInlineDecorationBorder(item *inlineItem, boxX, boxY, boxW,
 			StrokeMask: cutStrokeMask(item.noLeft, item.noRight),
 		}
 		stampOneOpRadiiY(&stroke, radiiY)
-		e.add(stroke)
+		e.add(stroke.withBorderAlpha(side))
 
 		return
 	}

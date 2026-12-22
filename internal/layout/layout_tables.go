@@ -1012,9 +1012,9 @@ func (s *rowGridStroker) hline(x0, x1, yy float64, side border) {
 		return
 	}
 
-	if !s.batch {
-		s.e.emitBorderLine(x0, yy, x1-x0, 0,
-			s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+	// A grid segment has no alpha, so a translucent side is never batched.
+	if !s.batch || side.Clear > 0 {
+		s.e.emitBorderSide(x0, yy, x1-x0, 0, s.e.scalePt(side.Width), side)
 
 		return
 	}
@@ -1028,9 +1028,8 @@ func (s *rowGridStroker) vline(xx, ya, yb float64, side border) {
 		return
 	}
 
-	if !s.batch {
-		s.e.emitBorderLine(xx, ya, 0, yb-ya,
-			s.e.scalePt(side.Width), side.Style, side.Color[0], side.Color[1], side.Color[2])
+	if !s.batch || side.Clear > 0 {
+		s.e.emitBorderSide(xx, ya, 0, yb-ya, s.e.scalePt(side.Width), side)
 
 		return
 	}

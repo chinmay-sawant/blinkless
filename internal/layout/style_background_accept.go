@@ -43,7 +43,13 @@ func backgroundLonghandValueAccepted(prop, value string) (accepted, handled bool
 		return backgroundPositionValueAccepted(strings.NewReplacer("start", "left", "end", "right").Replace(val)), true
 	case "background-repeat", "background-repeat-x", "background-repeat-y",
 		"background-repeat-block", "background-repeat-inline":
-		return backgroundRepeatValueAccepted(prop, val), true
+		for layer := range strings.SplitSeq(val, ",") {
+			if !backgroundRepeatValueAccepted(prop, layer) {
+				return false, true
+			}
+		}
+
+		return true, true
 	default:
 		return false, false
 	}

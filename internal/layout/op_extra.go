@@ -83,6 +83,9 @@ type opExtra struct {
 	// (root, or body when the root has none). It only affects paint order
 	// (below negative z-index descendants); geometry is untouched.
 	CanvasLayer bool
+	// CanvasFill marks the background color fill that propagates to the
+	// canvas; a paginating host paints it over every page.
+	CanvasFill bool
 	// StackCtxID and StackCtxParentID stamp the innermost stacking context.
 	StackCtxID       int32
 	StackCtxParentID int32
@@ -572,6 +575,13 @@ func cloneOpExtraInto(dst, src *opExtra) {
 	dst.Image = append([]byte(nil), src.Image...)
 	dst.Path.Points = append([]DisplayPoint(nil), src.Path.Points...)
 	dst.CornerPath = cloneCornerPath(src.CornerPath)
+}
+
+// IsCanvasFill reports whether the op is the background color that propagates
+// to the canvas. A paginating host paints that color over every page in place
+// of the op's own rectangle.
+func (op Op) IsCanvasFill() bool {
+	return op.opExtra != nil && op.opExtra.CanvasFill
 }
 
 // setCanvasLayer marks the op as a propagated canvas background for paint

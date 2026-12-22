@@ -72,25 +72,25 @@ func (e *engine) appendMixedRoundedBorderPaths(
 	if tW > 0 && !bTop.Transparent {
 		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 0, splitTL, 1, splitTR)
 		if op, ok := roundedBorderPolyOp(pts, bTop.Color); ok {
-			ops = append(ops, op)
+			ops = append(ops, op.withBorderAlpha(bTop))
 		}
 	}
 	if rW > 0 && !bRight.Transparent {
 		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 1, splitTR, 2, splitBR)
 		if op, ok := roundedBorderPolyOp(pts, bRight.Color); ok {
-			ops = append(ops, op)
+			ops = append(ops, op.withBorderAlpha(bRight))
 		}
 	}
 	if bW > 0 && !bBottom.Transparent {
 		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 2, splitBR, 3, splitBL)
 		if op, ok := roundedBorderPolyOp(pts, bBottom.Color); ok {
-			ops = append(ops, op)
+			ops = append(ops, op.withBorderAlpha(bBottom))
 		}
 	}
 	if lW > 0 && !bLeft.Transparent {
 		pts := buildRoundedBorderSidePoly(outerPt, innerPt, 3, splitBL, 0, splitTL)
 		if op, ok := roundedBorderPolyOp(pts, bLeft.Color); ok {
-			ops = append(ops, op)
+			ops = append(ops, op.withBorderAlpha(bLeft))
 		}
 	}
 

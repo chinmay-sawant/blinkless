@@ -12,24 +12,19 @@ import (
 )
 
 func (e *engine) emitBorders(sty ResolvedStyle, posX, posY, boxW, boxH float64) {
-	if !sty.borders().BorderTop.Transparent {
-		e.emitBorderLine(posX, posY, boxW, 0, e.scalePt(borderPaint(sty.borders().BorderTop)), sty.borders().BorderTop.Style,
-			sty.borders().BorderTop.Color[0], sty.borders().BorderTop.Color[1], sty.borders().BorderTop.Color[2])
-	}
-
-	if !sty.borders().BorderRight.Transparent {
-		e.emitBorderLine(posX+boxW, posY, 0, boxH, e.scalePt(borderPaint(sty.borders().BorderRight)), sty.borders().BorderRight.Style,
-			sty.borders().BorderRight.Color[0], sty.borders().BorderRight.Color[1], sty.borders().BorderRight.Color[2])
-	}
-
-	if !sty.borders().BorderBottom.Transparent {
-		e.emitBorderLine(posX, posY+boxH, boxW, 0, e.scalePt(borderPaint(sty.borders().BorderBottom)), sty.borders().BorderBottom.Style,
-			sty.borders().BorderBottom.Color[0], sty.borders().BorderBottom.Color[1], sty.borders().BorderBottom.Color[2])
-	}
-
-	if !sty.borders().BorderLeft.Transparent {
-		e.emitBorderLine(posX, posY, 0, boxH, e.scalePt(borderPaint(sty.borders().BorderLeft)), sty.borders().BorderLeft.Style,
-			sty.borders().BorderLeft.Color[0], sty.borders().BorderLeft.Color[1], sty.borders().BorderLeft.Color[2])
+	borders := sty.borders()
+	for _, edge := range [4]struct {
+		x, y, w, h float64
+		side       border
+	}{
+		{posX, posY, boxW, 0, borders.BorderTop},
+		{posX + boxW, posY, 0, boxH, borders.BorderRight},
+		{posX, posY + boxH, boxW, 0, borders.BorderBottom},
+		{posX, posY, 0, boxH, borders.BorderLeft},
+	} {
+		if !edge.side.Transparent {
+			e.emitBorderSide(edge.x, edge.y, edge.w, edge.h, e.scalePt(borderPaint(edge.side)), edge.side)
+		}
 	}
 }
 
@@ -565,11 +560,7 @@ func (e *engine) emitThumbImageBottomSeparator(sty ResolvedStyle, posX, posY, wi
 		return
 	}
 
-	e.emitBorderLine(
-		posX, posY+height, width, 0,
-		e.scalePt(borderPaint(bottom)), bottom.Style,
-		bottom.Color[0], bottom.Color[1], bottom.Color[2],
-	)
+	e.emitBorderSide(posX, posY+height, width, 0, e.scalePt(borderPaint(bottom)), bottom)
 }
 
 func (e *engine) isGridOrFlexItem(n *html.Node) bool {
@@ -603,16 +594,16 @@ func (e *engine) buildHR(n *html.Node, sty ResolvedStyle, availW, posX, posY flo
 		boxNode.height = 1
 	}
 
-	child := [3]float64{0, 0, 0}
-	if sty.borders().BorderTop.Style != cssDisplayNone {
-		child = sty.borders().BorderTop.Color
+	child, side := [3]float64{0, 0, 0}, sty.borders().BorderTop
+	if side.Style != cssDisplayNone {
+		child = side.Color
 	}
 
 	if boxNode.height > 0 {
 		e.add(Op{
 			Kind: OpFillRect, X: posX, Y: posY, W: boxNode.w, H: boxNode.height,
 			R: child[0], G: child[1], B: child[2],
-		})
+		}.withBorderAlpha(side))
 	}
 
 	return boxNode

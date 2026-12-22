@@ -530,8 +530,7 @@ func applyDarkUABorder(sty *ResolvedStyle, raw map[string]string, gray float64) 
 
 	borders := sty.editBorders()
 	col := [3]float64{gray, gray, gray}
-	borders.BorderTop.Color = col
-	borders.BorderRight.Color = col
-	borders.BorderBottom.Color = col
-	borders.BorderLeft.Color = col
+	for _, side := range []*border{&borders.BorderTop, &borders.BorderRight, &borders.BorderBottom, &borders.BorderLeft} {
+		side.Color, side.Explicit = col, true
+	}
 }

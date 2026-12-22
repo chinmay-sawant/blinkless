@@ -59,9 +59,10 @@ func setTextStrokeColor(style *ResolvedStyle, value string) {
 		return
 	}
 
-	if color, ok := parseUsedColor(value, style.Color); ok {
-		style.editInlineText().TextStrokeColor = color
-		style.editInlineText().TextStrokeColorSet = true
+	if color, alpha, ok := parseUsedColorAlpha(value, style.Color); ok {
+		inline := style.editInlineText()
+		inline.TextStrokeColor, inline.TextStrokeColorSet = color, true
+		inline.TextStrokeColorClear = 1 - min(max(alpha, 0), 1)
 	}
 }
 
@@ -204,6 +205,7 @@ func inheritTextStroke(dst, parent *ResolvedStyle, raw map[string]string) {
 	dst.editInlineText().TextStrokeWidth = parent.inlineText().TextStrokeWidth
 	dst.editInlineText().TextStrokeColor = parent.inlineText().TextStrokeColor
 	dst.editInlineText().TextStrokeColorSet = parent.inlineText().TextStrokeColorSet
+	dst.editInlineText().TextStrokeColorClear = parent.inlineText().TextStrokeColorClear
 }
 
 // withTextStroke records the stroke on a text op. A run with no stroke width
@@ -219,6 +221,10 @@ func (op Op) withTextStroke(style *ResolvedStyle) Op {
 
 	if style.inlineText().TextStrokeColorSet {
 		extra.TextStrokeColor = style.inlineText().TextStrokeColor
+
+		if clearness := style.inlineText().TextStrokeColorClear; clearness > 0 {
+			extra.TextStrokeAlpha = textAlphaValue(1 - clearness)
+		}
 	}
 
 	op.opExtra = extra

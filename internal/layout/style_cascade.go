@@ -1515,6 +1515,7 @@ var styleGroups = [...]styleGroupFn{
 	applyLinkParams,
 	applyImageRenderingProps,
 	applyTextStrokeProps,
+	applyTextFillColorProp,
 	applyInlineSizingProps,
 	applySizeShorthandProps,
 	applyMinSizeProps,
@@ -1695,8 +1696,6 @@ func normalizeWebkitMiscProperty(prop string) (string, bool) {
 	switch prop {
 	case "-webkit-filter":
 		return webkitFilterTarget, true
-	case "-webkit-text-fill-color":
-		return blendColor, true
 	default:
 		if normalized, ok := normalizeWebkitBackgroundClip(prop); ok {
 			return normalized, true
