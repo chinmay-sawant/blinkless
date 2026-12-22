@@ -48,6 +48,8 @@ func (d *declaredStyle) borderClipValue(side int, wm, dir string) string {
 		switch wm {
 		case "vertical-rl", "sideways-rl", "vertical-lr", "sideways-lr":
 			axis = d.BorderInlineClip
+			rtl = rtl != (wm == writingModeSidewaysLR)
+
 			if rtl {
 				logical = d.BorderInlineEndClip
 			} else {
@@ -61,6 +63,8 @@ func (d *declaredStyle) borderClipValue(side int, wm, dir string) string {
 		switch wm {
 		case "vertical-rl", "sideways-rl", "vertical-lr", "sideways-lr":
 			axis = d.BorderInlineClip
+			rtl = rtl != (wm == writingModeSidewaysLR)
+
 			if rtl {
 				logical = d.BorderInlineStartClip
 			} else {

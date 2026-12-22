@@ -14,7 +14,7 @@ import (
 // restShorthandProps), ahead of every border property.
 
 func logicalBlockStartEdge(style *ResolvedStyle) string {
-	switch style.positioning().WritingMode {
+	switch blockFlowMode(style.positioning().WritingMode) {
 	case writingModeVerticalRL:
 		return "right"
 	case writingModeVerticalLR:
@@ -26,14 +26,14 @@ func logicalBlockStartEdge(style *ResolvedStyle) string {
 
 func logicalInlineStartEdge(style *ResolvedStyle) string {
 	if isVerticalWritingMode(style.positioning().WritingMode) {
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			return "bottom"
 		}
 
 		return "top"
 	}
 
-	if style.positioning().Direction == cssDirectionRTL {
+	if inlineReversed(style) {
 		return "right"
 	}
 

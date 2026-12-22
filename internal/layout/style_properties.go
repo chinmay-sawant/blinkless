@@ -161,8 +161,7 @@ func setOverflowKeyword(style *ResolvedStyle, prop, value string) {
 }
 
 func setWritingModeKeyword(style *ResolvedStyle, value string) {
-	switch value {
-	case writingModeHorizontalTB, writingModeVerticalRL, writingModeVerticalLR:
+	if isWritingModeKeyword(value) {
 		style.editPositioning().WritingMode = value
 	}
 }

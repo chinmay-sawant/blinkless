@@ -275,54 +275,6 @@ func (e *engine) emitInlineFaceRunsKnown(
 	return e.emitInlineFaceRuns(item, leftX, textBaseline, size, ascent, descent)
 }
 
-func writingModeRotate(mode string) float64 {
-	if isVerticalWritingMode(mode) {
-		return -90
-	}
-
-	return 0
-}
-
-// inlineRunRotation returns the text matrix rotation for one run. Horizontal
-// writing modes never rotate. In vertical writing modes:
-//   - text-orientation:upright draws glyphs upright (0 degrees)
-//   - text-combine-upright combines a whole digit run into one upright cell
-//   - mixed and sideways keep the existing rotated run (-90 degrees)
-//
-// Subset: there is no per-character orientation pass and no scaled combine
-// cell, so a combined run is painted upright at its normal font size.
-func inlineRunRotation(sty *ResolvedStyle, text string) float32 {
-	if sty == nil || !isVerticalWritingMode(sty.positioning().WritingMode) {
-		return 0
-	}
-
-	switch strings.ToLower(strings.TrimSpace(sty.inlineText().TextOrientation)) {
-	case textOrientationUpright:
-		return 0
-	case textOrientationSideways:
-		return float32(writingModeRotate(sty.positioning().WritingMode))
-	default:
-		if isGlyphOrientationVerticalUpright(sty) || combinesUpright(sty.inlineText().TextCombineUpright, text) {
-			return 0
-		}
-
-		return float32(writingModeRotate(sty.positioning().WritingMode))
-	}
-}
-
-func isGlyphOrientationVerticalUpright(sty *ResolvedStyle) bool {
-	if sty == nil {
-		return false
-	}
-
-	switch strings.ToLower(strings.TrimSpace(sty.declared().GlyphOrientationVertical)) {
-	case "0", "0deg":
-		return true
-	default:
-		return false
-	}
-}
-
 // combinesUpright reports whether text-combine-upright combines this run.
 // Subset: the engine paints one op per run, so the whole run combines when
 // "all" is set or when it is all digits within the "digits N" cap. Mixed
@@ -397,7 +349,7 @@ func (e *engine) emitInlineTextRun(
 	}
 
 	if item.style.inlineText().TextShadowSet {
-		e.emitTextShadowRuns(item, run, textX, paintBaseline, textWidth, paintSize, descent)
+		e.emitTextShadowRuns(item, run, textX, paintBaseline, textWidth, paintSize, ascent, descent)
 	}
 
 	letterSpacing := item.style.inlineText().LetterSpacing * e.scale
@@ -420,6 +372,7 @@ func (e *engine) emitInlineTextRun(
 	}
 
 	textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, paintBaseline)
+	textOp = placeUpwardRun(textOp, ascent)
 	textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
 	e.add(textOp)
 
@@ -493,7 +446,7 @@ func (e *engine) emitInlineSmallCapsRun(
 
 		for _, piece := range pieces {
 			shadowRun := faceRun{text: piece.text, face: run.face, w: piece.width}
-			e.emitTextShadowRuns(item, shadowRun, cursor, piece.baseline, piece.width, piece.size, descent)
+			e.emitTextShadowRuns(item, shadowRun, cursor, piece.baseline, piece.width, piece.size, ascent, descent)
 			cursor += piece.width
 		}
 	}
@@ -514,6 +467,7 @@ func (e *engine) emitInlineSmallCapsRun(
 		}
 
 		textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, piece.baseline)
+		textOp = placeUpwardRun(textOp, ascent)
 		textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
 		e.add(textOp)
 		cursor += piece.width
@@ -529,7 +483,7 @@ func (e *engine) emitInlineSmallCapsRun(
 
 // emitTextShadowRuns paints one soft text-shadow copy per collected shadow.
 func (e *engine) emitTextShadowRuns(
-	item *inlineItem, run faceRun, textX, baseline, textWidth, size, descent float64,
+	item *inlineItem, run faceRun, textX, baseline, textWidth, size, ascent, descent float64,
 ) {
 	shadows := e.collectTextShadows(item.style)
 
@@ -545,6 +499,8 @@ func (e *engine) emitTextShadowRuns(
 			R:             shadow.color[0], G: shadow.color[1], B: shadow.color[2],
 			RotateDeg: inlineRunRotation(item.style, run.text),
 		}, item.style)
+		// The shadow offset stays physical; only the run origin moves.
+		shadowOp = placeUpwardRun(shadowOp, ascent)
 		if opacity > 0 && opacity < 1 {
 			shadowOp.setPaintOpacity(opacity)
 		}

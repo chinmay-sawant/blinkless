@@ -377,10 +377,6 @@ func (e *engine) collectInlineText(node *html.Node, sty *ResolvedStyle, out *[]i
 	e.markInlineChrome(node, out, start)
 }
 
-func isVerticalWritingMode(mode string) bool {
-	return mode == writingModeVerticalRL || mode == writingModeVerticalLR
-}
-
 // collectPreservingNewlines splits on newlines for pre / pre-wrap / pre-line.
 // pre keeps each line as one unbreakable run; pre-wrap preserves spaces and
 // wraps; pre-line collapses spaces, preserves newlines, and wraps.

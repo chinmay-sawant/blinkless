@@ -5,7 +5,7 @@ func applyLogicalMargin(style *ResolvedStyle, prop, value string, fsize, viewpor
 		return true
 	}
 
-	switch style.positioning().WritingMode {
+	switch blockFlowMode(style.positioning().WritingMode) {
 	case writingModeVerticalRL:
 		return applyLogicalMarginVerticalRL(style, prop, value, fsize, viewportW)
 	case writingModeVerticalLR:
@@ -18,13 +18,13 @@ func applyLogicalMargin(style *ResolvedStyle, prop, value string, fsize, viewpor
 func applyLogicalMarginVerticalRL(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {
 	switch prop {
 	case propMarginInlineStart:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.MarginBottom, style.editGeometry().MarginBottomAuto = marginLenAuto(value, fsize, viewportW)
 		} else {
 			style.MarginTop, style.editGeometry().MarginTopAuto = marginLenAuto(value, fsize, viewportW)
 		}
 	case propMarginInlineEnd:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.MarginTop, style.editGeometry().MarginTopAuto = marginLenAuto(value, fsize, viewportW)
 		} else {
 			style.MarginBottom, style.editGeometry().MarginBottomAuto = marginLenAuto(value, fsize, viewportW)
@@ -43,13 +43,13 @@ func applyLogicalMarginVerticalRL(style *ResolvedStyle, prop, value string, fsiz
 func applyLogicalMarginVerticalLR(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {
 	switch prop {
 	case propMarginInlineStart:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.MarginBottom, style.editGeometry().MarginBottomAuto = marginLenAuto(value, fsize, viewportW)
 		} else {
 			style.MarginTop, style.editGeometry().MarginTopAuto = marginLenAuto(value, fsize, viewportW)
 		}
 	case propMarginInlineEnd:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.MarginTop, style.editGeometry().MarginTopAuto = marginLenAuto(value, fsize, viewportW)
 		} else {
 			style.MarginBottom, style.editGeometry().MarginBottomAuto = marginLenAuto(value, fsize, viewportW)
@@ -72,14 +72,14 @@ func applyLogicalMarginPair(style *ResolvedStyle, prop, value string, fsize, vie
 		start, end, parsed := logicalPair(value)
 		if parsed {
 			if isVerticalWritingMode(style.positioning().WritingMode) {
-				if style.positioning().Direction == cssDirectionRTL {
+				if inlineReversed(style) {
 					style.MarginBottom, style.editGeometry().MarginBottomAuto = marginLenAuto(start, fsize, viewportW)
 					style.MarginTop, style.editGeometry().MarginTopAuto = marginLenAuto(end, fsize, viewportW)
 				} else {
 					style.MarginTop, style.editGeometry().MarginTopAuto = marginLenAuto(start, fsize, viewportW)
 					style.MarginBottom, style.editGeometry().MarginBottomAuto = marginLenAuto(end, fsize, viewportW)
 				}
-			} else if style.positioning().Direction == cssDirectionRTL {
+			} else if inlineReversed(style) {
 				style.MarginRight, style.editGeometry().MarginRightAuto = marginLenAuto(start, fsize, viewportW)
 				style.MarginLeft, style.editGeometry().MarginLeftAuto = marginLenAuto(end, fsize, viewportW)
 			} else {
@@ -102,7 +102,7 @@ func applyLogicalMarginBlockPair(style *ResolvedStyle, value string, fsize, view
 		return
 	}
 
-	switch style.positioning().WritingMode {
+	switch blockFlowMode(style.positioning().WritingMode) {
 	case writingModeVerticalRL:
 		style.MarginRight, style.editGeometry().MarginRightAuto = marginLenAuto(start, fsize, viewportW)
 		style.MarginLeft, style.editGeometry().MarginLeftAuto = marginLenAuto(end, fsize, viewportW)
@@ -120,7 +120,7 @@ func applyLogicalPadding(style *ResolvedStyle, prop, value string, fsize, viewpo
 		return true
 	}
 
-	switch style.positioning().WritingMode {
+	switch blockFlowMode(style.positioning().WritingMode) {
 	case writingModeVerticalRL:
 		return applyLogicalPaddingVerticalRL(style, prop, value, fsize, viewportW)
 	case writingModeVerticalLR:
@@ -133,13 +133,13 @@ func applyLogicalPadding(style *ResolvedStyle, prop, value string, fsize, viewpo
 func applyLogicalPaddingVerticalRL(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {
 	switch prop {
 	case propPaddingInlineStart:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.PaddingBottom = marginLen(value, fsize, viewportW)
 		} else {
 			style.PaddingTop = marginLen(value, fsize, viewportW)
 		}
 	case propPaddingInlineEnd:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.PaddingTop = marginLen(value, fsize, viewportW)
 		} else {
 			style.PaddingBottom = marginLen(value, fsize, viewportW)
@@ -158,13 +158,13 @@ func applyLogicalPaddingVerticalRL(style *ResolvedStyle, prop, value string, fsi
 func applyLogicalPaddingVerticalLR(style *ResolvedStyle, prop, value string, fsize, viewportW float64) bool {
 	switch prop {
 	case propPaddingInlineStart:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.PaddingBottom = marginLen(value, fsize, viewportW)
 		} else {
 			style.PaddingTop = marginLen(value, fsize, viewportW)
 		}
 	case propPaddingInlineEnd:
-		if style.positioning().Direction == cssDirectionRTL {
+		if inlineReversed(style) {
 			style.PaddingTop = marginLen(value, fsize, viewportW)
 		} else {
 			style.PaddingBottom = marginLen(value, fsize, viewportW)
@@ -187,14 +187,14 @@ func applyLogicalPaddingPair(style *ResolvedStyle, prop, value string, fsize, vi
 		start, end, parsed := logicalPair(value)
 		if parsed {
 			if isVerticalWritingMode(style.positioning().WritingMode) {
-				if style.positioning().Direction == cssDirectionRTL {
+				if inlineReversed(style) {
 					style.PaddingBottom = marginLen(start, fsize, viewportW)
 					style.PaddingTop = marginLen(end, fsize, viewportW)
 				} else {
 					style.PaddingTop = marginLen(start, fsize, viewportW)
 					style.PaddingBottom = marginLen(end, fsize, viewportW)
 				}
-			} else if style.positioning().Direction == cssDirectionRTL {
+			} else if inlineReversed(style) {
 				style.PaddingRight = marginLen(start, fsize, viewportW)
 				style.PaddingLeft = marginLen(end, fsize, viewportW)
 			} else {
@@ -217,7 +217,7 @@ func applyLogicalPaddingBlockPair(style *ResolvedStyle, value string, fsize, vie
 		return
 	}
 
-	switch style.positioning().WritingMode {
+	switch blockFlowMode(style.positioning().WritingMode) {
 	case writingModeVerticalRL:
 		style.PaddingRight = marginLen(start, fsize, viewportW)
 		style.PaddingLeft = marginLen(end, fsize, viewportW)
