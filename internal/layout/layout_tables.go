@@ -82,6 +82,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	gridHint, gridAvail, captionW := e.sideCaptionGridBudget(capNode, capStyle, side, tableHint, fillW)
 	switch {
 	case gridHint >= 0:
+		e.definiteSpanWidths(cellData, colW, colMin, colPct, colAbs, fixedTable)
 	case nCols == 0:
 		gridHint = chrome
 	default:

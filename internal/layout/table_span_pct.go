@@ -60,6 +60,49 @@ func (e *engine) spanPercentWidths(cellData [][]*box, share, given, colW, colMin
 	}
 }
 
+// definiteSpanWidths turns the widths of colspan cells into column hints for a
+// table of definite width. A fixed table reads its first row and splits the
+// cell's width evenly, as Chrome does; an auto one shares out a percentage as
+// spanPercentWidths does.
+func (e *engine) definiteSpanWidths(cellData [][]*box, colW, colMin, colPct, colAbs []float64, fixed bool) {
+	if !fixed {
+		share := make([]float64, len(colW))
+		for col, pct := range colPct {
+			share[col] = max(pct, 0) / percentDivisor
+		}
+
+		e.spanPercentWidths(cellData, share, colAbs, colW, colMin)
+
+		for col, s := range share {
+			if s > 0 {
+				colPct[col] = s * percentDivisor
+			}
+		}
+
+		return
+	}
+
+	if len(cellData) == 0 {
+		return
+	}
+
+	for _, cell := range cellData[0] {
+		style := e.stylePtr(cell.node)
+		if cell.span <= 1 {
+			continue
+		}
+
+		for col := cell.col; col < min(cell.col+cell.span, len(colW)); col++ {
+			switch {
+			case style.WidthPercent >= 0:
+				colPct[col] = style.WidthPercent / float64(cell.span)
+			case style.Width >= 0:
+				colAbs[col] = e.scalePt(style.Width) / float64(cell.span)
+			}
+		}
+	}
+}
+
 // singleCellWidths resets the column widths to what the non-spanning cells
 // need. A given width replaces the max-content width.
 func singleCellWidths(cellData [][]*box, given, colW, colMin []float64) {
