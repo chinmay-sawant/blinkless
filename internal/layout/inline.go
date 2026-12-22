@@ -726,6 +726,13 @@ func (e *engine) breakOverflowItem(
 		return nil
 	}
 
+	// CJK text breaks between characters and fills the line it is on.
+	if cjkSplittable(&item) {
+		if parts, handled := e.splitCJKOverflow(item, remainW, fullLineW, aloneOnLine); handled {
+			return parts
+		}
+	}
+
 	if !allowMidTokenBreak(pol, adv, fullLineW+inlineFitEpsilon, aloneOnLine) {
 		return nil
 	}
@@ -966,18 +973,6 @@ func lastSoftBreak(runes []rune, mode softBreakMode) int {
 
 // hasURLSoftBreak reports whether s holds a rune that is a break opportunity
 // in the emergency URL mode.
-// hasCJKBreakRune reports ideographs, kana or Hangul, which have a break
-// opportunity between each character even under word-break:normal.
-func hasCJKBreakRune(s string) bool {
-	for _, r := range s {
-		if r >= 0x3040 && r <= 0x9fff || r >= 0xac00 && r <= 0xd7a3 || r >= 0xff00 && r <= 0xffef {
-			return true
-		}
-	}
-
-	return false
-}
-
 func hasURLSoftBreak(s string) bool {
 	for _, r := range s {
 		if isSoftWrapRune(r, softBreakURL) {
