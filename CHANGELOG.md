@@ -20,6 +20,10 @@ and are not listed here.
   text.
 
 ### Fixed
+- **Vertical and sideways text sits inside its line box**, so descenders no
+  longer cross the border.
+- **Multi-column text that starts mid-page** fills the rest of the page in every
+  column and continues on the next, and the last page is balanced.
 - **Widths on `colspan` cells apply** in fixed and definite-width tables.
 - **Adjacent `display: table-cell` boxes** outside a row sit side by side.
 - **Margins:** grid items keep them; shrink-to-fit widths count nested margins;
