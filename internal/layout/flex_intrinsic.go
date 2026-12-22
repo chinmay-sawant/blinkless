@@ -33,7 +33,7 @@ func (e *engine) measureFlexItemMaxContent(node *html.Node, style *ResolvedStyle
 	rowContentW := 0.0
 	rowChildCount := 0
 
-	for _, child := range node.Children {
+	for _, child := range e.kids(node) {
 		if child.Type != html.ElementNode {
 			continue
 		}
@@ -118,7 +118,7 @@ func (e *engine) flexIntrinsicWidth(node *html.Node, style *ResolvedStyle, minCo
 		childW += w
 		childCount++
 	}
-	for _, child := range node.Children {
+	for _, child := range e.kids(node) {
 		if child.Type == html.TextNode {
 			if !isFlexItems || !rowFlex || strings.TrimSpace(child.Text) == "" {
 				continue

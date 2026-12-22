@@ -100,7 +100,11 @@ func (e *engine) markInlineChrome(node *html.Node, out *[]inlineItem, start int)
 		parent = node.Parent
 	}
 
-	id := e.inlineDecorID(parent)
+	// Generated text is not a fragment of its own: it joins the runs around it.
+	id := 0
+	if !isPseudoBox(parent) {
+		id = e.inlineDecorID(parent)
+	}
 
 	for idx := start; idx < len(*out); idx++ {
 		e.enableInlineChrome(&(*out)[idx])

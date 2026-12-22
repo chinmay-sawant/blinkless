@@ -565,7 +565,7 @@ func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS *ResolvedStyle
 	childNowrap := nowrap || childCS.WhiteSpace == cssWhiteSpaceNowrap || childCS.WhiteSpace == cssWhiteSpacePre
 
 	poll := newCtxPoll(m.engine.ctx)
-	for _, child := range nodeN.Children {
+	for _, child := range m.engine.kids(nodeN) {
 		if poll.poll() {
 			m.engine.err = poll.err
 
@@ -914,7 +914,7 @@ func (e *engine) layoutCell(n *html.Node, sty *ResolvedStyle, width float64) flo
 	// Lines take their strut from the box they are in, so measure in a
 	// throwaway cell box, as emitCell does.
 	scratch := e.allocBox(n, sty, boxKindCell, 0, 0)
-	curY = e.flowChildrenPtr(scratch, n.Children, sty, contentW, 0, 0, curY)
+	curY = e.flowChildrenPtr(scratch, e.kids(n), sty, contentW, 0, 0, curY)
 
 	if enclose && e.bfcFloats != nil {
 		curY = e.bfcFloats.extentCy(0, curY)

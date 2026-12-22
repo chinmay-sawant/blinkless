@@ -357,7 +357,7 @@ func (e *engine) flowMulticolSingleColumn(
 	boxNode *box, node *html.Node, style ResolvedStyle, contentX, contentW, yPos, curY float64, contentStart int,
 ) *box {
 	enclose := e.pushBFCFloats(style, contentX, contentW)
-	curY = e.flowChildren(boxNode, node.Children, style, contentW, contentX, yPos, curY)
+	curY = e.flowChildren(boxNode, e.kids(node), style, contentW, contentX, yPos, curY)
 
 	if enclose && e.bfcFloats != nil {
 		curY = e.bfcFloats.extentCy(yPos, curY)

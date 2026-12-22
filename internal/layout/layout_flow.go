@@ -357,12 +357,6 @@ func (e *engine) flowChildrenPtr(
 			contentW, contentX, posY, curY, prevBottom, floats, deferred, parentTrim, firstBlockIdx, lastBlockIdx)
 	}
 
-	// An empty block has no inline run, so ::before/::after would never be
-	// injected. One empty run lets generated content paint on its own.
-	if len(children) == 0 && e.hasPseudoContent() {
-		curY += e.layoutInlineFloats(parent, nil, contentW, contentX, posY+curY, floats)
-	}
-
 	if !e.noEmit && flowOpsStart < len(e.ops) {
 		applyBlockTextGroupAlign(e.ops[flowOpsStart:], sty, contentX, contentW)
 	}
@@ -607,7 +601,12 @@ func (e *engine) flushDeferredFlowChildren(
 			delete(e.absStaticYs, target)
 		}
 
-		ab := e.build(target, absCBW, absCBX, absOriginY)
+		if staticX, ok := e.absStaticXs[target]; ok && staticSet {
+			e.absStaticX = staticX
+			delete(e.absStaticXs, target)
+		}
+
+		ab := e.buildAbsChild(target, absCBW, absCBX, absOriginY)
 		e.absStaticSet = false
 
 		if ab != nil && parent != nil {
@@ -636,22 +635,22 @@ func (e *engine) flowOneChild(
 	switch {
 	case isSkippableFlowNode(node, cst):
 		idx++
-	case isOutOfFlowNode(node, cst):
-		// Defer out-of-flow boxes so they paint above in-flow content
-		// (absolute overlays sit on top of later siblings' text).
-		deferred = append(deferred, node)
-		e.recordAbsStaticY(node, posY+curY)
-		idx++
+	case isOutOfFlowNode(node, cst), !isFlowFloat(node, cst) && e.isInlineChild(node):
+		// Out-of-flow boxes join the inline run so they do not split its
+		// line. They are deferred so they paint above in-flow content.
+		run, next := collectInlineRun(children, idx, e)
+		idx = next
+
+		var found []*html.Node
+
+		curY, prevBottom, found = e.layoutInlineRun(parent, sty, run, contentW, contentX, posY, curY, floats, prevBottom)
+		deferred = append(deferred, found...)
 	case isFlowFloat(node, cst):
 		curY = floats.clearFloats(cst.positioning().Clear, posY, curY)
 		attachFlowBox(parent, e.placeFloat(node, cst, floats, contentW, contentX, posY, curY), e)
 
 		prevBottom = 0
 		idx++
-	case e.isInlineChild(node):
-		run, next := collectInlineRun(children, idx, e)
-		idx = next
-		curY, prevBottom = e.layoutInlineRun(parent, sty, run, contentW, contentX, posY, curY, floats, prevBottom)
 	case node.Type == html.ElementNode:
 		var cblock *box
 
@@ -677,24 +676,44 @@ func (e *engine) flowOneChild(
 func (e *engine) layoutInlineRun(
 	parent *box, _ *ResolvedStyle, run []*html.Node, contentW, contentX, posY, curY float64,
 	floats *floatState, prevBottom float64,
-) (float64, float64) {
+) (float64, float64, []*html.Node) {
 	if onlyCollapsibleWS(run) {
-		return curY, prevBottom
+		return curY, prevBottom, nil
 	}
+
+	// A run with nothing in flow makes no line box.
+	if found := e.loneOutOfFlow(run); found != nil {
+		for _, node := range found {
+			e.recordAbsStaticY(node, posY+curY)
+		}
+
+		return curY, prevBottom, found
+	}
+
+	var found []*html.Node
 
 	if len(run) > 0 {
 		// Pass the real parent only. Synthetic measure-only boxes used to
 		// allocate a full ResolvedStyle per inline run (hot on table cells);
 		// emitLine tolerates a nil box (skips firstBaseline / text-align).
-		h := e.layoutInlineFloats(parent, run, contentW, contentX, posY+curY, floats)
-		curY += h
+		// The lines start below the preceding block's bottom margin. A run
+		// with no line box leaves that margin to collapse onward.
+		lineY := posY + curY + prevBottom
+		mark := len(e.inlineAbs.found)
+		e.inlineAbs.depth++
+		h := e.layoutInlineFloats(parent, run, contentW, contentX, lineY, floats)
+		e.inlineAbs.depth--
 
+		runY := posY + curY
 		if h > 0 {
+			curY += prevBottom + h
 			prevBottom = 0
 		}
+
+		found = e.placeInlineAbs(mark, contentX, runY)
 	}
 
-	return curY, prevBottom
+	return curY, prevBottom, found
 }
 
 // isSkippableFlowNode reports nodes that are dropped from flow: display:none
@@ -744,6 +763,12 @@ func collectInlineRun(children []*html.Node, idx int, engine *engine) ([]*html.N
 		child := children[idx]
 		if child.Type == html.ElementNode && engine.stylePtr(child).Display == cssDisplayNone {
 			hasDisplayNone = true
+			idx++
+
+			continue
+		}
+
+		if isOutOfFlowNode(child, engine.stylePtr(child)) {
 			idx++
 
 			continue
@@ -1945,6 +1970,17 @@ func (e *engine) recordAbsStaticY(node *html.Node, curY float64) {
 	}
 
 	e.absStaticYs[node] = curY
+}
+
+// recordAbsStatic is recordAbsStaticY for a box met inside a line, which also
+// has its own static x.
+func (e *engine) recordAbsStatic(node *html.Node, posX, posY float64) {
+	if e.absStaticXs == nil {
+		e.absStaticXs = make(map[*html.Node]float64)
+	}
+
+	e.absStaticXs[node] = posX
+	e.recordAbsStaticY(node, posY)
 }
 
 // listStyleImageSrc returns the image target of a stored list-style-image. The

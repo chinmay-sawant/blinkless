@@ -89,7 +89,7 @@ func (e *engine) singleTextRunCandidate(
 
 	// Only display:inline elements reach collectInlineSpanPtr. inline-block,
 	// inline-flex, and inline-grid build an atomic item instead.
-	if element != nil && e.stylePtr(element).Display != cssDisplayInline {
+	if element != nil && (e.stylePtr(element).Display != cssDisplayInline || isOutOfFlowNode(element, e.stylePtr(element))) {
 		return nil, nil, nil, false
 	}
 

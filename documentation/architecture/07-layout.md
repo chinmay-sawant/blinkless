@@ -104,7 +104,7 @@ matcher still walks every part of a candidate. `forEachClass`
 (`ruleindex.go:414`) splits class attributes on the same Unicode
 whitespace the matcher uses (`internal/css/match.go:789`, `:818`), so the index
 never skips a class the matcher would accept. The generated-content path builds
-its own index (`engine.styleRuleIndex`, `internal/layout/pseudo_content.go:120`).
+its own index (`engine.styleRuleIndex`, `internal/layout/pseudo_content.go:116`).
 
 `css.Document.UsesStatePseudo` lets a host skip a redraw for `:hover`,
 `:active`, or `:focus` when no selector can match that state
@@ -190,6 +190,28 @@ The cascade calls the gate before a declaration can win: author sheets (`interna
 
 This is the gate that keeps `pretty` and `avoid-short-last-line` out of line breaking and stops an invalid `display` value from removing a box. The table models all 90 advertised implemented properties after the grid and grid-template grammar landed (`style_value_accept.go:519-522`; checklist row CSS-01b). An unlisted property still relies on its applier to drop a bad value, so an invalid higher-priority value for an unmodeled property can win the cascade.
 
+## Generated content
+
+`::before` and `::after` become ordinary boxes (`internal/layout/pseudo_boxes.go`).
+
+- `pseudoBox` makes a node named `::before` or `::after` whose parent is the host, with the pseudo-element's computed style and one child: the content text, or an `img` for `content: url()`. The image goes through the same resolver as any `<img>`.
+- The node is never added to the DOM, so selectors and counters see the source tree. Layout reads child lists through `engine.kids`, which puts the box first or last. Block flow, inline collection, flex, grid, cells and width measurement all use it, so the box follows the same rules as an element.
+- `blockifyPseudo` makes the box block-level when it floats, is absolute or fixed, or sits in a flex or grid container.
+- `content: none`, `content: normal` and `display: none` make no box. Neither does empty content on an inline box outside flex and grid, because there is nothing to paint.
+- Elements without a content box (`img`, `br`, `input` and other replaced elements) and columns (`col`, `colgroup`) get no generated boxes.
+- Tables, row groups and rows read `engine.tableKids` (`internal/layout/pseudo_table.go`), which puts the box in an anonymous cell, inside an anonymous row unless the host is a row. A `table-cell` box outside a row gets the shrink-to-fit width of the anonymous table around it.
+- A paint-only restyle declines a tree that holds generated boxes, because it would not refresh their styles (`matchKeptElements`, `paint_restyle.go`).
+- Limits: an absolute pseudo-element of a table, row group or row is not painted. Adjacent `table-cell` boxes outside a row do not share one anonymous table. `::marker` is not one of these boxes.
+
+## Out-of-flow boxes inside a line
+
+An absolute or fixed box does not break the line it is written in (`internal/layout/inline_abs.go`).
+
+- `collectInlineRun` keeps the box inside the run. Collection skips it at any depth and marks the inline item before it (`deferInlineAbs`).
+- Painting that item records the box's static position: the end of the item, or the next line for a block-level box. A run with no in-flow content makes no line box.
+- A `position: relative` inline ancestor is the containing block. Its rectangle is the union of the items it painted (`recordInlineMarks`).
+- The box is built after the flow, like other out-of-flow boxes.
+
 ## Tables and the parser-inserted tbody
 
 The HTML parser inserts an implicit `tbody` when it sees `tr`, `td`, or `th` directly under a table (`internal/html/tables.go:78-85`). Layout does not need the source to write `<tbody>`:
@@ -215,7 +237,7 @@ The HTML parser inserts an implicit `tbody` when it sees `tr`, `td`, or `th` dir
 - `verticalLineLimit` picks the column length: the box's own `height`, else the height of a vertical parent, else the page content height (`Options.Height`), capped by `max-height`.
 - A box that shrinks to fit (flex item, float, inline-block, absolute box, table cell, or a child of a horizontal block) is as wide as its columns (`measureCellMinMax`, `layout_measure.go`).
 - A table cell sizes its row from its columns, and from its CSS `height` when that is taller; a definite height is also the column length (`internal/layout/table_cell_vertical.go`).
-- The path takes text, `br`, and plain inline elements such as `b`, `span`, and `a`. A block holding anything else (block children, images, inline-blocks, floats, positioned or relatively offset spans, blend effects, `::before` or `::after`, upright glyphs, RTL) keeps the older layout, where each run is one unbroken line.
+- The path takes text, `br`, and plain inline elements such as `b`, `span`, and `a`. A block holding anything else (block children, images, inline-blocks, floats, positioned or relatively offset spans, blend effects, generated `::before` or `::after` content, upright glyphs, RTL) keeps the older layout, where each run is one unbroken line.
 - Limits: block children stack downward, not sideways; `text-align` along the column, margins and backgrounds of inline spans, `line-clamp`, and `text-overflow` are not applied; `sideways-rl` and `sideways-lr` are rejected.
 
 ## Multicol balance

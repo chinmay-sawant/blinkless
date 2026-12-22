@@ -36,7 +36,7 @@ func (e *engine) layoutVerticalCell(cell *box, width float64) float64 {
 	curY := e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
 	enclose := e.pushBFCFloats(sty, 0, contentW)
 	scratch := e.allocBox(cell.node, cell.style, boxKindCell, 0, 0)
-	curY = e.flowChildren(scratch, cell.node.Children, sty, contentW, 0, 0, curY)
+	curY = e.flowChildren(scratch, e.kids(cell.node), sty, contentW, 0, 0, curY)
 
 	if enclose && e.bfcFloats != nil {
 		curY = e.bfcFloats.extentCy(0, curY)
