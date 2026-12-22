@@ -77,7 +77,42 @@ func (e *engine) emitTextRunsKnown(
 		return leftX + item.w, span
 	}
 
-	return e.emitInlineFaceRunsKnown(item, primary, allPrimary, leftX, textBaseline, size, ascent, descent)
+	if inlineRunRotation(item.style, item.text) == 0 {
+		return e.emitInlineFaceRunsKnown(item, primary, allPrimary, leftX, textBaseline, size, ascent, descent)
+	}
+
+	// A rotated run outside the column path: its line box is turned in place,
+	// so the baseline moves across it and the run starts at the line top.
+	across := rotatedBaselineX(item.style, leftX, item.lineBoxH, uprightBaseline-item.lineTop)
+	next, span := e.emitInlineFaceRunsKnown(item, primary, allPrimary, across, item.lineTop, size, ascent, descent)
+
+	return next - across + leftX, span
+}
+
+// rotatedBaselineX is the baseline of a rotated run in a line box that starts
+// at left and is width wide. fromOver is the baseline's distance from the side
+// the glyph tops face: the left for sideways-lr, the right otherwise.
+func rotatedBaselineX(style *ResolvedStyle, left, width, fromOver float64) float64 {
+	if style.positioning().WritingMode == writingModeSidewaysLR {
+		return left + fromOver
+	}
+
+	return left + width - fromOver
+}
+
+// addRunLink adds the link rectangle of a text run emitted at textX, baseline.
+// For a rotated run it lies down the column (see placeUpwardRun).
+func (e *engine) addRunLink(item *inlineItem, run faceRun, textX, baseline, width, ascent, descent float64) {
+	link := Op{Kind: OpLinkURI, X: textX, Y: baseline - ascent, W: width, H: ascent + descent}
+
+	if rotation := inlineRunRotation(item.style, run.text); rotation != 0 {
+		link.X, link.Y, link.W, link.H = textX-descent, baseline, ascent+descent, width
+		if rotation > 0 {
+			link.X = textX - ascent
+		}
+	}
+
+	e.add(link.withURI(item.href))
 }
 
 // noteRotatedRun records the widest rotated run advance seen in the current

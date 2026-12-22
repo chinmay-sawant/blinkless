@@ -372,15 +372,12 @@ func (e *engine) emitInlineTextRun(
 	}
 
 	textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, paintBaseline)
-	textOp = placeUpwardRun(textOp, ascent)
+	textOp = placeUpwardRun(textOp)
 	textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
 	e.add(textOp)
 
 	if item.href != "" {
-		e.add((Op{
-			Kind: OpLinkURI, X: textX, Y: baseline - ascent, W: textWidth,
-			H: ascent + descent,
-		}).withURI(item.href))
+		e.addRunLink(item, run, textX, baseline, textWidth, ascent, descent)
 	}
 }
 
@@ -467,23 +464,20 @@ func (e *engine) emitInlineSmallCapsRun(
 		}
 
 		textOp = textOp.withTextPaint(e, item.style, ascent, descent, item.lineTop, piece.baseline)
-		textOp = placeUpwardRun(textOp, ascent)
+		textOp = placeUpwardRun(textOp)
 		textOp = textOp.withWordSpacing(item.style.inlineText().WordSpacing * e.scale)
 		e.add(textOp)
 		cursor += piece.width
 	}
 
 	if item.href != "" {
-		e.add((Op{
-			Kind: OpLinkURI, X: textX, Y: baseline - ascent, W: totalWidth,
-			H: ascent + descent,
-		}).withURI(item.href))
+		e.addRunLink(item, run, textX, baseline, totalWidth, ascent, descent)
 	}
 }
 
 // emitTextShadowRuns paints one soft text-shadow copy per collected shadow.
 func (e *engine) emitTextShadowRuns(
-	item *inlineItem, run faceRun, textX, baseline, textWidth, size, ascent, descent float64,
+	item *inlineItem, run faceRun, textX, baseline, textWidth, size, _, descent float64,
 ) {
 	shadows := e.collectTextShadows(item.style)
 
@@ -500,7 +494,7 @@ func (e *engine) emitTextShadowRuns(
 			RotateDeg: inlineRunRotation(item.style, run.text),
 		}, item.style)
 		// The shadow offset stays physical; only the run origin moves.
-		shadowOp = placeUpwardRun(shadowOp, ascent)
+		shadowOp = placeUpwardRun(shadowOp)
 		if opacity > 0 && opacity < 1 {
 			shadowOp.setPaintOpacity(opacity)
 		}
