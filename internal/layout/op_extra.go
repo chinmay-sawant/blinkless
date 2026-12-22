@@ -55,6 +55,9 @@ type opExtra struct {
 	// font-feature-settings / font-kerning / font-variant-* for the shaper.
 	FontFeatures string
 	NoFakeBold   bool
+	// UprightText marks a vertical run whose glyphs stand upright
+	// (inline_vertical_upright.go).
+	UprightText bool
 	// IsOutline marks CSS outline operations, which paint above descendant
 	// content even though ordinary backgrounds and borders paint below it.
 	IsOutline bool

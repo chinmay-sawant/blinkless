@@ -66,6 +66,9 @@ type PrintBox struct {
 	PaddingLeft, PaddingTop             float64
 	BorderLeft, BorderTop, BorderBottom float64
 	BorderBoxSizing                     bool
+	// WritingMode is the computed CSS writing-mode. A paginating backend
+	// keeps a vertical box whole.
+	WritingMode string
 
 	// Heading and CSS bookmark metadata for PDF outline / TOC builders.
 	HeadingText         string
@@ -173,6 +176,7 @@ func ExtractPaginationMeta(res *Result, visit PaginationVisitor) *PaginationMeta
 			pb.Display = node.style.Display
 			pb.FlexWrap = flx.FlexWrap
 			pb.Position = node.style.Position
+			pb.WritingMode = node.style.positioning().WritingMode
 			pb.Overflow = node.style.Overflow
 			pb.Float = node.style.Float
 			pb.PageName = frag.PageName

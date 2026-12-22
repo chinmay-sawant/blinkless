@@ -409,9 +409,7 @@ func (e *engine) emitRowRuleSegments(
 			continue
 		}
 
-		e.emitBorderLine(
-			segment.start, lineY, width, 0, ruleW, style.columns().RowRuleStyle, col[0], col[1], col[2],
-		)
+		e.emitGapRuleLine(segment.start, lineY, width, 0, ruleW, style.columns().RowRuleStyle, col)
 	}
 }
 
@@ -549,18 +547,13 @@ func (e *engine) paintGridColumnRules(
 func (e *engine) emitColumnRuleSegments(
 	style ResolvedStyle, center float64, segments []ruleSegment, ruleW float64,
 ) {
-	col := gapRuleColor(style.Color, style.columns().ColumnRuleColor, style.columns().ColumnRuleColorSet)
-
 	for _, segment := range segments {
 		height := segment.end - segment.start
 		if height <= 0 {
 			continue
 		}
 
-		e.emitBorderLine(
-			center, segment.start, 0, height, ruleW, style.columns().ColumnRuleStyle,
-			col[0], col[1], col[2],
-		)
+		e.emitColumnRuleLine(&style, center, segment.start, height, ruleW)
 	}
 }
 

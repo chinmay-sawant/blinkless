@@ -740,6 +740,13 @@ func (f *Font) Descent() int16 {
 	return f.descender
 }
 
+// HasVerticalMetrics reports a face with its own vertical advances (vmtx).
+func (f *Font) HasVerticalMetrics() bool {
+	f.ensureParsed()
+
+	return len(f.tables["vmtx"]) > 0
+}
+
 // CapHeight returns the cap height in font units.
 func (f *Font) CapHeight() int16 {
 	f.ensureParsed()

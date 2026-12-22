@@ -759,6 +759,7 @@ func styleInternEqualColumns(a, b *styleColumns) bool {
 		a.ColumnRuleStyle == b.ColumnRuleStyle &&
 		a.ColumnRuleColor == b.ColumnRuleColor &&
 		a.ColumnRuleColorSet == b.ColumnRuleColorSet &&
+		a.ColumnRuleClear == b.ColumnRuleClear &&
 		a.RowRuleWidth == b.RowRuleWidth &&
 		a.RowRuleStyle == b.RowRuleStyle &&
 		a.RowRuleColor == b.RowRuleColor &&
@@ -805,6 +806,7 @@ func computeStyleHashColumns(s *styleColumns) uint64 {
 		h = styleInternHashFloat64(h, e)
 	}
 	h = styleInternHashBool(h, s.ColumnRuleColorSet)
+	h = styleInternHashFloat64(h, s.ColumnRuleClear)
 	h = styleInternHashFloat64(h, s.RowRuleWidth)
 	h = styleInternHashString(h, s.RowRuleStyle)
 	for _, e := range s.RowRuleColor {
@@ -2018,7 +2020,7 @@ func styleInternGroupFields() map[string][]string {
 	return map[string][]string{
 		"backgroundGroup":    strings.Fields("BackgroundBlendMode BackgroundImage BackgroundPosX BackgroundPosY BackgroundSize BackgroundRepeat BackgroundRepeatX BackgroundRepeatY BackgroundRepeatBlock BackgroundRepeatInline BackgroundClip BackgroundOrigin BackgroundAttachment"),
 		"bordersGroup":       strings.Fields("BorderTop BorderRight BorderBottom BorderLeft BorderRadius BorderRadiusPercent BorderRadiusTopLeft BorderRadiusTopRight BorderRadiusBottomRight BorderRadiusBottomLeft BorderRadiusTopLeftY BorderRadiusTopRightY BorderRadiusBottomRightY BorderRadiusBottomLeftY CornerShapeTopLeft CornerShapeTopRight CornerShapeBottomRight CornerShapeBottomLeft CornerShapeTopLeftKeyword CornerShapeTopRightKeyword CornerShapeBottomRightKeyword CornerShapeBottomLeftKeyword OutlineWidth OutlineStyle OutlineColor OutlineColorSet OutlineOffset BorderImageSource BorderImageSlice BorderImageWidth BorderImageOutset BorderImageRepeat BoxDecorationBreak"),
-		"columnsGroup":       strings.Fields("ColumnCount ColumnWidth ColumnHeight ColumnWrap ColumnSpan ColumnFill ColumnRuleWidth ColumnRuleStyle ColumnRuleColor ColumnRuleColorSet RowRuleWidth RowRuleStyle RowRuleColor RowRuleColorSet RowRuleWidths RowRuleStyles RowRuleColors RowRuleBreak RowRuleVisibility RowRuleInsetCapStart RowRuleInsetCapEnd RowRuleInsetJunctionStart RowRuleInsetJunctionEnd ColumnRuleBreak ColumnRuleInsetCapStart ColumnRuleInsetCapEnd ColumnRuleInsetJunctionStart ColumnRuleInsetJunctionEnd RuleOverlap"),
+		"columnsGroup":       strings.Fields("ColumnCount ColumnWidth ColumnHeight ColumnWrap ColumnSpan ColumnFill ColumnRuleWidth ColumnRuleStyle ColumnRuleColor ColumnRuleColorSet ColumnRuleClear RowRuleWidth RowRuleStyle RowRuleColor RowRuleColorSet RowRuleWidths RowRuleStyles RowRuleColors RowRuleBreak RowRuleVisibility RowRuleInsetCapStart RowRuleInsetCapEnd RowRuleInsetJunctionStart RowRuleInsetJunctionEnd ColumnRuleBreak ColumnRuleInsetCapStart ColumnRuleInsetCapEnd ColumnRuleInsetJunctionStart ColumnRuleInsetJunctionEnd RuleOverlap"),
 		"containmentGroup":   strings.Fields("ContainerType ContainerName OverflowClipMarginTop OverflowClipMarginRight OverflowClipMarginBottom OverflowClipMarginLeft ScrollMarginTop ScrollMarginRight ScrollMarginBottom ScrollMarginLeft Contain ContainIntrinsicWidth ContainIntrinsicHeight ContainIntrinsicBlockSize ContainIntrinsicInlineSize ContentVisibility ColorAdjust ForcedColorAdjust ColorScheme DynamicRangeLimit"),
 		"contentGroup":       strings.Fields("AccentColor AccentColorSet ListStyleType Content ListStylePosition QuotesRaw QuotesOpen QuotesClose CounterReset CounterIncrement CounterSet ListStyleImage LinkParameters"),
 		"effectsGroup":       strings.Fields("Filter BackdropFilter MixBlendMode Isolation Transform HasTransform TransformOrigin TranslateXPercent TranslateXPercentSet TranslateYPercent TranslateYPercentSet MaskImage MaskMode MaskComposite MaskPosition MaskRepeat MaskSize MaskOrigin MaskClip MaskType MaskBorderSource MaskBorderSlice MaskBorderWidth MaskBorderOutset MaskBorderRepeat MaskBorderMode ClipPath BoxShadowX BoxShadowY BoxShadowBlur BoxShadowSpread BoxShadowColor BoxShadowSet BoxShadowInset BoxShadowRaw TransformBox TransformStyle BackfaceVisibility Transform3D HasTransform3D PerspectiveDist HasPerspective PerspectiveOriginX PerspectiveOriginXPct PerspectiveOriginY PerspectiveOriginYPct PerspectiveOriginSet Clip"),

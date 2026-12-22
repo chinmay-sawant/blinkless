@@ -67,7 +67,7 @@ func extraTransformOf(op *Op) Matrix2D {
 }
 
 func sameExtraMeta(left, right *opExtra) bool {
-	return left.NoFakeBold == right.NoFakeBold &&
+	return left.NoFakeBold == right.NoFakeBold && left.UprightText == right.UprightText &&
 		left.URI == right.URI &&
 		left.Alt == right.Alt &&
 		left.BlendMode == right.BlendMode &&
@@ -137,6 +137,7 @@ const (
 	extraTagXform         uint64 = 21
 	extraTagOpacity       uint64 = 22
 	extraTagImage         uint64 = 23
+	extraTagUprightText   uint64 = 24
 )
 
 // MixExtraStamp folds the non-default rare payload fields of op into an FNV-1a
@@ -197,6 +198,10 @@ func mixExtraFlags(hash, prime uint64, paintOp *Op, extra *opExtra) uint64 {
 
 	if extra.IsOutline {
 		hash = (hash ^ extraTagIsOutline) * prime
+	}
+
+	if extra.UprightText {
+		hash = (hash ^ extraTagUprightText) * prime
 	}
 
 	if groupBound := paintOp.GroupBoundary(); groupBound != 0 {

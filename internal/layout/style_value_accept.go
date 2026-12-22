@@ -937,7 +937,7 @@ func layoutDeclarationValueAccepted(prop, value string) bool {
 	case "row-rule-color":
 		return rowRuleListValueAccepted(value, rowRuleColorTokenAccepted)
 	case "row-rule":
-		return outlineShorthandValueAccepted(value)
+		return columnRuleShorthandValueAccepted(value)
 	case "row-rule-break", "column-rule-break", "rule-break":
 		return rowRuleKeywordList(value, cssDisplayNone, contentNormal, "intersection")
 	case "row-rule-visibility-items", "rule-visibility-items":

@@ -649,6 +649,9 @@ const (
 	LineInsetRight
 	LineInsetBottom
 	LineInsetLeft
+	// LineInsetCaps marks a gap rule: its stroke stops at the path ends
+	// instead of projecting half the width past them as border lines do.
+	LineInsetCaps
 )
 
 // Op is one display-list operation. Coordinates are in canvas points; for
@@ -738,51 +741,6 @@ type Op struct {
 	XformSet bool
 }
 
-// PaintLineGeometry returns the line geometry after applying mixed-border
-// inward painting. The returned width is in the same points as the operation.
-func (paintOp Op) PaintLineGeometry() (float64, float64, float64, float64, float64) {
-	width := paintOp.Width
-	if width <= 0 {
-		width = 1
-	}
-
-	lineX, lineY, lineW, lineH := paintOp.X, paintOp.Y, paintOp.W, paintOp.H
-
-	const halfWidthRatio = 0.5
-	halfWidth := width * halfWidthRatio
-
-	switch paintOp.LineInset {
-	case LineInsetTop:
-		lineX += halfWidth
-		lineY += halfWidth
-		lineW -= width
-	case LineInsetRight:
-		lineX -= halfWidth
-		lineY += halfWidth
-		lineH -= width
-	case LineInsetBottom:
-		lineX += halfWidth
-		lineY -= halfWidth
-		lineW -= width
-	case LineInsetLeft:
-		lineX += halfWidth
-		lineY += halfWidth
-		lineH -= width
-	}
-
-	if paintOp.LineInset != 0 {
-		if lineW < 0 {
-			lineW = 0
-		}
-
-		if lineH < 0 {
-			lineH = 0
-		}
-	}
-
-	return lineX, lineY, lineW, lineH, width
-}
-
 // blockCounterDelta carries the engine counter deltas a skipped block
 // intrinsic build would have consumed. Stored beside the height memo under
 // the same key so a hit replays both counters exactly.
@@ -795,9 +753,9 @@ type engine struct {
 	// textFillAny is set once a run asks for a gradient or image text fill and
 	// stays set until the outermost block has resolved it; flowDepth counts the
 	// blocks being laid out, so a page without such text skips the scan.
-	textFillAny bool
-	flowDepth   int
-	lineClear   float64 // 1 minus the alpha of the decoration lines being added
+	textFillAny            bool
+	flowDepth, inFlowStrip int     // inFlowStrip: column strips, which have no pages
+	lineClear              float64 // 1 minus the alpha of the decoration lines being added
 
 	opts     Options
 	ctx      context.Context

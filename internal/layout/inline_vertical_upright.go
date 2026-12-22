@@ -1,0 +1,278 @@
+// Upright glyphs in vertical text (css-writing-modes-4 text-orientation). Under
+// mixed, the default, CJK stands upright in a 1em cell and everything else is
+// turned with the line; upright stands every glyph up. An upright run keeps the
+// quarter turn of its column, so pagination treats it like any vertical run,
+// and is marked so the painter draws it glyph by glyph.
+package layout
+
+import (
+	"math"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
+)
+
+// Values the horizontal measuring copy of a vertical style carries in its
+// text-orientation, so advances are those of the column.
+const (
+	measureColumnMixed   = "column-mixed"
+	measureColumnUpright = "column-upright"
+)
+
+const (
+	// rotatedUpright are the CJK runes mixed still turns: brackets, dashes and
+	// the marks whose vertical form is their horizontal one turned (UAX 50 Tr).
+	rotatedUpright = "〈〉《》「」『』【】〔〕〖〗〘〙〚〛（）［］｛｝｟｠：；＝｜～〜ー゠〰＿－"
+	// cornerPunct moves to the upper right of its cell when it stands upright.
+	cornerPunct = "、。，．"
+	// defaultEmOver places the baseline when a face states no line metrics.
+	defaultEmOver = 0.88
+)
+
+// columnMeasureMode is the measuring mode of a vertical style, or "" when its
+// runs are all turned.
+func columnMeasureMode(style *ResolvedStyle) string {
+	mode := style.positioning().WritingMode
+	if !isVerticalWritingMode(mode) || isSidewaysWritingMode(mode) {
+		return ""
+	}
+
+	switch strings.ToLower(strings.TrimSpace(style.inlineText().TextOrientation)) {
+	case textOrientationSideways:
+		return ""
+	case textOrientationUpright:
+		return measureColumnUpright
+	default:
+		if isGlyphOrientationVerticalUpright(style) {
+			return measureColumnUpright
+		}
+
+		return measureColumnMixed
+	}
+}
+
+// isUprightRune reports a rune that stands upright under mixed orientation.
+func isUprightRune(r rune) bool {
+	if strings.ContainsRune(rotatedUpright, r) {
+		return false
+	}
+
+	return r >= 0x1100 && r <= 0x11ff || r >= 0x2e80 && r <= 0x9fff || r >= 0xac00 && r <= 0xd7a3 ||
+		r >= 0xf900 && r <= 0xfaff || r >= 0xfe10 && r <= 0xfe1f || r >= 0xff01 && r <= 0xff60 ||
+		r >= 0xffe0 && r <= 0xffe6 || r >= 0x20000 && r <= 0x3ffff || r == '‖' || r == '※'
+}
+
+// isClusterTail reports a rune drawn in the cell of the rune before it.
+func isClusterTail(r rune) bool {
+	return unicode.In(r, unicode.Mn, unicode.Me) || isVariationSelector(r)
+}
+
+// uprightCell is the length one upright glyph takes down its column, as Chrome
+// sets it: 1em when the face has vertical metrics, else its ascent plus its
+// descent, each rounded to a CSS pixel. px is the font size in CSS pixels.
+func uprightCell(face *pdf.Font, size, px float64) float64 {
+	if face == nil || face.UnitsPerEm() <= 0 || px <= 0 || face.HasVerticalMetrics() {
+		return size
+	}
+
+	perUnit := px / float64(face.UnitsPerEm())
+	extent := math.Round(float64(face.Ascent())*perUnit) + math.Round(math.Abs(float64(face.Descent()))*perUnit)
+
+	return size * extent / px
+}
+
+// uprightAdjustment is what upright cells add to the horizontal advance of
+// text, for the measuring copy of a vertical style.
+func (e *engine) uprightAdjustment(text string, sty *ResolvedStyle, primary *pdf.Font, size float64) float64 {
+	mode := sty.inlineText().TextOrientation
+	if mode != measureColumnMixed && mode != measureColumnUpright {
+		return 0
+	}
+
+	total := 0.0
+
+	for _, r := range text {
+		if mode == measureColumnMixed && !isUprightRune(r) || r == softHyphenRune {
+			continue
+		}
+
+		face := primary
+		if primary.GlyphID(r) == 0 {
+			if fallback := e.faceForRuneFallback(sty, r, primary); fallback != nil {
+				face = fallback
+			}
+		}
+
+		cell := 0.0
+		if !isClusterTail(r) {
+			cell = uprightCell(face, size, size/e.scale/pxToPtScale)
+		}
+
+		total += cell - scaledAdvance(face, size, r)
+	}
+
+	return total
+}
+
+// columnRun is a face run of one orientation in a column.
+type columnRun struct {
+	faceRun
+	upright bool
+}
+
+// orientColumnRuns cuts the face runs where their orientation changes.
+// flat is the measuring style, which gives the length of each piece.
+func (e *engine) orientColumnRuns(flat *ResolvedStyle, runs []faceRun) []columnRun {
+	mode := flat.inlineText().TextOrientation
+	out := make([]columnRun, 0, len(runs))
+
+	for _, run := range runs {
+		start, upright := 0, false
+
+		cut := func(end int) {
+			part := run
+			if start > 0 || end < len(run.text) {
+				part.text, part.paint = run.text[start:end], ""
+			}
+
+			if upright || start > 0 || end < len(run.text) {
+				part.w = e.measureTextFace(transformInlineText(part.text, flat.inlineText().TextTransform), flat)
+			}
+
+			out = append(out, columnRun{faceRun: part, upright: upright})
+		}
+
+		for at, r := range run.text {
+			stands := mode == measureColumnUpright || mode == measureColumnMixed && isUprightRune(r)
+
+			switch {
+			case at == 0:
+				upright = stands
+			case stands != upright && !isClusterTail(r):
+				cut(at)
+				start, upright = at, stands
+			}
+		}
+
+		cut(len(run.text))
+	}
+
+	return out
+}
+
+// markUprightRuns turns the text ops of an upright run into column runs that
+// the painter stands up glyph by glyph.
+func markUprightRuns(ops []Op, length float64) {
+	for i := range ops {
+		if ops[i].Kind != OpText {
+			continue
+		}
+
+		ops[i].RotateDeg = float32(writingModeRotate(writingModeVerticalRL))
+		ops[i].W = length
+		ops[i].detachExtra().UprightText = true
+	}
+}
+
+// UprightText reports a vertical run whose glyphs stand upright. X is the
+// column's baseline, Y the top of the run and W its length.
+func (op Op) UprightText() bool {
+	return op.opExtra != nil && op.opExtra.UprightText
+}
+
+// UprightGlyph is one glyph of an upright run: its horizontal origin and
+// advance.
+type UprightGlyph struct {
+	Text    string
+	X, Y, W float64
+}
+
+// UprightGlyphs places the glyphs of an upright run whose column baseline is
+// baseX, top is top and length down the column is length; its glyphs share the
+// length evenly. ascent and descent are in font units; advance is the
+// horizontal advance of a rune at size.
+func UprightGlyphs(
+	text string, baseX, top, length, size float64, ascent, descent int, advance func(rune) float64,
+) []UprightGlyph {
+	// over is the part of the em above the baseline.
+	over := defaultEmOver
+	if height := ascent + max(descent, -descent); height > 0 {
+		over = float64(ascent) / float64(height)
+	}
+
+	cells := UprightCells(text)
+	if cells == 0 {
+		return nil
+	}
+
+	cell := length / float64(cells)
+	centre := baseX + size*(over-0.5)
+	glyphs := make([]UprightGlyph, 0, cells)
+
+	for at := 0; at < len(text); {
+		r, n := utf8.DecodeRuneInString(text[at:])
+		end := at + n
+
+		for end < len(text) {
+			next, m := utf8.DecodeRuneInString(text[end:])
+			if !isClusterTail(next) {
+				break
+			}
+
+			end += m
+		}
+
+		width := advance(r)
+		glyph := UprightGlyph{Text: text[at:end], X: centre - width/2, Y: top + (cell-size)/2 + size*over, W: width}
+
+		if strings.ContainsRune(cornerPunct, r) {
+			glyph.X += size / 2
+			glyph.Y -= size / 2
+		}
+
+		glyphs = append(glyphs, glyph)
+		top += cell
+		at = end
+	}
+
+	return glyphs
+}
+
+// UprightCells counts the cells text takes down a column: marks and variation
+// selectors sit in the cell of their base.
+func UprightCells(text string) int {
+	cells := 0
+
+	for _, r := range text {
+		if !isClusterTail(r) {
+			cells++
+		}
+	}
+
+	return cells
+}
+
+// ExpandUprightOp rewrites an upright run as one horizontal text op per glyph.
+func ExpandUprightOp(op Op) []Op {
+	if op.Font == nil {
+		return []Op{op}
+	}
+
+	text := transformInlineText(op.Text, op.TextTransformValue())
+	glyphs := UprightGlyphs(text, op.X, op.Y, op.W, op.Size, int(op.Font.Ascent()), int(op.Font.Descent()),
+		func(r rune) float64 { return op.Font.AdvanceInPoints(r, op.Size) })
+	out := make([]Op, len(glyphs))
+
+	for i, glyph := range glyphs {
+		part := op
+		part.opExtra = op.detachedExtraCopy()
+		part.opExtra.UprightText, part.opExtra.TextTransform = false, ""
+		part.RotateDeg, part.LetterSpacing = 0, 0
+		part.Text, part.X, part.Y, part.W = glyph.Text, glyph.X, glyph.Y, glyph.W
+		out[i] = part
+	}
+
+	return out
+}

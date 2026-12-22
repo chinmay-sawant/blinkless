@@ -85,6 +85,10 @@ func expandShorthandDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 		return expanded, true
 	}
 
+	if expanded, ok := expandColumnRuleDeclaration(prop, value); ok {
+		return expanded, true
+	}
+
 	if expanded, ok := expandColumnsDeclaration(prop, value); ok {
 		return expanded, true
 	}
