@@ -2,7 +2,6 @@ package layout
 
 import (
 	"image"
-	"strconv"
 	"strings"
 
 	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
@@ -1466,77 +1465,15 @@ func listMarkerX(position string, contentX, contentW, emSize, markerW float64, r
 // markerText returns the glyph/string for a list-style-type keyword.
 func (e *engine) markerText(node *html.Node, typ string) string {
 	switch typ {
-	case listStyleDisc:
-		return bulletDisc
-	case listStyleCircle:
-		return "\u25E6"
-	case listStyleSquare:
-		return "\u25AA"
-	case listStyleDecimal, listStyleDecimalZero:
-		return strconv.Itoa(e.listItemIndex(node)) + "."
-	case listStyleLowerAlpha, listStyleLowerLatin:
-		return alphaMarker(e.listItemIndex(node), false) + "."
-	case listStyleUpperAlpha, listStyleUpperLatin:
-		return alphaMarker(e.listItemIndex(node), true) + "."
-	case listStyleLowerRoman:
-		return romanMarker(e.listItemIndex(node), false) + "."
-	case listStyleUpperRoman:
-		return romanMarker(e.listItemIndex(node), true) + "."
+	case listStyleDisc, listStyleCircle, listStyleSquare:
+		return formatCounter(0, typ)
+	case listStyleDecimal, listStyleDecimalZero,
+		listStyleLowerAlpha, listStyleLowerLatin, listStyleUpperAlpha, listStyleUpperLatin,
+		listStyleLowerRoman, listStyleUpperRoman:
+		return formatCounter(e.listItemIndex(node), typ) + "."
 	default:
 		return bulletDisc
 	}
-}
-
-func alphaMarker(node int, upper bool) string {
-	if node < 1 {
-		return strconv.Itoa(node) // out of range: decimal, as in CSS
-	}
-
-	var chars []byte
-
-	for node > 0 {
-		node--
-
-		ch := byte('a' + (node % alphaBase))
-		if upper {
-			ch = byte('A' + (node % alphaBase))
-		}
-
-		chars = append(chars, ch)
-		node /= alphaBase
-	}
-
-	for i, j := 0, len(chars)-1; i < j; i, j = i+1, j-1 {
-		chars[i], chars[j] = chars[j], chars[i]
-	}
-
-	return string(chars)
-}
-
-func romanMarker(node int, upper bool) string {
-	if node < 1 {
-		return strconv.Itoa(node) // out of range: decimal, as in CSS
-	}
-
-	vals := []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
-	syms := []string{"m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"}
-
-	var boxNode strings.Builder
-
-	for i, v := range vals {
-		for node >= v {
-			boxNode.WriteString(syms[i])
-
-			node -= v
-		}
-	}
-
-	s := boxNode.String()
-	if upper {
-		return strings.ToUpper(s)
-	}
-
-	return s
 }
 
 // placeFloat lays out n as a float:left|right box and records it in floats.

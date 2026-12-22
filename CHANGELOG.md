@@ -24,6 +24,9 @@ and are not listed here.
   `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
   no longer balances a lone paragraph in image output, and it splits a
   paragraph, breaking widows, rather than move it whole.
+- **List items wrapped in other elements** keep their list's numbering,
+  `counter(list-item)` and `counters()` print the marker's number and take a
+  counter style, and `decimal-leading-zero` pads with a zero.
 - **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
   author `list-item` counters win over them. Alphabetic and Roman markers below 1
   show as decimal numbers.

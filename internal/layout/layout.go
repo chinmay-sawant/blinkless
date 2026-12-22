@@ -870,14 +870,14 @@ type engine struct {
 	pseudoContentCache map[pseudoContentKey]pseudoContentEntry
 	// pseudoBoxes memoizes the generated box of each pseudo-element.
 	pseudoBoxes map[pseudoContentKey]*html.Node
-	// contentEnvCache memoizes the counter/quote environment per (target
-	// element, pseudo-element) for one Layout run. Resolving a counter()
-	// walks the document from the root, so without the memo every row of
-	// a counter-numbered list rewalks the same prefix per probe although
-	// the cascade and the tree are fixed for the run. Entries are
-	// canonical: callers receive a clone because evaluation mutates
-	// quote depth.
-	contentEnvCache map[contentEnvKey]*contentEnv
+	// counterCache memoizes the list item numbers, and the counter/quote
+	// environment per (target element, pseudo-element), for one Layout run.
+	// Resolving a counter() walks the document from the root, so without
+	// the memo every row of a counter-numbered list rewalks the same
+	// prefix per probe although the cascade and the tree are fixed for the
+	// run. Environments are canonical: callers receive a clone because
+	// evaluation mutates quote depth.
+	counterCache counterCaches
 	// flexMinBypass disables the column flex auto-minimum memo. Tests only:
 	// an unexported copy of Options.flexMinBypass that proves cached and
 	// uncached layouts produce identical output.
@@ -1079,7 +1079,7 @@ func (e *engine) releaseScratch() {
 	e.blockIntrinsicDeltaOrder = nil
 	e.pseudoContentCache = nil
 	e.pseudoBoxes = nil
-	e.contentEnvCache = nil
+	e.counterCache = counterCaches{}
 	e.svgInlineCache = nil
 	e.containers = nil
 	e.bfcFloats = nil

@@ -36,6 +36,8 @@ type counterOp struct {
 // counterMap is the nested CSS counter set: byName[name] is outermost-first.
 type counterMap struct {
 	byName map[string][]int
+	// listSteps is the implicit list-item step of each open list.
+	listSteps []int
 }
 
 func newCounterMap() *counterMap {
@@ -340,18 +342,26 @@ func (e *engine) contentEnvAt(target *html.Node, pseudo string) *contentEnv {
 
 	key := contentEnvKey{target: target, pseudo: pseudo}
 
-	if e.contentEnvCache == nil {
-		e.contentEnvCache = make(map[contentEnvKey]*contentEnv)
-	} else if cached, ok := e.contentEnvCache[key]; ok {
+	if e.counterCache.envs == nil {
+		e.counterCache.envs = make(map[contentEnvKey]*contentEnv)
+	} else if cached, ok := e.counterCache.envs[key]; ok {
 		return cached.cloneContentEnv()
 	}
 
 	ctx := e.pseudoStyleContext()
 	env.quotes = e.quotesFor(ctx, target)
 	e.walkContentEnv(ctx, documentRoot(target), target, pseudo, env)
-	e.contentEnvCache[key] = env
+	e.counterCache.envs[key] = env
 
 	return env.cloneContentEnv()
+}
+
+// counterCaches memoizes counter state for one Layout run.
+type counterCaches struct {
+	envs map[contentEnvKey]*contentEnv
+	// ordinals holds every list item's number in the tree under ordinalRoot.
+	ordinals    map[*html.Node]int
+	ordinalRoot *html.Node
 }
 
 // contentEnvKey identifies one cached counter/quote environment: the element
@@ -514,10 +524,8 @@ func (e *engine) walkContentEnv(
 		return false
 	}
 
-	pushes := env.counters.applyReset(e.counterResetSpec(ctx, node))
-	// CSS Lists 3: reset, then increment, then set on the same element.
-	env.counters.applyIncrement(e.counterIncrementSpec(ctx, node))
-	env.counters.applySet(e.counterSetSpec(ctx, node))
+	depth := len(env.counters.listSteps)
+	pushes := e.enterCounters(ctx, node, env.counters)
 
 	if node == target && pseudo == pseudoBefore {
 		return true
@@ -535,6 +543,7 @@ func (e *engine) walkContentEnv(
 
 	applyGeneratedQuotes(ctx, node, pseudoAfter, env)
 	env.counters.pop(pushes)
+	env.counters.listSteps = env.counters.listSteps[:depth]
 
 	return false
 }
@@ -575,7 +584,12 @@ func evalCounterFn(value string, idx int, env *contentEnv) (string, int) {
 		number = env.counters.value(name)
 	}
 
-	return strconv.Itoa(number), next
+	style := ""
+	if len(args) >= two {
+		style = args[1]
+	}
+
+	return formatCounter(number, style), next
 }
 
 func evalCountersFn(value string, idx int, env *contentEnv) (string, int) {
@@ -596,9 +610,14 @@ func evalCountersFn(value string, idx int, env *contentEnv) (string, int) {
 		vals = env.counters.values(args[0])
 	}
 
+	style := ""
+	if len(args) > two {
+		style = args[two]
+	}
+
 	parts := make([]string, len(vals))
 	for pos, val := range vals {
-		parts[pos] = strconv.Itoa(val)
+		parts[pos] = formatCounter(val, style)
 	}
 
 	return strings.Join(parts, sep), next
