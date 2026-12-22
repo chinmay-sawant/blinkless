@@ -20,6 +20,9 @@ and are not listed here.
   text.
 
 ### Fixed
+- **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
+  author `list-item` counters win over them. Alphabetic and Roman markers below 1
+  show as decimal numbers.
 - **Borders in column boxes** stay whole at column cuts, so dotted borders no
   longer lose dots or repeat at the top of the next column.
 - **Wide list markers** hang into the margin and keep their gap to the text.

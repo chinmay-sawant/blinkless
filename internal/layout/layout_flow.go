@@ -1263,7 +1263,7 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, boxNode *
 
 	face := e.faceFor(style)
 
-	text := markerText(node, typ)
+	text := e.markerText(node, typ)
 
 	minW := e.listMarkerTextWidth(face, text, size)
 
@@ -1355,7 +1355,7 @@ func (e *engine) insideMarkerIndent(boxNode *box) float64 {
 			return 0
 		}
 
-		width = e.listMarkerTextWidth(e.faceFor(style), markerText(boxNode.node, typ), size)
+		width = e.listMarkerTextWidth(e.faceFor(style), e.markerText(boxNode.node, typ), size)
 	}
 
 	return width + size*markerGapEm
@@ -1464,7 +1464,7 @@ func listMarkerX(position string, contentX, contentW, emSize, markerW float64, r
 }
 
 // markerText returns the glyph/string for a list-style-type keyword.
-func markerText(node *html.Node, typ string) string {
+func (e *engine) markerText(node *html.Node, typ string) string {
 	switch typ {
 	case listStyleDisc:
 		return bulletDisc
@@ -1473,49 +1473,23 @@ func markerText(node *html.Node, typ string) string {
 	case listStyleSquare:
 		return "\u25AA"
 	case listStyleDecimal, listStyleDecimalZero:
-		return strconv.Itoa(listItemIndex(node)) + "."
+		return strconv.Itoa(e.listItemIndex(node)) + "."
 	case listStyleLowerAlpha, listStyleLowerLatin:
-		return alphaMarker(listItemIndex(node), false) + "."
+		return alphaMarker(e.listItemIndex(node), false) + "."
 	case listStyleUpperAlpha, listStyleUpperLatin:
-		return alphaMarker(listItemIndex(node), true) + "."
+		return alphaMarker(e.listItemIndex(node), true) + "."
 	case listStyleLowerRoman:
-		return romanMarker(listItemIndex(node), false) + "."
+		return romanMarker(e.listItemIndex(node), false) + "."
 	case listStyleUpperRoman:
-		return romanMarker(listItemIndex(node), true) + "."
+		return romanMarker(e.listItemIndex(node), true) + "."
 	default:
 		return bulletDisc
 	}
 }
 
-// listItemIndex is the 1-based index among element siblings that are list items.
-func listItemIndex(node *html.Node) int {
-	if node == nil || node.Parent == nil {
-		return 1
-	}
-
-	idx := 0
-
-	for _, child := range node.Parent.Children {
-		if child.Type != html.ElementNode {
-			continue
-		}
-
-		if !strings.EqualFold(child.Name, "li") {
-			continue
-		}
-
-		idx++
-		if child == node {
-			return idx
-		}
-	}
-
-	return 1
-}
-
 func alphaMarker(node int, upper bool) string {
 	if node < 1 {
-		node = 1
+		return strconv.Itoa(node) // out of range: decimal, as in CSS
 	}
 
 	var chars []byte
@@ -1541,7 +1515,7 @@ func alphaMarker(node int, upper bool) string {
 
 func romanMarker(node int, upper bool) string {
 	if node < 1 {
-		node = 1
+		return strconv.Itoa(node) // out of range: decimal, as in CSS
 	}
 
 	vals := []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
