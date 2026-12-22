@@ -8,7 +8,8 @@ import (
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
-// Page fragmentation of a column box with several children, images or floats.
+// Fragmentation of a column box with several children, images, floats or a
+// definite height, on pages and on continuous canvases.
 // The children are laid out once as ordinary block flow in one column-wide
 // strip, the strip is cut into units that cannot be split (text lines, images,
 // boxes without lines), and the units fill column 1, column 2, then the next
@@ -21,8 +22,9 @@ type flowUnit struct {
 	// reach is how far down the unit needs the page to go. Paint moves a line
 	// whose baseline plus line height crosses the page edge.
 	reach float64
-	// keep forbids a break before the unit; forced demands one.
-	keep, forced bool
+	// keep forbids a break before the unit; forced demands one. soft marks a
+	// keep that only orphans or widows ask for.
+	keep, forced, soft bool
 	// lines counts the text lines merged into the unit.
 	lines int
 	// lead is the margin kept above the unit after a forced break.
@@ -33,6 +35,21 @@ type flowUnit struct {
 type flowStrip struct {
 	top   float64
 	units []flowUnit
+	// tail is the margin under the last child, counted in the last unit.
+	tail float64
+	// relax lets a column with no other break ignore orphans and widows.
+	relax bool
+}
+
+// trimmed drops the margin under the last child, which the foot of a column of
+// definite height truncates.
+func (s flowStrip) trimmed() flowStrip {
+	if s.tail > 0 {
+		s.units = slices.Clone(s.units)
+		s.units[len(s.units)-1].bottom -= s.tail
+	}
+
+	return s
 }
 
 // start is the strip y where a column beginning with unit i starts. The margin
@@ -67,6 +84,12 @@ func (s flowStrip) fill(first int, height, capH float64, force bool) int {
 		}
 	}
 
+	for cut := end; s.relax && cut > first; cut-- {
+		if s.units[cut].soft {
+			return cut
+		}
+	}
+
 	if force {
 		return max(end, first+1)
 	}
@@ -94,15 +117,17 @@ func (s flowStrip) holdsRest(ends []int) bool {
 	return len(ends) > 0 && ends[len(ends)-1] == len(s.units)
 }
 
-// balanced returns the columns of the smallest height, at most capH, that hold
-// every unit from first on.
-func (s flowStrip) balanced(first, nCols int, capH float64) ([]int, bool) {
-	best := s.columns(first, nCols, capH, capH, false)
+// balanced returns the columns of the smallest height, at most limit, that hold
+// every unit from first on. Like Chrome, it breaks orphans and widows before
+// it makes the columns taller.
+func (s flowStrip) balanced(first, nCols int, limit, capH float64) ([]int, bool) {
+	s.relax = true
+	best := s.columns(first, nCols, limit, capH, false)
 	if !s.holdsRest(best) {
 		return nil, false
 	}
 
-	low, high := 0.0, capH
+	low, high := 0.0, limit
 	for high-low > 0.05 {
 		mid := (low + high) / 2
 		if ends := s.columns(first, nCols, mid, capH, false); s.holdsRest(ends) {
@@ -116,8 +141,10 @@ func (s flowStrip) balanced(first, nCols int, capH float64) ([]int, bool) {
 }
 
 // plan cuts the strip into pages of columns. The first page offers firstH,
-// later ones pageH. force says the first page is a whole one.
-func (s flowStrip) plan(nCols int, firstH, pageH float64, force, balance bool) [][]int {
+// later ones pageH. force says the first page is a whole one. left is what
+// remains of a definite height, +Inf without one: the page that uses it up
+// takes every remaining unit, in overflow columns past the last one.
+func (s flowStrip) plan(nCols int, firstH, pageH, left float64, force, balance bool) [][]int {
 	var pages [][]int
 
 	first, capH := 0, firstH
@@ -125,13 +152,19 @@ func (s flowStrip) plan(nCols int, firstH, pageH float64, force, balance bool) [
 	for first < len(s.units) {
 		var ends []int
 
+		limit, last := min(capH, left), left <= capH+1e-6
+
 		done := false
 		if balance {
-			ends, done = s.balanced(first, nCols, capH)
+			ends, done = s.balanced(first, nCols, limit, capH)
 		}
 
-		if !done {
-			ends = s.columns(first, nCols, capH, capH, force)
+		switch {
+		case done:
+		case last:
+			ends = s.trimmed().columns(first, len(s.units), limit, capH, true)
+		default:
+			ends = s.columns(first, nCols, limit, capH, force)
 		}
 
 		pages = append(pages, ends)
@@ -141,6 +174,7 @@ func (s flowStrip) plan(nCols int, firstH, pageH float64, force, balance bool) [
 			break
 		}
 
+		left = max(left-capH, 0)
 		capH, force = pageH, true
 	}
 
@@ -172,11 +206,45 @@ func (e *engine) multicolHasReplaced(node *html.Node) bool {
 	})
 }
 
+// multicolFlowsSegment reports whether a segment takes the block flow path.
+// Rows of columns (column-height, column-wrap) keep the older paths, and so do
+// empty boxes on a continuous canvas or in a definite height: there are no
+// lines to split.
+func (e *engine) multicolFlowsSegment(
+	style ResolvedStyle, items []multicolItem, balance, paginated bool, definiteH float64,
+) bool {
+	switch {
+	case style.columns().ColumnHeight >= 0:
+		return false
+	case definiteH >= 0:
+		return (balance || !columnWrapCreatesRows(style)) && e.multicolHasText(items)
+	case paginated:
+		return e.multicolFlows(items)
+	default:
+		return e.multicolFlows(items) && e.multicolHasText(items)
+	}
+}
+
+func (e *engine) multicolHasText(items []multicolItem) bool {
+	var holds func(node *html.Node) bool
+
+	holds = func(node *html.Node) bool {
+		if node.Type == html.TextNode {
+			return !isAllWhitespace(node.Text)
+		}
+
+		return node.Type == html.ElementNode && e.stylePtr(node).Display != displayNone &&
+			slices.ContainsFunc(node.Children, holds)
+	}
+
+	return slices.ContainsFunc(items, func(item multicolItem) bool { return holds(item.n) })
+}
+
 // placeMulticolFlow fragments a segment from curY, moving to the next page
 // when not even the first units fit on this one.
 func (e *engine) placeMulticolFlow(
 	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY, pageH float64,
-	balance, hasMore bool, edges columnRuleLineEdges,
+	left float64, balance, hasMore bool, edges columnRuleLineEdges,
 ) (float64, bool) {
 	skipped := 0.0
 
@@ -185,7 +253,8 @@ func (e *engine) placeMulticolFlow(
 		pageTop := math.Floor(absTop/pageH+1e-9) * pageH
 		canSnap := skipped == 0 && absTop > pageTop+1e-6
 		used, handled, needSnap := e.fragmentMulticolFlow(parent, nodes, style, nCols, colW, gap,
-			contentX, yPos, curY+skipped, pageTop+pageH-absTop, pageH, balance, canSnap, hasMore, edges)
+			contentX, yPos, curY+skipped, pageTop+pageH-absTop, pageH, max(left-skipped, 0),
+			balance, canSnap, hasMore, edges)
 
 		if !needSnap {
 			return skipped + used, handled
@@ -200,7 +269,8 @@ func (e *engine) placeMulticolFlow(
 // curY. handled is false when the segment must take the older paths, and
 // needSnap asks the caller to start on the next page. Nothing is kept then.
 func (e *engine) fragmentMulticolFlow(
-	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY, firstH, pageH float64,
+	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int,
+	colW, gap, contentX, yPos, curY, firstH, pageH, left float64,
 	balance, canPageSnap, hasMore bool, edges columnRuleLineEdges,
 ) (used float64, handled, needSnap bool) {
 	bmark, smark := e.markBoxes(), e.markStyles()
@@ -235,7 +305,7 @@ func (e *engine) fragmentMulticolFlow(
 		return 0, false, false
 	}
 
-	pages := flow.plan(nCols, firstH, pageH, !canPageSnap, balance || hasMore)
+	pages := flow.plan(nCols, firstH, pageH, left, !canPageSnap, balance || hasMore)
 	if len(pages[0]) == 0 {
 		discard()
 
@@ -271,6 +341,18 @@ func (e *engine) fragmentMulticolFlow(
 	}
 
 	last := len(pages) - 1
+	// The last columns of a definite height reach down to its end, and so do
+	// their rules. Content before a spanner keeps its own height.
+	if !hasMore && !math.IsInf(left, 1) {
+		avail, rest := firstH, left
+		for range last {
+			rest = max(rest-avail, 0)
+			avail = pageH
+		}
+
+		heights[last] = min(rest, avail)
+	}
+
 	used = pageTops[last] + heights[last] - top
 
 	if noEmit {
@@ -284,7 +366,8 @@ func (e *engine) fragmentMulticolFlow(
 	parent.children = append(parent.children, strip.children...)
 
 	for p, ends := range pages {
-		occupied := make([]bool, nCols)
+		// Overflow columns get rules too.
+		occupied := make([]bool, max(nCols, len(ends)))
 		for i := range ends {
 			occupied[i] = true
 		}
@@ -307,7 +390,7 @@ func (e *engine) fragmentMulticolFlow(
 		}
 
 		// A rule needs content on both sides, also before a spanner.
-		e.emitColumnRules(style, contentX, colW, gap, nCols, pageTops[p], ruleH, occupied, false, pageEdges)
+		e.emitColumnRules(style, contentX, colW, gap, len(occupied), pageTops[p], ruleH, occupied, false, pageEdges)
 	}
 
 	return used, true, false

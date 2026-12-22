@@ -211,7 +211,7 @@ body { margin: 0 }
 	pageH := 120.0
 
 	res, err := Layout(root, Options{
-		Width: 220, Height: pageH, Sheets: []*css.Stylesheet{cssSheet}, Background: true,
+		Width: 220, Height: pageH, Sheets: []*css.Stylesheet{cssSheet}, Background: true, PaginatedPDF: true,
 	})
 	if err != nil {
 		t.Fatal(err)

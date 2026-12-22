@@ -115,6 +115,13 @@ type Font struct {
 	instances  map[string]*Font
 	isInstance bool
 
+	// vertFace is the face of vertical glyph forms (vertical.go), f itself
+	// when there are none; vertRunes, set on that face only, are the
+	// characters it draws differently.
+	vertOnce  sync.Once
+	vertFace  *Font
+	vertRunes map[rune]bool
+
 	// advMu guards advUnits, the per-rune advance-units cache. Advance,
 	// AdvanceInPoints and GlyphAdvancePoints share it so repeated price
 	// labels pay one cmap lookup per distinct rune, not per occurrence.

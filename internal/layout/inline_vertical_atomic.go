@@ -21,8 +21,7 @@ func verticalAtomic(node *html.Node, style *ResolvedStyle) bool {
 	switch node.Name {
 	case cssTagImg, cssTagSVG:
 		return style.Display == cssDisplayInline || style.Display == cssDisplayInlineBlock
-	case "input", "select", "textarea", "button", "video", "canvas", "iframe", "object", "embed",
-		"meter", "progress", "ruby", "rt":
+	case "video", "canvas", "iframe", "object", "embed", "ruby", "rt":
 		return false
 	}
 
@@ -37,7 +36,11 @@ func verticalAtomic(node *html.Node, style *ResolvedStyle) bool {
 // collectVerticalAtomic appends node's box with its sides swapped.
 func (e *engine) collectVerticalAtomic(node *html.Node, style *ResolvedStyle, out *[]inlineItem) {
 	before := len(*out)
-	e.collectInlineElement(node, style, out)
+	if turnedControl(node) {
+		e.collectTurnedControl(node, style, out)
+	} else {
+		e.collectInlineElement(node, style, out)
+	}
 
 	for i := before; i < len(*out); i++ {
 		item := &(*out)[i]

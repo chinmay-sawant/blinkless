@@ -201,26 +201,29 @@ func TestBatch2TextOrientationUprightAdvanceNoOverlap(t *testing.T) {
 func TestBatch2MulticolWidowsSplitDistinct(t *testing.T) {
 	t.Parallel()
 
+	// One block of five lines, three of which fit a column. Widows belong to
+	// the lines of a block: Chrome 143 ignores them between sibling blocks.
 	mk := func(widows string) *Result {
 		return layoutHTML(t, `<html><body style="margin:0">`+
-			`<div id="mc" style="width:120px;column-count:2;column-gap:8px;column-fill:auto;height:48px;border:1px solid #b8c0cc;padding:4px;box-sizing:border-box;font-size:7pt;white-space:nowrap;widows:`+widows+`;">`+
-			`<div id="i1" style="height:12px;line-height:12px;">1. Alpha</div>`+
-			`<div id="i2" style="height:12px;line-height:12px;">2. Beta</div>`+
-			`<div id="i3" style="height:12px;line-height:12px;">3. Gamma</div>`+
-			`<div id="i4" style="height:12px;line-height:12px;">4. Delta</div>`+
-			`<div id="i5" style="height:12px;line-height:12px;">5. Epsilon</div>`+
-			`</div></body></html>`)
+			`<div style="width:120px;column-count:2;column-gap:8px;column-fill:auto;height:48px;border:1px solid #b8c0cc;padding:4px;box-sizing:border-box;font-size:7pt;line-height:12px;white-space:nowrap;widows:`+widows+`;">`+
+			`Alpha<br>Beta<br>Gamma<br>Delta<br>Epsilon</div></body></html>`)
 	}
 
-	r1 := mk("1")
-	r3 := mk("3")
-	i1w1, i3w1 := boxByID(t, r1, "i1"), boxByID(t, r1, "i3")
-	i1w3, i3w3 := boxByID(t, r3, "i1"), boxByID(t, r3, "i3")
-	if math.Abs(i3w1.x-i1w1.x) > 1.0 {
-		t.Errorf("widows:1 should keep item 3 in column 1: i1.x=%.2f i3.x=%.2f", i1w1.x, i3w1.x)
+	column2 := func(res *Result) bool {
+		alpha, ok := findTextOp(res, "Alpha")
+		gamma, ok2 := findTextOp(res, "Gamma")
+		if !ok || !ok2 {
+			t.Fatal("lines not painted")
+		}
+
+		return gamma.X > alpha.X+10
 	}
-	if i3w3.x <= i1w3.x+10.0 {
-		t.Errorf("widows:3 should push item 3 into column 2: i1.x=%.2f i3.x=%.2f", i1w3.x, i3w3.x)
+
+	if column2(mk("1")) {
+		t.Error("widows:1 should keep line 3 in column 1")
+	}
+	if !column2(mk("3")) {
+		t.Error("widows:3 should push line 3 into column 2")
 	}
 }
 

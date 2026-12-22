@@ -310,7 +310,7 @@ code: `invalid_request`, `resource_limit`, `timeout`, `render_error`, or
 | `width`, `height` | number | Canvas size in CSS pixels |
 | `pxPerPt` | number | Multiply an operation coordinate by this to reach CSS pixels. Value 96/72, the same number as `layout.Display.PixelPerPoint` |
 | `ptPerPx` | number | Reciprocal of `pxPerPt`, value 72/96, the same number as `layout.Display.PointsPerPixel` |
-| `ops` | array | Operations in source order, one entry per `layout.DisplayOp` |
+| `ops` | array | Operations in source order, one entry per `layout.DisplayOp`; an upright vertical text run (Chinese, Japanese, Korean) is one unrotated `text` entry per glyph, as `layout.Display.ExpandUprightText` splits it |
 | `order` | array | Indexes into `ops` in paint order |
 | `boxes` | array | Element border boxes and host-facing animation, transition, trigger, and view-transition metadata in CSS pixels, document order |
 | `keyframes` | array, omitted when empty | Parsed `@keyframes` rules in stylesheet source order |

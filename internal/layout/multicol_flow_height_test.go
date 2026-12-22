@@ -1,0 +1,147 @@
+package layout
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/chinmay-sawant/blinkless/internal/css"
+)
+
+// heightCols lays out a two-column box and returns each column's words top to
+// bottom, keyed "page/column", with the text ops' result. Lines are 10pt and
+// a continuous canvas is one page.
+func heightCols(t *testing.T, spacer int, boxCSS, body string, paginated bool) (map[string][]string, *Result) {
+	t.Helper()
+
+	cssSheet := sheet(t, fmt.Sprintf(`body { margin: 0 } p { margin: 0; orphans: 1; widows: 1 }
+.spacer { height: %dpt }
+.mc { column-count: 2; column-gap: 10pt; font-size: 8pt; line-height: 10pt; %s }`, spacer, boxCSS))
+	res, err := Layout(mustParse(t, `<html><body><div class="spacer"></div><div class="mc">`+
+		body+`</div></body></html>`), Options{
+		Width: 210, Height: fragPageH, Sheets: []*css.Stylesheet{cssSheet},
+		Background: true, PaginatedPDF: paginated,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string][]string{}
+	ops := slices.Clone(res.Ops)
+	slices.SortStableFunc(ops, func(a, b Op) int { return int(a.Y - b.Y) })
+
+	for _, op := range ops {
+		if op.Kind != OpText {
+			continue
+		}
+
+		page := 0
+		if paginated {
+			page = int(op.Y / fragPageH)
+		}
+
+		// Columns are 100pt wide and 10pt apart.
+		key := fmt.Sprintf("%d/%d", page, int(op.X/110))
+		got[key] = append(got[key], strings.TrimSpace(op.Text))
+	}
+
+	return got, res
+}
+
+// checkColumnCounts compares the number of lines in each column.
+func checkColumnCounts(t *testing.T, got map[string][]string, want map[string]int) {
+	t.Helper()
+
+	counts := map[string]int{}
+	for key, words := range got {
+		counts[key] = len(words)
+	}
+
+	if fmt.Sprint(counts) != fmt.Sprint(want) {
+		t.Fatalf("lines per column = %v, want %v (%v)", counts, want, got)
+	}
+}
+
+// Paragraphs split across the columns of a continuous canvas, as for images.
+func TestMulticolFlowSplitsParagraphsWithoutPages(t *testing.T) {
+	t.Parallel()
+
+	got, _ := heightCols(t, 0, "", flowParas(3, 8, 3), false)
+	checkColumnCounts(t, got, map[string]int{"0/0": 7, "0/1": 7})
+}
+
+// A column box of definite height splits its paragraphs, and sends what does
+// not fit into columns past the last one, on a canvas and on pages alike.
+func TestMulticolFlowDefiniteHeight(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name, style string
+		paras       []int
+		want        map[string]int
+	}{
+		{"balance", "height: 100pt", []int{3, 8, 3}, map[string]int{"0/0": 7, "0/1": 7}},
+		{"auto", "height: 100pt; column-fill: auto", []int{3, 8, 3}, map[string]int{"0/0": 10, "0/1": 4}},
+		{"overflow", "height: 50pt", []int{4, 8, 4}, map[string]int{"0/0": 5, "0/1": 5, "0/2": 5, "0/3": 1}},
+		{"one paragraph", "height: 50pt", []int{14}, map[string]int{"0/0": 5, "0/1": 5, "0/2": 4}},
+	}
+
+	for _, tc := range cases {
+		for _, paginated := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s paginated=%v", tc.name, paginated), func(t *testing.T) {
+				t.Parallel()
+				got, _ := heightCols(t, 0, tc.style, flowParas(tc.paras...), paginated)
+				checkColumnCounts(t, got, tc.want)
+			})
+		}
+	}
+}
+
+// A definite height taller than the page fragments, and only the columns that
+// use it up overflow sideways. Rules reach the end of the height.
+func TestMulticolFlowDefiniteHeightAcrossPages(t *testing.T) {
+	t.Parallel()
+
+	got, _ := heightCols(t, 100, "height: 150pt", flowParas(20, 30), true)
+	checkColumnCounts(t, got, map[string]int{
+		// Paint needs room past the last baseline, so nine lines end the page.
+		"0/0": 9, "0/1": 9,
+		"1/0": 5, "1/1": 5, "1/2": 5, "1/3": 5, "1/4": 5, "1/5": 5, "1/6": 2,
+	})
+
+	_, res := heightCols(t, 0, "height: 120pt; column-rule: 1pt solid red", flowParas(3, 3), true)
+
+	var rules []float64
+
+	for _, op := range res.Ops {
+		if op.Kind == OpLine {
+			rules = append(rules, op.H)
+		}
+	}
+
+	if len(rules) != 1 || rules[0] < 119.9 || rules[0] > 120.1 {
+		t.Fatalf("column rules = %v, want one of the box height", rules)
+	}
+}
+
+// Balancing breaks orphans and widows rather than make the columns taller, as
+// Chrome does, but never a break-inside: avoid.
+func TestMulticolFlowBalanceRelaxesWidows(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		rules string
+		want  map[string]int
+	}{
+		"widows": {"widows: 2; orphans: 2", map[string]int{"0/0": 2, "0/1": 1}},
+		"avoid":  {"break-inside: avoid", map[string]int{"0/0": 3}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			body := `<p style="white-space: pre-line; ` + tc.rules + `">w0` + "\n" + `w1` + "\n" + `w2</p>`
+			got, _ := heightCols(t, 0, "height: 100pt", body, false)
+			checkColumnCounts(t, got, tc.want)
+		})
+	}
+}

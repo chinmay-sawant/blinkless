@@ -20,6 +20,16 @@ and are not listed here.
   text.
 
 ### Fixed
+- **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
+  author `list-item` counters win over them. Alphabetic and Roman markers below 1
+  show as decimal numbers.
+- **Vertical text flows beside floats and around form controls.** A float inside
+  a `vertical-rl` or `vertical-lr` block, or a button, input, select, textarea,
+  progress or meter in it, no longer drops the block to one line per run.
+- **Column boxes with a fixed height, and column boxes on a continuous canvas
+  (image output),** split their paragraphs across the columns. Content past the
+  height goes to further columns beside the box, column rules reach its foot,
+  and balancing breaks orphans and widows before it makes the columns taller.
 - **Borders in column boxes** stay whole at column cuts, so dotted borders no
   longer lose dots or repeat at the top of the next column.
 - **Wide list markers** hang into the margin and keep their gap to the text.
@@ -31,7 +41,7 @@ and are not listed here.
   `ridge`, `inset` and `outset`, and stop at the column ends.
 - **Vertical text** flows `::before`/`::after`, inline-blocks, images and
   relative spans down the column, and draws Chinese, Japanese and Korean
-  characters upright.
+  characters upright, in the WASM drawing list too (one text entry per glyph).
 - **Chinese, Japanese and Korean line breaking** follows Chrome: between
   characters, with punctuation rules, `keep-all`, `strict` and `loose`.
 - **Vertical and sideways text sits inside its line box**, so descenders no
@@ -82,6 +92,9 @@ and are not listed here.
 - **`overflow` on a multi-column container** no longer hides every column after
   the first.
 - **The `line-clamp` ellipsis** fits inside the line.
+- **Vertical punctuation forms.** Upright vertical text draws the font's
+  `vert` glyphs (brackets, comma, full stop, long vowel mark, small kana), and
+  brackets with a form stand in a 1em cell instead of turning.
 
 ### Changed
 - **Table cells are vertically centred by default**, as in browsers: `tbody`,

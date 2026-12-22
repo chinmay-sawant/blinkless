@@ -18,10 +18,14 @@ type UprightGlyph = ilayout.UprightGlyph
 // UprightGlyphs places the glyphs of an upright run whose column baseline is
 // baseX, top is top and length down the column is length. ascent and descent
 // are in font units; advance is the horizontal advance of a rune at size.
+// placed, if given, reports a rune drawn with a vertical glyph form, such as
+// op.Font.HasVerticalForm; corner punctuation without one is moved to the
+// upper right of its cell. An upright op's Font already draws the forms.
 func UprightGlyphs(
 	text string, baseX, top, length, size float64, ascent, descent int, advance func(rune) float64,
+	placed ...func(rune) bool,
 ) []UprightGlyph {
-	return ilayout.UprightGlyphs(text, baseX, top, length, size, ascent, descent, advance)
+	return ilayout.UprightGlyphs(text, baseX, top, length, size, ascent, descent, advance, placed...)
 }
 
 // UprightCells counts the glyph cells text takes down a column.
