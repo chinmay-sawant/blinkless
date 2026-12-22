@@ -147,3 +147,71 @@ func TestIntrinsicWidthNestedMargins(t *testing.T) {
 		"float": {`<div id=t style="float:left">` + pair + `</div>`, wide(146)},
 	})
 }
+
+// A float's margin box is what is placed: its own top margin moves it down,
+// and its top and bottom margins count for later floats and content.
+func TestFloatVerticalMargins(t *testing.T) {
+	t.Parallel()
+
+	float := func(id, style string) string {
+		return `<div id=` + id + ` style="float:left;width:50px;height:20px;` + style + `"></div>`
+	}
+	root := func(content string) string { return `<div id=w style="display:flow-root">` + content + `</div>` }
+	nan := math.NaN()
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"top": {float("f", "margin-top:30px"), map[string][4]float64{"f": {0, 30, 50, 20}}},
+		"allSides": {
+			root(`<div id=f style="float:right;width:50px;height:20px;margin:30px 5px 8px 3px"></div>`),
+			map[string][4]float64{"w": {0, 0, 600, 58}, "f": {545, 30, 50, 20}},
+		},
+		"sideBySide": {
+			float("f", "margin-top:10px") + float("g", "margin-top:5px"),
+			map[string][4]float64{"f": {0, 10, 50, 20}, "g": {50, 5, 50, 20}},
+		},
+		"stacked": {
+			`<div style="width:80px">` + root(float("f", "margin:10px 0")+float("g", "margin-top:5px")) + `</div>`,
+			map[string][4]float64{"w": {0, 0, 80, 65}, "g": {0, 45, 50, 20}},
+		},
+		"negative": {
+			`<p>b</p>` + float("f", "margin-top:-10px"), map[string][4]float64{"f": {0, 10, 50, 20}},
+		},
+		"clear": {
+			float("g", "") + float("f", "clear:left;margin-top:7px"), map[string][4]float64{"f": {0, 27, 50, 20}},
+		},
+		"afterText": {
+			`<div style="width:200px">text text` + float("f", "margin-top:30px") + `</div>`,
+			map[string][4]float64{"f": {nan, 30, 50, 20}},
+		},
+	})
+}
+
+// A float that follows inline content sits on the current line when it fits,
+// and the content on both sides of it wraps around it.
+func TestFloatAfterInlineContent(t *testing.T) {
+	t.Parallel()
+
+	const (
+		ink  = `<span style="display:inline-block;width:40px;height:10px"></span>`
+		next = `<p id=b>b</p>`
+	)
+
+	line := func(float, after string) string {
+		return `<div id=w style="width:200px">` + ink + float + after + `</div>` + next
+	}
+	float := func(side string) string {
+		return `<div id=f style="float:` + side + `;width:50px;height:30px"></div>`
+	}
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"right": {line(float("right"), ""), map[string][4]float64{"f": {150, 0, 50, 30}, "w": {0, 0, 200, 20}}},
+		"left":  {line(float("left"), ""), map[string][4]float64{"f": {0, 0, 50, 30}}},
+		"textBothSides": {
+			line(float("right"), ink), map[string][4]float64{"f": {150, 0, 50, 30}, "b": {0, 20, 600, 20}},
+		},
+		"noRoom": {
+			`<div style="width:80px">text text<div id=f style="float:left;width:70px;height:20px"></div></div>`,
+			map[string][4]float64{"f": {0, 20, 70, 20}},
+		},
+	})
+}

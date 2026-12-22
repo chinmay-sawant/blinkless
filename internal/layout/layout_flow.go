@@ -641,6 +641,8 @@ func (e *engine) flowOneChild(
 		// Out-of-flow boxes join the inline run so they do not split its
 		// line. They are deferred so they paint above in-flow content.
 		run, next := collectInlineRun(children, idx, e)
+		run, next = e.hoistRunFloats(parent, children, run, next, sty, floats,
+			contentW, contentX, posY, curY+prevBottom)
 		idx = next
 
 		var found []*html.Node
@@ -1592,7 +1594,13 @@ func (e *engine) placeFloat(
 	oldMax := e.imgMaxW
 	e.setFloatImgMaxW(cstate, refW, avail)
 
-	fbox := e.build(node, avail, fixX, fromY)
+	// The margin box starts at fromY; the border box sits a top margin lower.
+	margins := floatMargins{
+		top: e.scalePt(cstate.MarginTop), right: e.scalePt(cstate.MarginRight),
+		bottom: e.scalePt(cstate.MarginBottom), left: e.scalePt(cstate.MarginLeft),
+	}
+
+	fbox := e.build(node, avail, fixX, fromY+margins.top)
 	e.imgMaxW = oldMax
 
 	if fbox == nil {
@@ -1606,14 +1614,11 @@ func (e *engine) placeFloat(
 
 	if !pinRef && cstate.Float == floatLeft && floats.hasLeft && fbox.x+fbox.w > contentX+contentW {
 		// Overflowed the pack attempt — stack below.
-		fromY = maxY(floats.leftBottom, flowY)
+		fromY = maxY(floats.leftBottom, flowY) + margins.top
 		dx, dy := contentX-fbox.x, fromY-fbox.y
 		fbox.x, fbox.y = contentX, fromY
 		e.shiftBoxOps(fbox, dx, dy)
 	}
-
-	margL := e.scalePt(cstate.MarginLeft)
-	margR := e.scalePt(cstate.MarginRight)
 
 	if pinRef && cstate.Float == floatLeft && fbox.x != packX {
 		dx := packX - fbox.x
@@ -1622,7 +1627,7 @@ func (e *engine) placeFloat(
 	}
 
 	if cstate.Float == floatRight {
-		wantX := packX + packW - fbox.w - margR
+		wantX := packX + packW - fbox.w - margins.right
 		dx := wantX - fbox.x
 		fbox.x = wantX
 		e.shiftBoxOps(fbox, dx, 0)
@@ -1631,8 +1636,8 @@ func (e *engine) placeFloat(
 	// float-offset lite: block-axis nudge before recording exclusion.
 	nudgeFloatOffset(e, fbox, *cstate)
 
-	shape := e.buildShapeOutside(*cstate, fbox, margL, margR)
-	floats.place(cstate.Float, fbox, margL, margR, shape)
+	shape := e.buildShapeOutside(*cstate, fbox, margins.left, margins.right)
+	floats.place(cstate.Float, fbox, margins, shape)
 
 	return fbox
 }

@@ -157,8 +157,8 @@ func (f *floatState) placeExclusion(
 	case wrapFlowClear:
 		// Both edges intrude: an overlapping line has zero width and the
 		// empty-line path (clearFloatBelow) drops it below the box.
-		f.placeLeft(fbox, bottom, margR)
-		f.placeRight(fbox, bottom, 0)
+		f.placeLeft(fbox, fbox.y, bottom, margR)
+		f.placeRight(fbox, fbox.y, bottom, 0)
 		f.leftShape, f.rightShape = nil, nil
 	case wrapFlowStart, wrapFlowEnd, wrapFlowBoth, wrapFlowMinimum, wrapFlowMaximum:
 		side := wrapFlowLineSide(fbox, wrapFlow, contentX, contentW)
@@ -166,11 +166,11 @@ func (f *floatState) placeExclusion(
 		if side == wrapFlowStart {
 			// Lines stay on the box's start side: the line ends at the box's
 			// left edge (a right-edge intrusion).
-			f.placeRight(fbox, bottom, 0)
+			f.placeRight(fbox, fbox.y, bottom, 0)
 			f.rightShape = nil
 		} else {
 			// Lines start after the box's right margin edge (a left-edge intrusion).
-			f.placeLeft(fbox, bottom, margR)
+			f.placeLeft(fbox, fbox.y, bottom, margR)
 			f.leftShape = nil
 		}
 	}

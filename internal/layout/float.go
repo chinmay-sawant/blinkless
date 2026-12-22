@@ -113,31 +113,34 @@ func (f *floatState) clearRight(need float64) float64 {
 }
 
 // place records a laid-out float box on the left or right side.
-// ml/mr are the floated box's horizontal margins (scaled pt); exclusion uses
-// the margin box so in-flow text clears the gap before the border (e.g.
+// m holds the floated box's margins (scaled pt); exclusion uses the margin
+// box so in-flow text and later floats clear the gap before the border (e.g.
 // float:right; margin-left:1em), instead of painting flush against the frame.
 // shape may be nil (rectangular exclusion) or a resolved shape-outside contour.
-func (f *floatState) place(side string, fbox *box, margL, margR float64, shape *shapeExclusion) {
-	bottom := fbox.y + fbox.height
+func (f *floatState) place(side string, fbox *box, m floatMargins, shape *shapeExclusion) {
+	top, bottom := fbox.y-m.top, fbox.y+fbox.height+m.bottom
 
 	switch side {
 	case floatLeft:
-		f.placeLeft(fbox, bottom, margR)
+		f.placeLeft(fbox, top, bottom, m.right)
 		f.leftShape = shape
 	case floatRight:
-		f.placeRight(fbox, bottom, margL)
+		f.placeRight(fbox, top, bottom, m.left)
 		f.rightShape = shape
 	}
 }
 
+// floatMargins are a float's used margins in points.
+type floatMargins struct{ top, right, bottom, left float64 }
+
 // placeLeft records a left float's bottom/top and the edge of its margin box.
-func (f *floatState) placeLeft(fbox *box, bottom, margR float64) {
+func (f *floatState) placeLeft(fbox *box, top, bottom, margR float64) {
 	if !f.hasLeft || bottom > f.leftBottom {
 		f.leftBottom = bottom
 	}
 
-	if !f.hasLeft || fbox.y < f.leftTop {
-		f.leftTop = fbox.y
+	if !f.hasLeft || top < f.leftTop {
+		f.leftTop = top
 	}
 
 	edge := fbox.x + fbox.w + margR
@@ -149,13 +152,13 @@ func (f *floatState) placeLeft(fbox *box, bottom, margR float64) {
 }
 
 // placeRight records a right float's bottom/top and the edge of its margin box.
-func (f *floatState) placeRight(fbox *box, bottom, margL float64) {
+func (f *floatState) placeRight(fbox *box, top, bottom, margL float64) {
 	if !f.hasRight || bottom > f.rightBottom {
 		f.rightBottom = bottom
 	}
 
-	if !f.hasRight || fbox.y < f.rightTop {
-		f.rightTop = fbox.y
+	if !f.hasRight || top < f.rightTop {
+		f.rightTop = top
 	}
 
 	edge := fbox.x - margL
