@@ -2046,7 +2046,7 @@ type flexMinKey struct {
 // min-height suggestion, folding any CSS Sizing 4 min-intrinsic-sizing
 // compressed box (root or descendant) down to its empty-box vertical chrome.
 func (e *engine) minIntrinsicFlexContentHeight(node *html.Node, style *ResolvedStyle) float64 {
-	normal := e.layoutCell(node, *style, indefiniteContentCap)
+	normal := e.layoutCell(node, style, indefiniteContentCap)
 	if minIntrinsicZeroesHeight(style) {
 		h := e.compressedMinIntrinsicHeight(style)
 		if h < normal {
@@ -2105,7 +2105,7 @@ func (e *engine) minIntrinsicDescendantHeightSavings(node *html.Node) float64 {
 			continue
 		}
 		if minIntrinsicZeroesHeight(cs) {
-			norm := e.layoutCell(child, *cs, indefiniteContentCap)
+			norm := e.layoutCell(child, cs, indefiniteContentCap)
 			chrome := e.scalePt(cs.PaddingTop) + e.scalePt(cs.PaddingBottom) +
 				e.scalePt(cs.borders().BorderTop.Width) + e.scalePt(cs.borders().BorderBottom.Width)
 			if cs.Height >= 0 {

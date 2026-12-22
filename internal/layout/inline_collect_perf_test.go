@@ -48,7 +48,8 @@ func fmtOpFields(op Op) string {
 }
 
 // TestInlineCollectParityWideTable is the golden parity gate for the inline
-// collect fast paths: op count plus first/last op fields must not move.
+// collect fast paths: op count plus first/last op fields must not move. The
+// last op sits in a one-line cell of a two-line row, centered by default.
 func TestInlineCollectParityWideTable(t *testing.T) {
 	t.Parallel()
 
@@ -69,7 +70,7 @@ func TestInlineCollectParityWideTable(t *testing.T) {
 	}
 
 	last := res.Ops[len(res.Ops)-1]
-	if got := fmtOpFields(last); got != `kind=3 x=255.744140625 y=7638.343125 w=41.361328125 h=0 size=0 text=""` {
+	if got := fmtOpFields(last); got != `kind=3 x=255.744140625 y=7645.093125 w=41.361328125 h=0 size=0 text=""` {
 		t.Fatalf("last op = %s, want golden", got)
 	}
 }

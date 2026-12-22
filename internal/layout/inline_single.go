@@ -260,8 +260,13 @@ func singleTextRunPaintOK(textStyle *ResolvedStyle) bool {
 	return true
 }
 
-// singleTextRunAlignmentOK rejects a non-baseline vertical alignment.
+// singleTextRunAlignmentOK rejects a non-baseline vertical alignment. On a
+// table cell, vertical-align places the whole content, not the text run.
 func singleTextRunAlignmentOK(textStyle *ResolvedStyle) bool {
+	if textStyle.Display == displayTableCell {
+		return true
+	}
+
 	return textStyle.inlineText().VerticalAlignShift == 0 &&
 		(textStyle.inlineText().VerticalAlign == "" || textStyle.inlineText().VerticalAlign == baselineName)
 }

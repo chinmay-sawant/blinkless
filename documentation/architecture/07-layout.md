@@ -202,7 +202,9 @@ The HTML parser inserts an implicit `tbody` when it sees `tr`, `td`, or `th` dir
 - CSS `height` on a cell or a `<tr>` is a minimum row height (`internal/layout/table_row_height.go`), kept even when the row has no ink. A cell's height includes its padding and border unless `box-sizing: border-box`. Percentages on cells and rows are not applied. A `<tr>` with a height and no cells is kept as a spacer row; other empty rows are dropped.
 - `height` on a table is a minimum border-box height. `growRowsToTableHeight` (same file) gives the surplus to body rows without a height, in proportion to their content, then to all body rows, then to header and footer rows. A percentage needs a definite containing block height.
 - The HTML `width` and `height` attributes of `table`, `td`, `th` and `height` of `tr` are presentational hints below every author rule (`internal/layout/table_hints.go`).
-- In a table with `width: auto`, a column takes the largest CSS `width` its cells give, never under its min-content width (`internal/layout/table_cell_width.go`). Percentages and spanning cells are sized from content.
+- In a table with `width: auto`, a column takes the largest CSS `width` its cells give, never under its min-content width (`internal/layout/table_cell_width.go`). A percentage takes that share of the columns, and the table grows up to the available width to fit it. Spanning cells are sized from content.
+- Cells are centred by default: the UA rules give `tbody`, `thead` and `tfoot` `vertical-align: middle`, and `tr`, `td` and `th` `inherit` (`internal/layout/style_values.go`). `valign` is a presentational hint. `vertical-align: revert` returns to these values. A cell is measured in a throwaway box so its lines carry the same strut as when painted (`internal/layout/layout_measure.go`). Vertical-writing cells are not shifted, and `display: table-cell` outside a table stays at the top.
+- A table of spacer rows alone has no columns or border spacing but has the rows' height.
 - The prepare tolerance test pins the parser side of the same shape (`internal/convert/prepare/tree_tolerance_test.go:5`, `:96-127`).
 
 ## Vertical writing

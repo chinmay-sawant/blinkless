@@ -8,10 +8,10 @@ import (
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
-// The HTML width and height attributes of tables, rows and cells are
+// The HTML width, height and valign attributes of table elements are
 // presentational hints: they enter the cascade below every author rule.
 
-// tableHintDecls returns the declarations node's size attributes stand for.
+// tableHintDecls returns the declarations node's attributes stand for.
 func tableHintDecls(node *html.Node) []css.Declaration {
 	var decls []css.Declaration
 
@@ -21,19 +21,33 @@ func tableHintDecls(node *html.Node) []css.Declaration {
 		}
 	}
 
+	valign := func() {
+		switch value := strings.ToLower(strings.TrimSpace(node.Attribute("valign"))); value {
+		case cssVerticalAlignTop, cssVerticalAlignMiddle, cssVerticalAlignBottom, baselineName:
+			decls = append(decls, css.Declaration{Prop: "vertical-align", Value: value})
+		}
+	}
+
 	switch node.Name {
-	case "table", "td", "th":
+	case "table":
 		add("width")
 		add("height")
+	case "td", "th":
+		add("width")
+		add("height")
+		valign()
 	case "tr":
 		add("height")
+		valign()
+	case "thead", "tbody", "tfoot":
+		valign()
 	}
 
 	return decls
 }
 
-// tableHintKey tells the style memo apart elements that differ only in their
-// size attributes.
+// tableHintKey tells the style memo apart elements that differ only in these
+// attributes.
 func tableHintKey(node *html.Node) string {
 	var key strings.Builder
 

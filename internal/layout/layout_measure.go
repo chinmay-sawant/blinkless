@@ -902,16 +902,19 @@ func (e *engine) measureLargestImageWidth(node *html.Node) float64 {
 }
 
 // layoutCell measures the height of a cell's content (no ops emitted).
-func (e *engine) layoutCell(n *html.Node, sty ResolvedStyle, width float64) float64 {
+func (e *engine) layoutCell(n *html.Node, sty *ResolvedStyle, width float64) float64 {
 	measure := e.noEmit
 	if measure {
 		e.beginMeasureFloats()
 	}
 
-	_, contentW := e.contentBox(0, width, &sty)
+	_, contentW := e.contentBox(0, width, sty)
 	curY := e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
-	enclose := e.pushBFCFloats(sty, 0, contentW)
-	curY = e.flowChildren(nil, n.Children, sty, contentW, 0, 0, curY)
+	enclose := e.pushBFCFloats(*sty, 0, contentW)
+	// Lines take their strut from the box they are in, so measure in a
+	// throwaway cell box, as emitCell does.
+	scratch := e.allocBox(n, sty, boxKindCell, 0, 0)
+	curY = e.flowChildrenPtr(scratch, n.Children, sty, contentW, 0, 0, curY)
 
 	if enclose && e.bfcFloats != nil {
 		curY = e.bfcFloats.extentCy(0, curY)
@@ -923,7 +926,7 @@ func (e *engine) layoutCell(n *html.Node, sty ResolvedStyle, width float64) floa
 		e.endMeasureFloats()
 	}
 
-	return e.borderBoxBottom(&sty, curY)
+	return e.borderBoxBottom(sty, curY)
 }
 
 func colSpan(n *html.Node) int {

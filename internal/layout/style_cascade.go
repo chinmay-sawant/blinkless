@@ -540,6 +540,7 @@ func cascadeRawWithInline(
 	}
 
 	applyRevertLayerRollback(wins, losers)
+	revertVerticalAlign(wins, node)
 
 	if len(wins) == 0 {
 		if ctx != nil && ctx.cascadeProps != nil {
@@ -567,6 +568,25 @@ func cascadeRawWithInline(
 	}
 
 	return out
+}
+
+// revertVerticalAlign rolls vertical-align: revert back to the user-agent
+// value, which table rows and cells rely on. Without one, the property is left
+// undeclared. Other properties have no per-property revert yet.
+func revertVerticalAlign(wins map[string]cascadeWin, node *html.Node) {
+	const prop = "vertical-align"
+
+	if win, ok := wins[prop]; !ok || resetValue(win.value) != resetRevert {
+		return
+	}
+
+	delete(wins, prop)
+
+	for _, d := range uaRulesForNode(node) {
+		if d.Prop == prop {
+			wins[prop] = cascadeWin{value: d.Value, order: cascadeUAOrder}
+		}
+	}
 }
 
 // cascadePseudoRaw returns the winning declarations for a generated
@@ -1734,6 +1754,15 @@ func applyStyleProp(
 	effectiveValue := value
 	if effectiveProp != prop {
 		effectiveValue = remapWebkitValue(prop, value)
+	}
+
+	// vertical-align is not inherited on its own, so the keyword copies here.
+	// Table rows and cells rely on it for their user-agent default.
+	if effectiveProp == "vertical-align" && hasParent && strings.EqualFold(strings.TrimSpace(effectiveValue), inheritKeyword) {
+		style.editInlineText().VerticalAlign = parent.inlineText().VerticalAlign
+		style.editInlineText().VerticalAlignShift = parent.inlineText().VerticalAlignShift
+
+		return
 	}
 
 	for _, group := range styleGroups {
