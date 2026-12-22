@@ -143,9 +143,9 @@ func newStripLines(ops []Op, top, height, lineH float64, orphans, widows int) st
 		}
 
 		row := strip.lineOf(&ops[i], top, lineH)
-		tall := ops[i].H
-		if tall <= 0 {
-			tall = lineH
+		tall := lineH
+		if ops[i].H > 0 {
+			tall = lineBoxBelow(&ops[i])
 		}
 
 		strip.reach[row] = max(strip.reach[row], ops[i].Y-top+tall)

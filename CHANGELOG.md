@@ -36,6 +36,7 @@ and are not listed here.
 - **Form controls:** a closed `<select>` shows the selected option and an arrow,
   `multiple` and `size` show a list box, textarea placeholders paint, and
   placeholders are grey.
+- Multi-column boxes crossing pages keep every line box that fits the page, as Chrome does, instead of one line fewer.
 - **Column boxes:** `max-height` alone sends content into extra columns,
   `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
   no longer balances a lone paragraph in image output, and it splits a
