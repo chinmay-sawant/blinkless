@@ -61,6 +61,11 @@ Fixes text colour alpha, table margins and several margin-collapsing cases, and 
 
 ## Diff stat by extension
 
-X
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 26 | 971 | 256 |
+| `.md` | 2 | 79 | 0 |
+| `.txt` | 1 | 4 | 4 |
+| **Total** | **29** | **1054** | **260** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
