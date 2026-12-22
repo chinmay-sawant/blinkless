@@ -41,6 +41,15 @@ func (e *engine) backgroundPaintEnabled(sty *ResolvedStyle) bool {
 func (e *engine) appendBackgroundImage(
 	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64,
 ) []Op {
+	return e.appendBackgroundImageWithin(dst, sty, posX, posY, width, height,
+		clipRect{x: posX, y: posY, w: width, h: height})
+}
+
+// appendBackgroundImageWithin lays the layers out for the box, as
+// appendBackgroundImage does, but paints no further than limit.
+func (e *engine) appendBackgroundImageWithin(
+	dst []Op, sty *ResolvedStyle, posX, posY, width, height float64, limit clipRect,
+) []Op {
 	if sty == nil || !e.backgroundPaintEnabled(sty) || width <= 0 || height <= 0 || sty.background().BackgroundImage == "" {
 		return dst
 	}
@@ -66,7 +75,10 @@ func (e *engine) appendBackgroundImage(
 	if clipW <= 0 || clipH <= 0 {
 		clipX, clipY, clipW, clipH = posX, posY, width, height
 	}
-	clip := clipRect{x: clipX, y: clipY, w: clipW, h: clipH}
+	clip := intersectClip(clipRect{x: clipX, y: clipY, w: clipW, h: clipH}, limit)
+	if clip.empty() {
+		return dst
+	}
 
 	// A clip-path shape on the same element keeps scroll behavior: its mask is
 	// baked against the element box at layout time and cannot follow a page
