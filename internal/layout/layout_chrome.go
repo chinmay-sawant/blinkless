@@ -653,6 +653,10 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 			RadiusTopLeft: radii[0], RadiusTopRight: radii[1], RadiusBottomRight: radii[2], RadiusBottomLeft: radii[3],
 		}
 
+		if e.isCanvasLayerBox(boxNode) {
+			bgOp.detachExtra().CanvasFill = true
+		}
+
 		bgClip := sty.background().BackgroundClip
 		if backgroundClipIsPaddingBox(bgClip) || backgroundClipIsContentBox(bgClip) {
 			cx, cy, cw, ch := resolveBackgroundClipBox(sty, posX, posY, width, height)
