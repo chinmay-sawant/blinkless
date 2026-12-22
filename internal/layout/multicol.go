@@ -450,11 +450,20 @@ func (e *engine) flowMulticolSegment(
 	definiteH := resolveContentHeight(&style, e)
 	padTop := e.scalePt(style.PaddingTop) + e.scalePt(style.borders().BorderTop.Width)
 
-	// Several boxes, images or floats on pages fragment as one block flow.
-	if nCols > 1 && paginated && e.opts.Height > 0 && definiteH < 0 &&
-		style.columns().ColumnHeight < 0 && e.multicolFlows(items) {
-		used, handled := e.placeMulticolFlow(parent, nodes, style, nCols, colW, gap, contentX, yPos, curY, pageH,
-			balance, hasMore, edges)
+	// Several boxes, images or floats, and any content of a definite height,
+	// fragment as one block flow.
+	if nCols > 1 && e.multicolFlowsSegment(style, items, balance, paginated, definiteH) {
+		flowPageH, left := pageH, math.Inf(1)
+		if !paginated {
+			flowPageH = 1e12
+		}
+
+		if definiteH >= 0 {
+			left = max(definiteH-(curY-padTop), 0)
+		}
+
+		used, handled := e.placeMulticolFlow(parent, nodes, style, nCols, colW, gap, contentX, yPos, curY, flowPageH,
+			left, balance, hasMore, edges)
 		if handled {
 			return curY + used
 		}

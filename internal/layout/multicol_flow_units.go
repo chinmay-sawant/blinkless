@@ -76,11 +76,12 @@ func (e *engine) multicolFlowUnits(strip *box, opsStart int, top, height float64
 	}
 
 	// The margin under the last child stays inside the column box.
-	units[len(units)-1].bottom = max(units[len(units)-1].bottom, top+height)
+	tail := max(top+height-units[len(units)-1].bottom, 0)
+	units[len(units)-1].bottom += tail
 
 	e.applyBreakRules(units, boxes)
 
-	return flowStrip{top: top, units: units}
+	return flowStrip{top: top, units: units, tail: tail}
 }
 
 // multicolMonolithic reports a box that no column break may cut.
@@ -175,9 +176,10 @@ func (e *engine) flowRowUnits(rows []flowRow) []flowUnit {
 
 		for i, row := range lines {
 			lineTop := estimate(row) - shift
+			held := i > 0 && (i < orphans || len(lines)-i < widows)
 			units = append(units, flowUnit{
 				top: lineTop, bottom: lineTop + row.lineH, reach: max(row.reach, lineTop+row.lineH), lines: 1,
-				keep: i > 0 && (i < orphans || len(lines)-i < widows),
+				keep: held, soft: held,
 			})
 		}
 	}
@@ -231,7 +233,7 @@ func (e *engine) applyBreakRules(units []flowUnit, boxes []*box) {
 
 		if rules.PageBreakInside == avoidKeyword || rules.PageBreakInside == avoidColumnValue {
 			for i := first + 1; i < end; i++ {
-				units[i].keep = true
+				units[i].keep, units[i].soft = true, false
 			}
 		}
 
@@ -241,7 +243,7 @@ func (e *engine) applyBreakRules(units []flowUnit, boxes []*box) {
 				units[first].forced = true
 				units[first].lead = max(e.scalePt(b.style.MarginTop), 0)
 			case avoidKeyword, avoidColumnValue:
-				units[first].keep = true
+				units[first].keep, units[first].soft = true, false
 			}
 		}
 
@@ -250,7 +252,7 @@ func (e *engine) applyBreakRules(units []flowUnit, boxes []*box) {
 			case pageBreakAlways:
 				units[end].forced = true
 			case avoidKeyword, avoidColumnValue:
-				units[end].keep = true
+				units[end].keep, units[end].soft = true, false
 			}
 		}
 	}

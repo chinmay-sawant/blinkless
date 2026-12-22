@@ -6,7 +6,7 @@ import (
 )
 
 // A lone block of text between column-span:all elements is balanced across the
-// columns line by line, as Chrome does. A boxed one stays whole.
+// columns line by line, as Chrome does, border and all.
 func TestMulticolBalancesLoneTextBlock(t *testing.T) {
 	t.Parallel()
 
@@ -19,7 +19,7 @@ func TestMulticolBalancesLoneTextBlock(t *testing.T) {
 		"paragraph":  {`<p style="margin:0">` + words + `</p>`, 2},
 		"bare text":  {words, 2},
 		"inline tag": {`<p style="margin:0"><b>` + words + `</b></p>`, 2},
-		"boxed":      {`<p style="margin:0;border:1px solid">` + words + `</p>`, 1},
+		"boxed":      {`<p style="margin:0;border:1px solid">` + words + `</p>`, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
