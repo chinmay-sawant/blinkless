@@ -20,6 +20,10 @@ and are not listed here.
   text.
 
 ### Fixed
+- **Column boxes:** `max-height` alone sends content into extra columns,
+  `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
+  no longer balances a lone paragraph in image output, and it splits a
+  paragraph, breaking widows, rather than move it whole.
 - **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
   author `list-item` counters win over them. Alphabetic and Roman markers below 1
   show as decimal numbers.

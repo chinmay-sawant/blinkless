@@ -27,6 +27,10 @@ type flowUnit struct {
 	keep, forced, soft bool
 	// lines counts the text lines merged into the unit.
 	lines int
+	// line is the unit's place in its paragraph; widow marks a keep that
+	// only widows ask for.
+	line  int
+	widow bool
 	// lead is the margin kept above the unit after a forced break.
 	lead float64
 }
@@ -38,7 +42,8 @@ type flowStrip struct {
 	// tail is the margin under the last child, counted in the last unit.
 	tail float64
 	// relax lets a column with no other break ignore orphans and widows.
-	relax bool
+	// splitWidows breaks widows rather than move a whole paragraph on.
+	relax, splitWidows bool
 }
 
 // trimmed drops the margin under the last child, which the foot of a column of
@@ -80,6 +85,13 @@ func (s flowStrip) fill(first int, height, capH float64, force bool) int {
 
 	for cut := end; cut > first; cut-- {
 		if !s.units[cut].keep {
+			// Chrome 143 with column-fill: auto: if the only break left is
+			// before the paragraph, though its orphans fit here, it splits
+			// the paragraph and leaves too few widows.
+			if last := s.units[end]; s.splitWidows && last.widow && last.soft && cut <= end-last.line {
+				return end
+			}
+
 			return cut
 		}
 	}
@@ -147,6 +159,7 @@ func (s flowStrip) balanced(first, nCols int, limit, capH float64) ([]int, bool)
 func (s flowStrip) plan(nCols int, firstH, pageH, left float64, force, balance bool) [][]int {
 	var pages [][]int
 
+	s.splitWidows = !balance
 	first, capH := 0, firstH
 
 	for first < len(s.units) {
@@ -181,6 +194,67 @@ func (s flowStrip) plan(nCols int, firstH, pageH, left float64, force, balance b
 	return pages
 }
 
+// rows cuts the strip into rows of columns of height rowH (Multicol-2
+// column-height and column-wrap). Only the last row balances: the earlier
+// ones cannot hold the rest, so they fill.
+func (s flowStrip) rows(nCols int, rowH float64, balance bool) [][]int {
+	var rows [][]int
+
+	s.splitWidows = !balance
+
+	for first := 0; first < len(s.units); {
+		var ends []int
+
+		done := false
+		if balance {
+			ends, done = s.balanced(first, nCols, rowH, math.Inf(1))
+		}
+
+		if !done {
+			ends = s.trimmed().columns(first, nCols, rowH, math.Inf(1), true)
+		}
+
+		rows = append(rows, ends)
+		first = ends[len(ends)-1]
+	}
+
+	return rows
+}
+
+// flowShape is the height rules of the column box.
+type flowShape struct {
+	// stretch carries the last columns down to the end of the height.
+	stretch bool
+	// rowH is the height of a row of columns, 0 without rows.
+	rowH, rowGap float64
+}
+
+// bandTops places the pages, or rows of columns, of a strip that starts at
+// top. A row that would cross a page edge starts on the next page.
+func (f flowShape) bandTops(count int, top, pageH float64) []float64 {
+	tops := make([]float64, count)
+	boundary := (math.Floor(top/pageH+1e-9) + 1) * pageH
+
+	for i, next := 0, top; i < count; i++ {
+		switch {
+		case f.rowH > 0:
+			pageTop := math.Floor(next/pageH+1e-9) * pageH
+			if next+f.rowH > pageTop+pageH+1e-6 && next > pageTop+1e-6 {
+				next = pageTop + pageH
+			}
+
+			tops[i] = next
+			next += f.rowH + f.rowGap
+		case i == 0:
+			tops[i] = top
+		default:
+			tops[i] = boundary + float64(i-1)*pageH
+		}
+	}
+
+	return tops
+}
+
 // multicolFlows reports whether a segment is fragmented as a block flow. A
 // single run of text keeps the line based paths, unless it holds images or
 // floats, which those cannot cut.
@@ -207,21 +281,25 @@ func (e *engine) multicolHasReplaced(node *html.Node) bool {
 }
 
 // multicolFlowsSegment reports whether a segment takes the block flow path.
-// Rows of columns (column-height, column-wrap) keep the older paths, and so do
-// empty boxes on a continuous canvas or in a definite height: there are no
-// lines to split.
+// A lone run of text in rows of columns keeps the older path, and so do empty
+// boxes on a continuous canvas or in a definite height: there are no lines to
+// split.
 func (e *engine) multicolFlowsSegment(
-	style ResolvedStyle, items []multicolItem, balance, paginated bool, definiteH float64,
+	style ResolvedStyle, items []multicolItem, paginated bool, definiteH float64,
 ) bool {
 	switch {
 	case style.columns().ColumnHeight >= 0:
-		return false
+		return e.multicolFlows(items) && e.multicolHasText(items)
 	case definiteH >= 0:
-		return (balance || !columnWrapCreatesRows(style)) && e.multicolHasText(items)
+		return e.multicolHasText(items)
 	case paginated:
 		return e.multicolFlows(items)
 	default:
-		return e.multicolFlows(items) && e.multicolHasText(items)
+		// column-fill: auto with no height fills the first column, which the
+		// line strip of a lone paragraph cannot do: it always balances.
+		fillsFirst := style.columns().ColumnFill == overflowAuto
+
+		return (e.multicolFlows(items) || fillsFirst) && e.multicolHasText(items)
 	}
 }
 
@@ -244,7 +322,7 @@ func (e *engine) multicolHasText(items []multicolItem) bool {
 // when not even the first units fit on this one.
 func (e *engine) placeMulticolFlow(
 	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int, colW, gap, contentX, yPos, curY, pageH float64,
-	left float64, balance, hasMore bool, edges columnRuleLineEdges,
+	left float64, balance, hasMore bool, shape flowShape, edges columnRuleLineEdges,
 ) (float64, bool) {
 	skipped := 0.0
 
@@ -254,7 +332,7 @@ func (e *engine) placeMulticolFlow(
 		canSnap := skipped == 0 && absTop > pageTop+1e-6
 		used, handled, needSnap := e.fragmentMulticolFlow(parent, nodes, style, nCols, colW, gap,
 			contentX, yPos, curY+skipped, pageTop+pageH-absTop, pageH, max(left-skipped, 0),
-			balance, canSnap, hasMore, edges)
+			balance, canSnap, hasMore, shape, edges)
 
 		if !needSnap {
 			return skipped + used, handled
@@ -271,7 +349,7 @@ func (e *engine) placeMulticolFlow(
 func (e *engine) fragmentMulticolFlow(
 	parent *box, nodes []*html.Node, style ResolvedStyle, nCols int,
 	colW, gap, contentX, yPos, curY, firstH, pageH, left float64,
-	balance, canPageSnap, hasMore bool, edges columnRuleLineEdges,
+	balance, canPageSnap, hasMore bool, shape flowShape, edges columnRuleLineEdges,
 ) (used float64, handled, needSnap bool) {
 	bmark, smark := e.markBoxes(), e.markStyles()
 	opsStart, chromeStart := len(e.ops), len(e.deferredChrome)
@@ -305,7 +383,13 @@ func (e *engine) fragmentMulticolFlow(
 		return 0, false, false
 	}
 
-	pages := flow.plan(nCols, firstH, pageH, left, !canPageSnap, balance || hasMore)
+	var pages [][]int
+	if shape.rowH > 0 {
+		pages = flow.rows(nCols, shape.rowH, balance || hasMore)
+	} else {
+		pages = flow.plan(nCols, firstH, pageH, left, !canPageSnap, balance || hasMore)
+	}
+
 	if len(pages[0]) == 0 {
 		discard()
 
@@ -315,17 +399,11 @@ func (e *engine) fragmentMulticolFlow(
 	// Each column: where it starts in the strip and where it goes.
 	var cols []flowColumn
 
-	boundary := (math.Floor(top/pageH+1e-9) + 1) * pageH
 	heights := make([]float64, len(pages))
-	pageTops := make([]float64, len(pages))
+	pageTops := shape.bandTops(len(pages), top, pageH)
 	first := 0
 
 	for p, ends := range pages {
-		pageTops[p] = top
-		if p > 0 {
-			pageTops[p] = boundary + float64(p-1)*pageH
-		}
-
 		for col, end := range ends {
 			from, to := flow.start(first), flow.units[first].bottom
 			for _, unit := range flow.units[first:end] {
@@ -343,7 +421,13 @@ func (e *engine) fragmentMulticolFlow(
 	last := len(pages) - 1
 	// The last columns of a definite height reach down to its end, and so do
 	// their rules. Content before a spanner keeps its own height.
-	if !hasMore && !math.IsInf(left, 1) {
+	switch {
+	case shape.rowH > 0:
+		// Every row keeps its height, however little is in it.
+		for p := range heights {
+			heights[p] = shape.rowH
+		}
+	case !hasMore && shape.stretch:
 		avail, rest := firstH, left
 		for range last {
 			rest = max(rest-avail, 0)
@@ -373,7 +457,7 @@ func (e *engine) fragmentMulticolFlow(
 		}
 
 		ruleH := heights[p]
-		if p < last {
+		if p < last && shape.rowH <= 0 {
 			ruleH = pageTops[p+1] - pageTops[p]
 			if p == 0 {
 				ruleH = firstH
