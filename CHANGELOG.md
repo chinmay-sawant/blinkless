@@ -23,6 +23,9 @@ and are not listed here.
 - **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
   author `list-item` counters win over them. Alphabetic and Roman markers below 1
   show as decimal numbers.
+- **Vertical text flows beside floats and around form controls.** A float inside
+  a `vertical-rl` or `vertical-lr` block, or a button, input, select, textarea,
+  progress or meter in it, no longer drops the block to one line per run.
 - **Borders in column boxes** stay whole at column cuts, so dotted borders no
   longer lose dots or repeat at the top of the next column.
 - **Wide list markers** hang into the margin and keep their gap to the text.

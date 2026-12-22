@@ -10,9 +10,10 @@ import (
 // Vertical text columns. A vertical-rl or vertical-lr block whose content is
 // rotated text is broken into lines with the horizontal line breaker, using
 // the box height as the line width. Each line is then painted as one column:
-// right to left for vertical-rl, left to right for vertical-lr. Content this
-// path does not cover (form controls, floats, upright glyphs, RTL) keeps the
-// one-line-per-run path.
+// right to left for vertical-rl, left to right for vertical-lr. Floats shorten
+// the columns beside them (inline_vertical_float.go). Content this path does
+// not cover (upright glyphs without CJK, ruby, RTL) keeps the one-line-per-run
+// path.
 
 // unboundedLineLimit is the line length when nothing limits a column.
 const unboundedLineLimit = 1e12
@@ -23,6 +24,8 @@ type verticalColumn struct {
 	width    float64 // horizontal size of the column (the line height)
 	length   float64 // sum of the run advances, down the column
 	baseline float64 // line baseline measured from the line top
+	start    float64 // inline offset left by a start float
+	off      float64 // block offset from the block-start side
 }
 
 // verticalColumnSet is a broken vertical block. origStyle maps the horizontal
@@ -31,10 +34,13 @@ type verticalColumnSet struct {
 	columns   []verticalColumn
 	origStyle map[*ResolvedStyle]*ResolvedStyle
 	items     []inlineItem
+	floats    []verticalFloat
+	placed    []placedFloat
+	width     float64 // block extent of the columns and floats
 }
 
 // verticalFlowEligible reports whether the children of a vertical block are
-// all rotated text, directly or inside inline elements, and atomic boxes.
+// all rotated text, directly or inside inline elements, atomic boxes and floats.
 func (e *engine) verticalFlowEligible(nodes []*html.Node, block *ResolvedStyle) bool {
 	if block == nil || !isVerticalWritingMode(block.positioning().WritingMode) ||
 		block.positioning().Direction == cssDirectionRTL ||
@@ -82,7 +88,7 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 		return true, false
 	}
 
-	if style.Display == cssDisplayNone || node.Name == "br" {
+	if style.Display == cssDisplayNone || node.Name == "br" || isVerticalFloat(node, style) {
 		return true, false
 	}
 
@@ -106,6 +112,11 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 	}
 
 	return true, hasText
+}
+
+// isVerticalFloat reports a float the column path places.
+func isVerticalFloat(node *html.Node, style *ResolvedStyle) bool {
+	return isFlowFloat(node, style) && !isOutOfFlowNode(node, style)
 }
 
 // verticalInlineBox reports an inline box whose content joins the column.
@@ -143,6 +154,8 @@ func (e *engine) collectVerticalItems(
 		if node.Type == html.ElementNode {
 			switch {
 			case style.Display == cssDisplayNone:
+			case isVerticalFloat(node, style):
+				set.floats = append(set.floats, verticalFloat{node: node, style: style, at: len(set.items)})
 			case node.Name == "br":
 				set.items = append(set.items, inlineItem{forceBreak: true})
 			case verticalAtomic(node, style):
@@ -218,18 +231,33 @@ func columnMeasureStyle(style *ResolvedStyle) *ResolvedStyle {
 }
 
 // breakVerticalColumns breaks the text under nodes into columns of at most
-// limit. Call verticalFlowEligible first.
-func (e *engine) breakVerticalColumns(nodes []*html.Node, block *ResolvedStyle, limit float64) verticalColumnSet {
+// limit, around the floats. avail is the width a float may take. Call
+// verticalFlowEligible first.
+func (e *engine) breakVerticalColumns(
+	nodes []*html.Node, block *ResolvedStyle, limit, avail float64,
+) verticalColumnSet {
 	set := verticalColumnSet{origStyle: map[*ResolvedStyle]*ResolvedStyle{}}
 	e.collectVerticalItems(nodes, &set, map[*ResolvedStyle]*ResolvedStyle{})
 
-	items := squeezeInlineSpaces(set.items)
+	items := squeezeVerticalItems(set.items, set.floats)
+	for _, float := range set.floats {
+		set.placed = append(set.placed, e.buildVerticalFloat(float, avail))
+	}
+
+	if len(set.placed) > 0 && block.Height < 0 && block.HeightPercent < 0 && e.flowCB.verticalLimit <= 0 {
+		limit = min(limit, verticalMaxContent(items, set.placed))
+	}
+
 	strut := horizontalMeasureStyle(block)
 	stream := newInlineStream(items)
+	floats := newFloatState(0, limit)
+	placed, off := 0, 0.0
 
 	for stream.more() {
+		start, room := floats.exclusion(0, limit, 0, off)
+		saved := stream.snapshot()
 		line, _, _, _ := e.packInlineLineStream(
-			&stream, nil, false, 0, limit, 0, 0, limit, nil, nil, true, false,
+			&stream, nil, false, 0, room, 0, 0, room, nil, nil, true, false,
 		)
 
 		broke := stream.more() && stream.peek().forceBreak
@@ -237,12 +265,54 @@ func (e *engine) breakVerticalColumns(nodes []*html.Node, block *ResolvedStyle, 
 			stream.pop()
 		}
 
+		// A float met on this column starts here when it fits after the text
+		// before it; the column is then packed again beside it.
+		if placed < len(set.placed) && stream.srcIdx >= set.floats[placed].at &&
+			(stream.srcIdx > set.floats[placed].at || len(stream.pending) == 0) {
+			ahead := len(line) - (stream.srcIdx - set.floats[placed].at)
+			if broke {
+				ahead++
+			}
+
+			used := 0.0
+			for i := range max(min(ahead, len(line)), 0) {
+				used += line[i].marginL + line[i].w + line[i].marginR
+			}
+
+			if used == 0 || used+set.placed[placed].length <= room+floatEdgeEpsilon {
+				placeVerticalFloat(&floats, &set.placed[placed], off, limit)
+				placed++
+				stream = saved
+
+				continue
+			}
+		}
+
+		if room < limit && !broke && (len(line) == 0 || len(line) == 1 && line[0].w > room+floatEdgeEpsilon) {
+			// No room beside the floats for the next word: move past them.
+			stream, off = saved, nextFloatEnd(&floats, off)
+
+			continue
+		}
+
 		if len(line) == 0 && !broke && stream.more() {
 			// One unbreakable run longer than the column: still paint it.
 			line = append(line, stream.pop())
 		}
 
-		set.columns = append(set.columns, e.measureVerticalColumn(line, strut, len(set.columns) == 0))
+		col := e.measureVerticalColumn(line, strut, len(set.columns) == 0)
+		col.start, col.off = start, off
+		off += col.width
+		set.columns = append(set.columns, col)
+		set.width = max(set.width, off)
+	}
+
+	for ; placed < len(set.placed); placed++ {
+		placeVerticalFloat(&floats, &set.placed[placed], off, limit)
+	}
+
+	for i := range set.placed {
+		set.width = max(set.width, set.placed[i].off+set.placed[i].size)
 	}
 
 	return set
@@ -270,15 +340,6 @@ func (e *engine) measureVerticalColumn(line []inlineItem, strut *ResolvedStyle, 
 	}
 
 	return col
-}
-
-func (set *verticalColumnSet) totalWidth() float64 {
-	total := 0.0
-	for i := range set.columns {
-		total += set.columns[i].width
-	}
-
-	return total
 }
 
 // verticalLineLimit is the longest column a vertical block may have: its own
@@ -324,12 +385,16 @@ func (e *engine) verticalColumnsWidth(node *html.Node, style *ResolvedStyle) (fl
 	e.noEmit = true
 	// Nested boxes wrap at this block's height, as they do when laid out.
 	previous := e.setCellVerticalLimit(style)
-	set := e.breakVerticalColumns(nodes, style, e.verticalLineLimit(style))
+	avail := e.opts.Width
+	if avail <= 0 {
+		avail = unboundedLineLimit
+	}
+	set := e.breakVerticalColumns(nodes, style, e.verticalLineLimit(style), avail)
 	e.ops, e.noEmit, e.flowCB = e.ops[:start], was, previous
 	e.resetBoxes(boxes)
 	e.resetStyles(styles)
 
-	return set.totalWidth(), true
+	return set.width, true
 }
 
 // layoutVerticalColumns paints a vertical block's text as columns and returns
@@ -343,12 +408,11 @@ func (e *engine) layoutVerticalColumns(
 		return 0, false
 	}
 
-	if x, w := e.lineBounds(floats, nil, contentX, contentW, lineY); x != contentX || w != contentW {
-		return 0, false
-	}
+	// Floats outside the block narrow the room its columns have.
+	contentX, contentW = e.lineBounds(floats, nil, contentX, contentW, lineY)
 
 	block := boxNode.style
-	set := e.breakVerticalColumns(nodes, block, e.verticalLineLimit(block))
+	set := e.breakVerticalColumns(nodes, block, e.verticalLineLimit(block), contentW)
 	if len(set.columns) == 0 {
 		return 0, true
 	}
@@ -360,9 +424,9 @@ func (e *engine) layoutVerticalColumns(
 	case rightToLeft:
 		colX += contentW
 	case block.TextAlign == fxCenter:
-		colX += (contentW - set.totalWidth()) / two
+		colX += (contentW - set.width) / two
 	case block.TextAlign == floatRight:
-		colX += contentW - set.totalWidth()
+		colX += contentW - set.width
 	}
 
 	// A block is at least one line height tall, as the one-line path was. An
@@ -372,7 +436,11 @@ func (e *engine) layoutVerticalColumns(
 		height = 0
 	}
 	for i := range set.columns {
-		height = max(height, set.columns[i].length)
+		height = max(height, set.columns[i].start+set.columns[i].length)
+	}
+
+	for i := range set.placed {
+		height = max(height, set.placed[i].pos+set.placed[i].length)
 	}
 
 	// sideways-lr columns start at the foot of the box.
@@ -383,18 +451,29 @@ func (e *engine) layoutVerticalColumns(
 		foot = lineY + e.verticalLineLimit(block)
 	}
 
+	// across is the left edge of a box off from the block-start side.
+	across := func(off, width float64) float64 {
+		if rightToLeft {
+			return colX - off - width
+		}
+
+		return colX + off
+	}
+
+	for i := range set.placed {
+		float := &set.placed[i]
+
+		posY := lineY + float.pos
+		if block.positioning().WritingMode == writingModeSidewaysLR {
+			posY = foot - float.pos - float.length
+		}
+
+		e.moveVerticalFloat(boxNode, float, across(float.off, float.size), posY)
+	}
+
 	for i := range set.columns {
 		col := &set.columns[i]
-
-		if rightToLeft {
-			colX -= col.width
-		}
-
-		e.emitVerticalColumn(boxNode, col, set.origStyle, colX, lineY, foot)
-
-		if !rightToLeft {
-			colX += col.width
-		}
+		e.emitVerticalColumn(boxNode, col, set.origStyle, across(col.off, col.width), lineY, foot)
 	}
 
 	return height, true
@@ -407,7 +486,7 @@ func (e *engine) emitVerticalColumn(
 	boxNode *box, col *verticalColumn, origStyle map[*ResolvedStyle]*ResolvedStyle, colX, top, foot float64,
 ) {
 	upward := boxNode.style.positioning().WritingMode == writingModeSidewaysLR
-	posY := top
+	posY := top + col.start
 	baseX := rotatedBaselineX(boxNode.style, colX, col.width, col.baseline)
 
 	for i := range col.items {
