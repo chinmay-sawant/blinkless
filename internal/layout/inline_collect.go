@@ -989,8 +989,10 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty *ResolvedStyle, cbW floa
 		return defaultCheckboxSize(e, *sty) + e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 	}
 
-	if fieldW, ok := e.fieldSizingContentWidth(nodeN, sty); ok {
-		return fieldW + e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
+	if width, ok := e.controlContentWidth(nodeN, sty); ok {
+		return width + e.scalePt(sty.PaddingLeft) + e.scalePt(sty.PaddingRight) +
+			e.scalePt(sty.borders().BorderLeft.Width) + e.scalePt(sty.borders().BorderRight.Width) +
+			e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 	}
 
 	if isSizeContainer(sty) || containsSize(sty) {

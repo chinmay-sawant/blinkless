@@ -23,6 +23,19 @@ const (
 	balanceMinWidthFactor = 0.8
 )
 
+// itemHang is the trailing advance of an item that may hang past a line end.
+type itemHang func(*inlineItem) float64
+
+// hangOf applies the optional hang function the dry-run packers take, so they
+// break where packInlineLineStream does.
+func hangOf(item *inlineItem, hang []itemHang) float64 {
+	if len(hang) == 0 {
+		return 0
+	}
+
+	return hang[0](item)
+}
+
 // balanceLineWidth returns the line-break width for text-wrap-style: balance,
 // or 0 when balancing does not apply.
 //
@@ -46,8 +59,8 @@ const (
 // engine does not copy.
 //
 // contentW and the returned width are engine points.
-func balanceLineWidth(items []inlineItem, contentW, epsilon float64) float64 {
-	normalLines, widthSum, ok := balanceBaseLines(items, contentW, epsilon)
+func balanceLineWidth(items []inlineItem, contentW, epsilon float64, hang ...itemHang) float64 {
+	normalLines, widthSum, ok := balanceBaseLines(items, contentW, epsilon, hang...)
 	if !ok {
 		return 0
 	}
@@ -62,7 +75,7 @@ func balanceLineWidth(items []inlineItem, contentW, epsilon float64) float64 {
 	for lower+epsilon < upper {
 		middle := (upper + lower) / inlineHalfDivisor
 
-		if lines, _, fits := countInlineLines(items, middle); fits && lines <= normalLines {
+		if lines, _, fits := countInlineLines(items, middle, hang...); fits && lines <= normalLines {
 			upper = middle
 		} else {
 			lower = middle
@@ -81,12 +94,14 @@ func balanceLineWidth(items []inlineItem, contentW, epsilon float64) float64 {
 // normal line count between two and six. Indented blocks are excluded by
 // balanceCanApply before this runs. It is split from balanceLineWidth to keep
 // both functions under the cyclomatic limit.
-func balanceBaseLines(items []inlineItem, contentW, epsilon float64) (int, float64, bool) {
+func balanceBaseLines(
+	items []inlineItem, contentW, epsilon float64, hang ...itemHang,
+) (int, float64, bool) {
 	if contentW <= 0 || epsilon <= 0 {
 		return 0, 0, false
 	}
 
-	lines, widthSum, ok := countInlineLines(items, contentW)
+	lines, widthSum, ok := countInlineLines(items, contentW, hang...)
 	if !ok || lines < minBalanceLines || lines > maxBalanceLines {
 		return 0, 0, false
 	}
@@ -109,7 +124,8 @@ func balanceCanApply(floats *floatState, clampLimit int, blockStyle *ResolvedSty
 // balanceSegmentWidth is the balanced break width for the forced-break
 // segment starting at idx.
 func (e *engine) balanceSegmentWidth(items []inlineItem, idx int, contentW float64) float64 {
-	return balanceLineWidth(items[idx:inlineSegmentEnd(items, idx)], contentW, pxToPt(1)*e.scale)
+	return balanceLineWidth(items[idx:inlineSegmentEnd(items, idx)], contentW, pxToPt(1)*e.scale,
+		e.hangingSpaceWidth)
 }
 
 // prettyCanApply reports whether a block's paragraphs may use pretty
@@ -157,12 +173,12 @@ type prettyLineStat struct {
 // orphan without adding lines.
 //
 // contentW and the returned width are engine points.
-func prettyLineWidth(items []inlineItem, contentW, epsilon float64) float64 {
+func prettyLineWidth(items []inlineItem, contentW, epsilon float64, hang ...itemHang) float64 {
 	if contentW <= 0 || epsilon <= 0 {
 		return 0
 	}
 
-	normalLines, ok := prettyPackLines(items, contentW)
+	normalLines, ok := prettyPackLines(items, contentW, hang...)
 	if !ok || len(normalLines) < minBalanceLines {
 		return 0
 	}
@@ -172,7 +188,7 @@ func prettyLineWidth(items []inlineItem, contentW, epsilon float64) float64 {
 	}
 
 	for width := contentW - epsilon; width > 0; width -= epsilon {
-		candidate, ok := prettyPackLines(items, width)
+		candidate, ok := prettyPackLines(items, width, hang...)
 		if !ok || len(candidate) != len(normalLines) {
 			continue
 		}
@@ -193,7 +209,7 @@ func prettyTailOK(last prettyLineStat) bool {
 // prettyPackLines packs items greedily at the given width and returns one
 // stat per line. ok is false when the width cannot hold an item whole or
 // the items contain a forced break, matching countInlineLines.
-func prettyPackLines(items []inlineItem, width float64) ([]prettyLineStat, bool) {
+func prettyPackLines(items []inlineItem, width float64, hang ...itemHang) ([]prettyLineStat, bool) {
 	var lines []prettyLineStat
 
 	adv := 0.0
@@ -212,11 +228,11 @@ func prettyPackLines(items []inlineItem, width float64) ([]prettyLineStat, bool)
 
 		itemW := item.marginL + item.w + item.marginR
 
-		if adv > 0 && adv+itemW > width+1e-6 {
+		if adv > 0 && adv+itemW-hangOf(&item, hang) > width+1e-6 {
 			flush()
 		}
 
-		if adv == 0 && itemW > width+1e-6 {
+		if adv == 0 && itemW-hangOf(&item, hang) > width+1e-6 {
 			return nil, false
 		}
 
@@ -263,12 +279,12 @@ func avoidShortTailOK(last prettyLineStat) bool {
 // Chrome 143.0.7499.40 avoids the orphan without adding lines.
 //
 // contentW and the returned width are engine points.
-func avoidShortLineWidth(items []inlineItem, contentW, epsilon float64) float64 {
+func avoidShortLineWidth(items []inlineItem, contentW, epsilon float64, hang ...itemHang) float64 {
 	if contentW <= 0 || epsilon <= 0 {
 		return 0
 	}
 
-	normalLines, ok := prettyPackLines(items, contentW)
+	normalLines, ok := prettyPackLines(items, contentW, hang...)
 	if !ok || len(normalLines) < minBalanceLines {
 		return 0
 	}
@@ -278,7 +294,7 @@ func avoidShortLineWidth(items []inlineItem, contentW, epsilon float64) float64 
 	}
 
 	for width := contentW - epsilon; width > 0; width -= epsilon {
-		candidate, ok := prettyPackLines(items, width)
+		candidate, ok := prettyPackLines(items, width, hang...)
 		if !ok || len(candidate) != len(normalLines) {
 			continue
 		}
@@ -310,7 +326,7 @@ func inlineSegmentEnd(items []inlineItem, start int) int {
 // cannot hold an item whole or the items contain a forced break: the dry run
 // does not model hyphenation, overflow splitting, or `<br>` segments, so
 // balancing must not apply.
-func countInlineLines(items []inlineItem, width float64) (int, float64, bool) {
+func countInlineLines(items []inlineItem, width float64, hang ...itemHang) (int, float64, bool) {
 	lines := 0
 	widthSum := 0.0
 
@@ -326,11 +342,11 @@ func countInlineLines(items []inlineItem, width float64) (int, float64, bool) {
 			}
 
 			itemW := item.marginL + item.w + item.marginR
-			if adv > 0 && adv+itemW > lineW+1e-6 {
+			if adv > 0 && adv+itemW-hangOf(&item, hang) > lineW+1e-6 {
 				break
 			}
 
-			if adv == 0 && itemW > lineW+1e-6 {
+			if adv == 0 && itemW-hangOf(&item, hang) > lineW+1e-6 {
 				return 0, 0, false
 			}
 

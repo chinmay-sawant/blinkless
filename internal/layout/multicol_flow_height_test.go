@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -122,6 +123,118 @@ func TestMulticolFlowDefiniteHeightAcrossPages(t *testing.T) {
 
 	if len(rules) != 1 || rules[0] < 119.9 || rules[0] > 120.1 {
 		t.Fatalf("column rules = %v, want one of the box height", rules)
+	}
+}
+
+// max-height alone caps the columns as Chrome does: more lines than fit go
+// into further columns, and a box that does not reach it keeps its own height.
+func TestMulticolFlowMaxHeight(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name, style string
+		lines       int
+		want        map[string]int
+	}{
+		{"overflow", "max-height: 30pt", 10, map[string]int{"0/0": 3, "0/1": 3, "0/2": 3, "0/3": 1}},
+		{"auto", "max-height: 30pt; column-fill: auto", 4, map[string]int{"0/0": 3, "0/1": 1}},
+		{"border-box", "max-height: 40pt; padding: 5pt 0; box-sizing: border-box", 8, map[string]int{"0/0": 3, "0/1": 3, "0/2": 2}},
+		{"under", "max-height: 80pt", 4, map[string]int{"0/0": 2, "0/1": 2}},
+	}
+
+	for _, tc := range cases {
+		for _, paginated := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s paginated=%v", tc.name, paginated), func(t *testing.T) {
+				t.Parallel()
+				got, _ := heightCols(t, 0, tc.style, flowParas(tc.lines), paginated)
+				checkColumnCounts(t, got, tc.want)
+			})
+		}
+	}
+
+	_, res := heightCols(t, 0, "max-height: 80pt; column-fill: auto; column-rule: 1pt solid red", flowParas(3), true)
+	for _, op := range res.Ops {
+		if op.Kind == OpLine && op.H > 30.1 {
+			t.Fatalf("column rule = %v, want the content height", op.H)
+		}
+	}
+}
+
+// column-fill: auto with no height keeps a lone paragraph in the first column
+// of an image, as Chrome 143 does.
+func TestMulticolFlowAutoFillLoneParagraph(t *testing.T) {
+	t.Parallel()
+
+	got, _ := heightCols(t, 0, "column-fill: auto", flowParas(6), false)
+	checkColumnCounts(t, got, map[string]int{"0/0": 6})
+}
+
+// With column-fill: auto a paragraph whose orphans fit splits and breaks
+// widows rather than move whole, unless an earlier line break satisfies both.
+func TestMulticolFlowAutoFillSplitsWidows(t *testing.T) {
+	t.Parallel()
+
+	for name, tc := range map[string]struct {
+		lines, height int
+		want          map[string]int
+	}{
+		"2+1": {3, 30, map[string]int{"0/0": 3, "0/1": 1}},
+		"2+2": {4, 40, map[string]int{"0/0": 3, "0/1": 2}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			box := fmt.Sprintf("height: %dpt; column-fill: auto", tc.height)
+			para := `<p style="white-space: pre-line; orphans: 2; widows: 2">` +
+				strings.Repeat("g\n", tc.lines) + `</p>`
+			got, _ := heightCols(t, 0, box, flowParas(1)+para, true)
+			checkColumnCounts(t, got, tc.want)
+		})
+	}
+}
+
+// column-height and column-wrap rows split paragraphs (Multicol 2; Chrome 143
+// does not support either). Only the last row balances.
+func TestMulticolFlowRows(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name, style string
+		want        map[string]int
+		lastRowY    float64
+	}{
+		{"balance", "column-height: 30pt", map[string]int{"0/0": 8, "0/1": 7}, 60},
+		{"row gap", "column-height: 30pt; row-gap: 5pt", map[string]int{"0/0": 8, "0/1": 7}, 70},
+		{"auto", "column-height: 30pt; column-fill: auto", map[string]int{"0/0": 9, "0/1": 6}, 60},
+		{"wrap", "height: 30pt; column-wrap: wrap", map[string]int{"0/0": 8, "0/1": 7}, 60},
+		{
+			"nowrap", "column-height: 30pt; column-wrap: nowrap",
+			map[string]int{"0/0": 3, "0/1": 3, "0/2": 3, "0/3": 3, "0/4": 3}, 0,
+		},
+	}
+
+	for _, tc := range cases {
+		for _, paginated := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s paginated=%v", tc.name, paginated), func(t *testing.T) {
+				t.Parallel()
+				got, res := heightCols(t, 0, tc.style, flowParas(4, 8, 3), paginated)
+				checkColumnCounts(t, got, tc.want)
+
+				top, lastRow := math.Inf(1), 0.0
+
+				for _, op := range res.Ops {
+					if op.Kind == OpText {
+						top = min(top, op.Y)
+						if strings.TrimSpace(op.Text) == "w012" {
+							lastRow = op.Y
+						}
+					}
+				}
+
+				if tc.lastRowY > 0 && math.Abs(lastRow-top-tc.lastRowY) > 0.5 {
+					t.Fatalf("third row starts %v below the first, want %v", lastRow-top, tc.lastRowY)
+				}
+			})
+		}
 	}
 }
 

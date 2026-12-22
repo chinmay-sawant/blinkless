@@ -10,6 +10,10 @@ and are not listed here.
 ## Unreleased
 
 ### Added
+- **Vertical text:** floats follow `shape-outside`, upright Latin
+  (`text-orientation: upright`) breaks into columns, vertical punctuation forms
+  follow `lang` and `font-language-override`, and
+  `font-feature-settings: "vert" 0` turns them off.
 - **WOFF2 with CFF (OTTO) outlines** loads; outlines are converted to TrueType.
 - **Network WOFF2 `@font-face` sources are accepted**, under the same load policy
   and limits as other fonts. This relaxes an earlier security restriction.
@@ -20,6 +24,16 @@ and are not listed here.
   text.
 
 ### Fixed
+- **Column boxes:** `max-height` alone sends content into extra columns,
+  `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
+  no longer balances a lone paragraph in image output, and it splits a
+  paragraph, breaking widows, rather than move it whole.
+- **List items wrapped in other elements** keep their list's numbering,
+  `counter(list-item)` and `counters()` print the marker's number and take a
+  counter style, and `decimal-leading-zero` pads with a zero.
+- **A line no longer wraps one word early.** The space after a line's last word
+  hangs past the edge, as in Chrome, instead of counting against the width.
+- Text inputs, textareas, range sliders and button, submit and reset inputs with no authored size get Chrome's intrinsic size; submit and reset show their default label; range, progress and meter paint a track with Chrome's colors. Controls in vertical text keep authored padding, borders and min/max sizes on their physical sides.
 - **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
   author `list-item` counters win over them. Alphabetic and Roman markers below 1
   show as decimal numbers.

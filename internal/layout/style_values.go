@@ -1730,7 +1730,7 @@ var uaDecls = map[string][]css.Declaration{
 	},
 	"meter": {
 		{Prop: "display", Value: "inline-block"},
-		{Prop: "width", Value: "10em"},
+		{Prop: "width", Value: "5em"},
 		{Prop: "height", Value: "1em"},
 	},
 	"progress": {

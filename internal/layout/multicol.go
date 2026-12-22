@@ -308,11 +308,51 @@ func clampMulticolHeight(curY float64, style ResolvedStyle, eng *engine) float64
 		curY = eng.scalePt(style.geometry().MinHeight)
 	}
 
-	if style.geometry().MaxHeight >= 0 && curY > eng.scalePt(style.geometry().MaxHeight) {
-		curY = eng.scalePt(style.geometry().MaxHeight)
+	vChrome := 0.0
+	if style.geometry().BoxSizing != borderBox {
+		vChrome = style.verticalChrome(eng)
 	}
 
-	return curY
+	return eng.clampBlockMaxHeight(&style, curY, eng.containingBlockHeight(), vChrome)
+}
+
+// multicolFlowShape gives the rows of a column box. column-height sets their
+// height; column-wrap: wrap without it repeats the definite height.
+func (e *engine) multicolFlowShape(style ResolvedStyle, definiteH, pageH float64) flowShape {
+	shape := flowShape{stretch: definiteH >= 0}
+	if !columnWrapCreatesRows(style) {
+		return shape
+	}
+
+	rowH := definiteH
+	if style.columns().ColumnHeight >= 0 {
+		rowH = e.scalePt(style.columns().ColumnHeight)
+	}
+
+	if rowH > 0 {
+		shape.rowH, shape.rowGap = min(rowH, pageH), e.scalePt(style.flex().RowGap)
+	}
+
+	return shape
+}
+
+// multicolMaxContentHeight is the content height max-height allows, or -1.
+func (e *engine) multicolMaxContentHeight(style *ResolvedStyle) float64 {
+	const unlimited = 1e12
+
+	vChrome := 0.0
+	if style.geometry().BoxSizing == borderBox {
+		vChrome = -style.verticalChrome(e)
+	}
+
+	// With no chrome added the clamp returns the authored limit, which holds
+	// the chrome already under border-box.
+	limit := e.clampBlockMaxHeight(style, unlimited, e.containingBlockHeight(), 0)
+	if limit >= unlimited {
+		return -1
+	}
+
+	return max(limit+vChrome, 0)
 }
 
 // multicolGap returns the used column-gap for a multicol container.
@@ -448,22 +488,38 @@ func (e *engine) flowMulticolSegment(
 
 	balance := style.columns().ColumnFill != overflowAuto
 	definiteH := resolveContentHeight(&style, e)
+	// max-height without a height limits the columns, not the box itself.
+	maxH := -1.0
+	if definiteH < 0 {
+		maxH = e.multicolMaxContentHeight(&style)
+	}
+
 	padTop := e.scalePt(style.PaddingTop) + e.scalePt(style.borders().BorderTop.Width)
 
 	// Several boxes, images or floats, and any content of a definite height,
 	// fragment as one block flow.
-	if nCols > 1 && e.multicolFlowsSegment(style, items, balance, paginated, definiteH) {
+	limitH := max(definiteH, maxH)
+	if nCols > 1 && e.multicolFlowsSegment(style, items, paginated, limitH) {
 		flowPageH, left := pageH, math.Inf(1)
 		if !paginated {
 			flowPageH = 1e12
 		}
 
-		if definiteH >= 0 {
-			left = max(definiteH-(curY-padTop), 0)
+		if limitH >= 0 {
+			left = max(limitH-(curY-padTop), 0)
+		}
+
+		// Only a definite height stretches the last columns down to its end.
+		shape := e.multicolFlowShape(style, definiteH, flowPageH)
+		if shape.rowH <= 0 && style.columns().ColumnHeight >= 0 {
+			// column-wrap: nowrap. Columns of that height run on sideways.
+			if colH := e.scalePt(style.columns().ColumnHeight); colH > 0 {
+				left, shape.stretch = min(left, colH), true
+			}
 		}
 
 		used, handled := e.placeMulticolFlow(parent, nodes, style, nCols, colW, gap, contentX, yPos, curY, flowPageH,
-			left, balance, hasMore, edges)
+			left, balance, hasMore, shape, edges)
 		if handled {
 			return curY + used
 		}

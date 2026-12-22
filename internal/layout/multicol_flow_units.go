@@ -179,7 +179,7 @@ func (e *engine) flowRowUnits(rows []flowRow) []flowUnit {
 			held := i > 0 && (i < orphans || len(lines)-i < widows)
 			units = append(units, flowUnit{
 				top: lineTop, bottom: lineTop + row.lineH, reach: max(row.reach, lineTop+row.lineH), lines: 1,
-				keep: held, soft: held,
+				keep: held, soft: held, line: i, widow: held && i >= orphans,
 			})
 		}
 	}

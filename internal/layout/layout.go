@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -870,14 +869,14 @@ type engine struct {
 	pseudoContentCache map[pseudoContentKey]pseudoContentEntry
 	// pseudoBoxes memoizes the generated box of each pseudo-element.
 	pseudoBoxes map[pseudoContentKey]*html.Node
-	// contentEnvCache memoizes the counter/quote environment per (target
-	// element, pseudo-element) for one Layout run. Resolving a counter()
-	// walks the document from the root, so without the memo every row of
-	// a counter-numbered list rewalks the same prefix per probe although
-	// the cascade and the tree are fixed for the run. Entries are
-	// canonical: callers receive a clone because evaluation mutates
-	// quote depth.
-	contentEnvCache map[contentEnvKey]*contentEnv
+	// counterCache memoizes the list item numbers, and the counter/quote
+	// environment per (target element, pseudo-element), for one Layout run.
+	// Resolving a counter() walks the document from the root, so without
+	// the memo every row of a counter-numbered list rewalks the same
+	// prefix per probe although the cascade and the tree are fixed for the
+	// run. Environments are canonical: callers receive a clone because
+	// evaluation mutates quote depth.
+	counterCache counterCaches
 	// flexMinBypass disables the column flex auto-minimum memo. Tests only:
 	// an unexported copy of Options.flexMinBypass that proves cached and
 	// uncached layouts produce identical output.
@@ -1079,7 +1078,7 @@ func (e *engine) releaseScratch() {
 	e.blockIntrinsicDeltaOrder = nil
 	e.pseudoContentCache = nil
 	e.pseudoBoxes = nil
-	e.contentEnvCache = nil
+	e.counterCache = counterCaches{}
 	e.svgInlineCache = nil
 	e.containers = nil
 	e.bfcFloats = nil
@@ -2111,7 +2110,7 @@ func isTableDisplay(d string) bool {
 func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX, posY float64) *box {
 	boxNode := e.allocBox(node, e.stylePtr(node), boxKindBlock, posX, posY)
 	boxStyle := style
-	w, margL := resolveBlockWidth(e, node, boxStyle, availW)
+	w, margL := resolveBlockWidth(e, node, e.controlSizedStyle(node, boxStyle), availW)
 	boxNode.w = w
 
 	boxNode.x = posX + margL
@@ -2131,10 +2130,6 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 
 	if chkWidget {
 		curY = applyCheckboxAutoSize(e, *style, boxNode, curY)
-	}
-
-	if fieldW, ok := e.fieldSizingContentWidth(node, style); ok {
-		boxNode.w = fieldW
 	}
 
 	previousCB, _ := e.setFlowCB(style)
@@ -2195,81 +2190,6 @@ func (e *engine) finishBlockWritingAndMarker(
 	}
 
 	return curY
-}
-
-func (e *engine) paintValueWidget(node *html.Node, style ResolvedStyle, leftX, topY, width, height float64) {
-	minValue, maxValue := 0.0, 1.0
-	if node.Name == htmlMeter {
-		minValue = widgetNumber(node.Attribute("min"), 0)
-		maxValue = widgetNumber(node.Attribute("max"), 1)
-	}
-
-	if maxValue <= minValue {
-		return
-	}
-
-	value := widgetNumber(node.Attribute("value"), minValue)
-
-	ratio := (value - minValue) / (maxValue - minValue)
-	if ratio < 0 {
-		ratio = 0
-	} else if ratio > 1 {
-		ratio = 1
-	}
-
-	contentX, contentW := e.contentBox(leftX, width, &style)
-	contentY := topY + e.scalePt(style.borders().BorderTop.Width) + e.scalePt(style.PaddingTop)
-
-	contentH := height - e.scalePt(style.borders().BorderTop.Width+style.borders().BorderBottom.Width) -
-		e.scalePt(style.PaddingTop+style.PaddingBottom)
-	if contentW <= 0 || contentH <= 0 || ratio <= 0 {
-		return
-	}
-
-	// Native progress/meter fill: CSS accent-color, then an authored
-	// background, then the widget default. Custom properties participate
-	// only after they resolve into those properties (e.g. accent-color:
-	// var(--token)); inherited document tokens are not scanned here.
-	color := widgetValueColor(node.Name, style)
-
-	const indicatorRatio = 0.3
-
-	indicatorH := e.scalePt(style.FontSize) * indicatorRatio
-	if indicatorH <= 0 || indicatorH > contentH {
-		indicatorH = contentH
-	}
-
-	indicatorY := contentY + (contentH-indicatorH)/two
-
-	e.add(Op{
-		Kind: OpFillRect, X: contentX, Y: indicatorY, W: contentW * ratio, H: indicatorH,
-		R: color[0], G: color[1], B: color[2], Alpha: 1,
-		Radius: usedBorderRadius(style, contentW*ratio, indicatorH),
-	})
-}
-
-func widgetValueColor(tag string, style ResolvedStyle) [3]float64 {
-	if style.content().AccentColorSet {
-		return style.content().AccentColor
-	}
-
-	if tag == htmlMeter {
-		return style.Color
-	}
-
-	if tag == htmlInput {
-		return [3]float64{0, 0.46, 1}
-	}
-
-	return [3]float64{0, 0.5, 0}
-}
-
-func widgetNumber(raw string, fallback float64) float64 {
-	if value, err := strconv.ParseFloat(raw, 64); err == nil {
-		return value
-	}
-
-	return fallback
 }
 
 // closedDetailsChildren implements the print-time disclosure rule: a closed

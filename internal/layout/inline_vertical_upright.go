@@ -11,7 +11,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	ot "github.com/go-text/typesetting/font/opentype"
+
 	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
+	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
 // Values the horizontal measuring copy of a vertical style carries in its
@@ -113,7 +116,12 @@ func (e *engine) uprightAdjustment(text string, sty *ResolvedStyle, primary *pdf
 			}
 		}
 
-		if mode == measureColumnMixed && !isUprightRune(face, r) {
+		formFace := face
+		if !verticalFormsOn(sty) {
+			formFace = nil
+		}
+
+		if mode == measureColumnMixed && !isUprightRune(formFace, r) {
 			continue
 		}
 
@@ -126,6 +134,75 @@ func (e *engine) uprightAdjustment(text string, sty *ResolvedStyle, primary *pdf
 	}
 
 	return total
+}
+
+// verticalFormsOn reports that font-feature-settings leaves vert on.
+func verticalFormsOn(style *ResolvedStyle) bool {
+	settings := style.font().FontFeatureSettings
+	if !strings.Contains(settings, `vert`) {
+		return true
+	}
+
+	on := true
+	for _, feature := range pdf.ParseFontFeatureSettings(settings) {
+		if feature.Tag == ot.MustNewTag("vert") {
+			on = feature.Value != 0
+		}
+	}
+
+	return on
+}
+
+// verticalLangSys is the OpenType language system tag of node's text:
+// font-language-override, else the nearest lang attribute. "" is the default.
+func verticalLangSys(node *html.Node, style *ResolvedStyle) string {
+	if tag := style.font().FontLanguageOverride; tag != "" && tag != fontVariantNormal {
+		return (tag + "    ")[:4]
+	}
+
+	for ; node != nil; node = node.Parent {
+		if node.Type != html.ElementNode {
+			continue
+		}
+
+		lang := node.Attribute("xml:lang")
+		if lang == "" {
+			lang = node.Attribute("lang")
+		}
+
+		if lang != "" {
+			return langSysOf(lang)
+		}
+	}
+
+	return ""
+}
+
+// langSysOf maps the CJK and Vietnamese lang values to their OpenType tags.
+func langSysOf(lang string) string {
+	parts := strings.Split(strings.ToLower(strings.ReplaceAll(lang, "_", "-")), "-")
+
+	switch parts[0] {
+	case "ja":
+		return "JAN "
+	case "ko":
+		return "KOR "
+	case "vi":
+		return "VIT "
+	case "zh":
+		for _, part := range parts[1:] {
+			switch part {
+			case "hk", "mo":
+				return "ZHH "
+			case "hant", "tw":
+				return "ZHT "
+			}
+		}
+
+		return "ZHS "
+	}
+
+	return ""
 }
 
 // columnRun is a face run of one orientation in a column.
@@ -143,6 +220,11 @@ func (e *engine) orientColumnRuns(flat *ResolvedStyle, runs []faceRun) []columnR
 	for _, run := range runs {
 		start, upright := 0, false
 
+		face := run.face
+		if !verticalFormsOn(flat) {
+			face = nil // Brackets then have no vertical form and turn.
+		}
+
 		cut := func(end int) {
 			part := run
 			if start > 0 || end < len(run.text) {
@@ -157,7 +239,7 @@ func (e *engine) orientColumnRuns(flat *ResolvedStyle, runs []faceRun) []columnR
 		}
 
 		for at, r := range run.text {
-			stands := mode == measureColumnUpright || mode == measureColumnMixed && isUprightRune(run.face, r)
+			stands := mode == measureColumnUpright || mode == measureColumnMixed && isUprightRune(face, r)
 
 			switch {
 			case at == 0:
@@ -175,8 +257,11 @@ func (e *engine) orientColumnRuns(flat *ResolvedStyle, runs []faceRun) []columnR
 }
 
 // markUprightRuns turns the text ops of an upright run into column runs that
-// the painter stands up glyph by glyph.
-func markUprightRuns(ops []Op, length float64) {
+// the painter stands up glyph by glyph, drawn with the vertical forms of
+// langSys unless style turns vert off.
+func markUprightRuns(ops []Op, length float64, style *ResolvedStyle, langSys string) {
+	forms := verticalFormsOn(style)
+
 	for i := range ops {
 		if ops[i].Kind != OpText {
 			continue
@@ -185,7 +270,10 @@ func markUprightRuns(ops []Op, length float64) {
 		ops[i].RotateDeg = float32(writingModeRotate(writingModeVerticalRL))
 		ops[i].W = length
 		ops[i].detachExtra().UprightText = true
-		ops[i].Font = ops[i].Font.Vertical()
+
+		if forms {
+			ops[i].Font = ops[i].Font.VerticalFor(langSys)
+		}
 	}
 }
 

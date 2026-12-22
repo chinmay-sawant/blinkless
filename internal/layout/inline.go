@@ -401,7 +401,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 		if prettyEligible && atSegStart {
 			seg := stream.segmentFrom(nil)
-			prettyW = prettyLineWidth(seg, contentW, pxToPt(1)*e.scale)
+			prettyW = prettyLineWidth(seg, contentW, pxToPt(1)*e.scale, e.hangingSpaceWidth)
 		}
 
 		// Pack width: a balanced or pretty segment re-breaks at the narrowed
@@ -431,7 +431,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 			if avoidSplitCount != stream.splits {
 				avoidSplitCount = stream.splits
 				avoidW = avoidShortLineWidth(
-					stream.segmentFrom(avoidSegPrefix), contentW, pxToPt(1)*e.scale,
+					stream.segmentFrom(avoidSegPrefix), contentW, pxToPt(1)*e.scale, e.hangingSpaceWidth,
 				)
 			}
 
@@ -721,7 +721,7 @@ func (e *engine) breakOverflowItem(
 		return nil
 	}
 
-	adv := item.marginL + item.w + item.marginR
+	adv := item.marginL + item.w + item.marginR - e.hangingSpaceWidth(&item)
 	// Nothing to do when the whole item fits on this line.
 	if adv <= remainW+inlineFitEpsilon {
 		return nil

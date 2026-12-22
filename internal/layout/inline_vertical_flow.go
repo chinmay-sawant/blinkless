@@ -12,8 +12,7 @@ import (
 // the box height as the line width. Each line is then painted as one column:
 // right to left for vertical-rl, left to right for vertical-lr. Floats shorten
 // the columns beside them (inline_vertical_float.go). Content this path does
-// not cover (upright glyphs without CJK, ruby, RTL) keeps the one-line-per-run
-// path.
+// not cover (text-combine-upright, ruby, RTL) keeps the one-line-per-run path.
 
 // unboundedLineLimit is the line length when nothing limits a column.
 const unboundedLineLimit = 1e12
@@ -29,10 +28,12 @@ type verticalColumn struct {
 }
 
 // verticalColumnSet is a broken vertical block. origStyle maps the horizontal
-// measuring copy of each style back to the vertical style it paints with.
+// measuring copy of each style back to the vertical style it paints with, and
+// langSys to the OpenType language system of its text.
 type verticalColumnSet struct {
 	columns   []verticalColumn
 	origStyle map[*ResolvedStyle]*ResolvedStyle
+	langSys   map[*ResolvedStyle]string
 	items     []inlineItem
 	floats    []verticalFloat
 	placed    []placedFloat
@@ -62,12 +63,11 @@ func (e *engine) verticalFlowEligible(nodes []*html.Node, block *ResolvedStyle) 
 	return hasText
 }
 
-// columnText reports a run the column path can paint: turned, or CJK standing
-// under text-orientation: upright. text-combine-upright cells and upright text
-// with no CJK keep the one-line path.
+// columnText reports a run the column path can paint: turned, or standing
+// under text-orientation: upright. text-combine-upright cells keep the one-line
+// path.
 func columnText(style *ResolvedStyle, text string) bool {
-	return inlineRunRotation(style, text) != 0 ||
-		columnMeasureMode(style) == measureColumnUpright && hasCJKBreakRune(text)
+	return inlineRunRotation(style, text) != 0 || columnMeasureMode(style) == measureColumnUpright
 }
 
 // verticalNodeEligible reports whether node fits the column path, and whether
@@ -143,10 +143,17 @@ func (e *engine) verticalInlineElement(node *html.Node, style *ResolvedStyle) bo
 		(e.pseudoContent(node, pseudoBefore) == "" && e.pseudoContent(node, pseudoAfter) == "")
 }
 
+// columnStyleKey identifies one measuring style: text of one style and
+// language system.
+type columnStyleKey struct {
+	style   *ResolvedStyle
+	langSys string
+}
+
 // collectVerticalItems flattens nodes into word items measured along the
 // column, using horizontal copies of the styles.
 func (e *engine) collectVerticalItems(
-	nodes []*html.Node, set *verticalColumnSet, copies map[*ResolvedStyle]*ResolvedStyle,
+	nodes []*html.Node, set *verticalColumnSet, copies map[columnStyleKey]*ResolvedStyle,
 ) {
 	for _, node := range nodes {
 		style := e.stylePtr(node)
@@ -175,11 +182,14 @@ func (e *engine) collectVerticalItems(
 			continue
 		}
 
-		flat := copies[style]
+		key := columnStyleKey{style: style, langSys: verticalLangSys(node, style)}
+
+		flat := copies[key]
 		if flat == nil {
 			flat = columnMeasureStyle(style)
-			copies[style] = flat
+			copies[key] = flat
 			set.origStyle[flat] = style
+			set.langSys[flat] = key.langSys
 		}
 
 		switch flat.WhiteSpace {
@@ -236,8 +246,8 @@ func columnMeasureStyle(style *ResolvedStyle) *ResolvedStyle {
 func (e *engine) breakVerticalColumns(
 	nodes []*html.Node, block *ResolvedStyle, limit, avail float64,
 ) verticalColumnSet {
-	set := verticalColumnSet{origStyle: map[*ResolvedStyle]*ResolvedStyle{}}
-	e.collectVerticalItems(nodes, &set, map[*ResolvedStyle]*ResolvedStyle{})
+	set := verticalColumnSet{origStyle: map[*ResolvedStyle]*ResolvedStyle{}, langSys: map[*ResolvedStyle]string{}}
+	e.collectVerticalItems(nodes, &set, map[columnStyleKey]*ResolvedStyle{})
 
 	items := squeezeVerticalItems(set.items, set.floats)
 	for _, float := range set.floats {
@@ -251,6 +261,9 @@ func (e *engine) breakVerticalColumns(
 	strut := horizontalMeasureStyle(block)
 	stream := newInlineStream(items)
 	floats := newFloatState(0, limit)
+	// A shape-outside contour is sampled across the whole column.
+	floats.band = e.lineHeightOf(block) * e.scale
+	mode := block.positioning().WritingMode
 	placed, off := 0, 0.0
 
 	for stream.more() {
@@ -280,7 +293,7 @@ func (e *engine) breakVerticalColumns(
 			}
 
 			if used == 0 || used+set.placed[placed].length <= room+floatEdgeEpsilon {
-				placeVerticalFloat(&floats, &set.placed[placed], off, limit)
+				e.placeVerticalFloat(&floats, &set.placed[placed], mode, off, limit)
 				placed++
 				stream = saved
 
@@ -288,9 +301,15 @@ func (e *engine) breakVerticalColumns(
 			}
 		}
 
-		if room < limit && !broke && (len(line) == 0 || len(line) == 1 && line[0].w > room+floatEdgeEpsilon) {
+		if room < limit && !broke && (len(line) == 0 || len(line) == 1 && line[0].w-e.hangingSpaceWidth(&line[0]) > room+floatEdgeEpsilon) {
 			// No room beside the floats for the next word: move past them.
-			stream, off = saved, nextFloatEnd(&floats, off)
+			next := nextFloatEnd(&floats, off)
+			// A contour may leave room a column further on.
+			if (floats.leftShape != nil || floats.rightShape != nil) && floats.band > 0 {
+				next = min(next, off+floats.band)
+			}
+
+			stream, off = saved, next
 
 			continue
 		}
@@ -308,7 +327,7 @@ func (e *engine) breakVerticalColumns(
 	}
 
 	for ; placed < len(set.placed); placed++ {
-		placeVerticalFloat(&floats, &set.placed[placed], off, limit)
+		e.placeVerticalFloat(&floats, &set.placed[placed], mode, off, limit)
 	}
 
 	for i := range set.placed {
@@ -473,7 +492,7 @@ func (e *engine) layoutVerticalColumns(
 
 	for i := range set.columns {
 		col := &set.columns[i]
-		e.emitVerticalColumn(boxNode, col, set.origStyle, across(col.off, col.width), lineY, foot)
+		e.emitVerticalColumn(boxNode, col, &set, across(col.off, col.width), lineY, foot)
 	}
 
 	return height, true
@@ -483,7 +502,7 @@ func (e *engine) layoutVerticalColumns(
 // down to foot, or from foot up for sideways-lr. The runs share the column's
 // baseline.
 func (e *engine) emitVerticalColumn(
-	boxNode *box, col *verticalColumn, origStyle map[*ResolvedStyle]*ResolvedStyle, colX, top, foot float64,
+	boxNode *box, col *verticalColumn, set *verticalColumnSet, colX, top, foot float64,
 ) {
 	upward := boxNode.style.positioning().WritingMode == writingModeSidewaysLR
 	posY := top + col.start
@@ -510,7 +529,7 @@ func (e *engine) emitVerticalColumn(
 		}
 
 		flat := item.style
-		if style, ok := origStyle[item.style]; ok {
+		if style, ok := set.origStyle[item.style]; ok {
 			item.style = style
 		}
 
@@ -546,7 +565,7 @@ func (e *engine) emitVerticalColumn(
 				}
 
 				start := len(e.ops)
-				e.emitVerticalRun(&item, run, baseX, runTop, size, ascent, descent)
+				e.emitVerticalRun(&item, run, set.langSys[flat], baseX, runTop, size, ascent, descent)
 				e.shiftInlineRelative(item.style, start, false)
 			}
 
@@ -559,7 +578,7 @@ func (e *engine) emitVerticalColumn(
 // link rectangle and decoration lines turned to run along the column. baseX is
 // the run's baseline.
 func (e *engine) emitVerticalRun(
-	item *inlineItem, run columnRun, baseX, posY, size, ascent, descent float64,
+	item *inlineItem, run columnRun, langSys string, baseX, posY, size, ascent, descent float64,
 ) {
 	style := item.style
 	// glyphTops is the x direction of the glyph tops.
@@ -574,7 +593,7 @@ func (e *engine) emitVerticalRun(
 	e.emitInlineTextRun(item, run.faceRun, baseX, posY, size, ascent, descent)
 
 	if run.upright {
-		markUprightRuns(e.ops[start:], run.w)
+		markUprightRuns(e.ops[start:], run.w, style, langSys)
 	}
 
 	color, restore := e.decorationPaint(style, style.Color)

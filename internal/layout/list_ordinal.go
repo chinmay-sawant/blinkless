@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,50 +11,163 @@ import (
 // listItemCounterName is the CSS Lists 3 counter that numbers list markers.
 const listItemCounterName = "list-item"
 
-// listItemIndex is the number a list item's marker shows. It walks the
-// sibling items in order, starting from the HTML hints (<ol start>,
-// <ol reversed>, <li value>). Author counter-reset, counter-set and
-// counter-increment on the list-item counter win over those hints.
-//
-// ponytail: O(siblings) per marker, as before; cache per parent if very long
-// lists show up in profiles.
+// listItemIndex is the number a list item's marker shows: the value of the
+// list-item counter at that item, the same number counter(list-item) prints.
+// One walk numbers the whole document, so long lists stay linear.
 func (e *engine) listItemIndex(node *html.Node) int {
 	if node == nil || node.Parent == nil {
 		return 1
 	}
 
-	value, step := e.listStart(node.Parent)
+	root := documentRoot(node)
+	if e.counterCache.ordinalRoot != root {
+		e.counterCache.ordinalRoot = root
+		e.counterCache.ordinals = make(map[*html.Node]int)
+		e.numberListItems(root, newCounterMap())
+	}
 
-	for _, child := range node.Parent.Children {
-		if !e.isListItem(child) {
-			continue
-		}
-
-		if reset, ok := listCounterValue(e.counterResetSpec(nil, child)); ok {
-			value = reset
-		}
-
-		increment := step
-		if spec, ok := listCounterSum(e.counterIncrementSpec(nil, child)); ok {
-			increment = spec
-		}
-
-		value += increment
-
-		if attr, ok := parseHTMLInteger(child.Attribute("value")); ok && strings.EqualFold(child.Name, "li") {
-			value = attr
-		}
-
-		if set, ok := listCounterValue(e.counterSetSpec(nil, child)); ok {
-			value = set
-		}
-
-		if child == node {
-			return value
-		}
+	if value, ok := e.counterCache.ordinals[node]; ok {
+		return value
 	}
 
 	return 1
+}
+
+// numberListItems records the list-item counter value of every list item.
+func (e *engine) numberListItems(node *html.Node, counters *counterMap) {
+	var pushes []string
+
+	isElement := node.Type == html.ElementNode
+	depth := len(counters.listSteps)
+
+	if isElement {
+		if style := e.stylePtr(node); style != nil && style.Display == cssDisplayNone {
+			return
+		}
+
+		pushes = e.enterCounters(nil, node, counters)
+
+		if e.isListItem(node) {
+			// A list that is itself an item has already opened its own scope.
+			values := counters.byName[listItemCounterName]
+			e.counterCache.ordinals[node] = values[len(values)-1-(len(counters.listSteps)-depth)]
+		}
+	}
+
+	for _, child := range node.Children {
+		e.numberListItems(child, counters)
+	}
+
+	counters.pop(pushes)
+	counters.listSteps = counters.listSteps[:depth]
+}
+
+// enterCounters applies one element's counter properties, including the
+// list-item numbering HTML implies. It returns the scopes to pop when the
+// element closes.
+//
+// A list (<ol>, <ul>, <menu>, or else the parent of a stray item) opens a
+// list-item scope. Items anywhere inside it count in that scope, however
+// deeply they are wrapped. Author list-item counter properties win over the
+// HTML attributes.
+func (e *engine) enterCounters(ctx *styleContext, node *html.Node, counters *counterMap) []string {
+	reset := e.counterResetSpec(ctx, node)
+	increment := e.counterIncrementSpec(ctx, node)
+	set := e.counterSetSpec(ctx, node)
+
+	isItem := e.isListItem(node)
+	isList := isListElement(node) ||
+		(len(counters.listSteps) == 0 && slices.ContainsFunc(node.Children, e.isListItem))
+
+	var outer []int // list-item scopes before this element's own counters
+	if isItem || isList {
+		outer = slices.Clone(counters.byName[listItemCounterName])
+	}
+
+	// CSS Lists 3: reset, then increment, then set on the same element.
+	pushes := counters.applyReset(reset)
+	counters.applyIncrement(increment)
+	counters.applySet(set)
+
+	if !isItem && !isList {
+		return pushes
+	}
+
+	// Redo the list-item counter with the HTML rules.
+	pushes = slices.DeleteFunc(pushes, func(name string) bool { return name == listItemCounterName })
+
+	if isItem {
+		if len(outer) == 0 {
+			outer = []int{0}
+		}
+
+		step := 1
+		if depth := len(counters.listSteps); depth > 0 {
+			step = counters.listSteps[depth-1]
+		}
+
+		value := outer[len(outer)-1]
+		if to, ok := listCounterValue(reset); ok {
+			value = to
+		}
+
+		if by, ok := listCounterSum(increment); ok {
+			step = by
+		}
+
+		value += step
+
+		if attr, ok := parseHTMLInteger(node.Attribute("value")); ok && strings.EqualFold(node.Name, "li") {
+			value = attr
+		}
+
+		if to, ok := listCounterValue(set); ok {
+			value = to
+		}
+
+		outer[len(outer)-1] = value
+	}
+
+	if isList {
+		before, step := e.listStart(node)
+		outer = append(outer, before)
+		counters.listSteps = append(counters.listSteps, step)
+		pushes = append(pushes, listItemCounterName)
+	}
+
+	counters.byName[listItemCounterName] = outer
+
+	return pushes
+}
+
+func isListElement(node *html.Node) bool {
+	return node.Type == html.ElementNode && (strings.EqualFold(node.Name, "ol") ||
+		strings.EqualFold(node.Name, "ul") || strings.EqualFold(node.Name, "menu"))
+}
+
+// countListItems counts the items numbered by list, skipping nested lists.
+func (e *engine) countListItems(node *html.Node) int {
+	count := 0
+
+	for _, child := range node.Children {
+		if child.Type != html.ElementNode {
+			continue
+		}
+
+		if style := e.stylePtr(child); style != nil && style.Display == cssDisplayNone {
+			continue
+		}
+
+		if e.isListItem(child) {
+			count++
+		}
+
+		if !isListElement(child) {
+			count += e.countListItems(child)
+		}
+	}
+
+	return count
 }
 
 // listStart returns the list-item counter value before the first item of list,
@@ -72,13 +186,7 @@ func (e *engine) listStart(list *html.Node) (int, int) {
 			step = -1
 
 			if !ok {
-				start = 0
-
-				for _, child := range list.Children {
-					if e.isListItem(child) {
-						start++
-					}
-				}
+				start = e.countListItems(list)
 			}
 		} else if !ok {
 			start = 1
@@ -161,4 +269,89 @@ func parseHTMLInteger(raw string) (int, bool) {
 	value, err := strconv.ParseInt(raw[:end], 10, 32)
 
 	return int(value), err == nil
+}
+
+// romanMax is the largest number the CSS roman counter styles write.
+const romanMax = 3999
+
+// formatCounter writes value in a counter style, for list markers and for
+// counter() and counters(). Unknown styles print as decimal.
+func formatCounter(value int, style string) string {
+	switch strings.ToLower(style) {
+	case cssDisplayNone:
+		return ""
+	case listStyleDisc:
+		return bulletDisc
+	case listStyleCircle:
+		return "\u25E6"
+	case listStyleSquare:
+		return "\u25AA"
+	case listStyleDecimalZero:
+		// Pads to two characters; a minus sign counts as one.
+		if value >= 0 && value < 10 {
+			return "0" + strconv.Itoa(value)
+		}
+	case listStyleLowerAlpha, listStyleLowerLatin:
+		return alphaMarker(value, false)
+	case listStyleUpperAlpha, listStyleUpperLatin:
+		return alphaMarker(value, true)
+	case listStyleLowerRoman:
+		return romanMarker(value, false)
+	case listStyleUpperRoman:
+		return romanMarker(value, true)
+	}
+
+	return strconv.Itoa(value)
+}
+
+func alphaMarker(node int, upper bool) string {
+	if node < 1 {
+		return strconv.Itoa(node) // out of range: decimal, as in CSS
+	}
+
+	var chars []byte
+
+	for node > 0 {
+		node--
+
+		ch := byte('a' + (node % alphaBase))
+		if upper {
+			ch = byte('A' + (node % alphaBase))
+		}
+
+		chars = append(chars, ch)
+		node /= alphaBase
+	}
+
+	for i, j := 0, len(chars)-1; i < j; i, j = i+1, j-1 {
+		chars[i], chars[j] = chars[j], chars[i]
+	}
+
+	return string(chars)
+}
+
+func romanMarker(node int, upper bool) string {
+	if node < 1 || node > romanMax {
+		return strconv.Itoa(node) // out of range: decimal, as in CSS
+	}
+
+	vals := []int{1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1}
+	syms := []string{"m", "cm", "d", "cd", "c", "xc", "l", "xl", "x", "ix", "v", "iv", "i"}
+
+	var boxNode strings.Builder
+
+	for i, v := range vals {
+		for node >= v {
+			boxNode.WriteString(syms[i])
+
+			node -= v
+		}
+	}
+
+	s := boxNode.String()
+	if upper {
+		return strings.ToUpper(s)
+	}
+
+	return s
 }

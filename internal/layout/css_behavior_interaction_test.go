@@ -335,10 +335,8 @@ func TestBehaviorResizeBothKeepsPaint(t *testing.T) {
 	behaviorInteractAssertSameOps(t, plain, sized)
 }
 
-// TestBehaviorAppearanceNoneKeepsRangeThumb is appearance: the engine paints
-// the range thumb from the widget path regardless of appearance:none, so the
-// declaration cannot change any emitted op. This pins the current no-op.
-// Reference: Chrome 143.0.7499.40 restyles the control chrome instead.
+// TestBehaviorAppearanceNoneKeepsRangeThumb is appearance: appearance:none
+// drops the native groove and keeps the thumb where it was.
 func TestBehaviorAppearanceNoneKeepsRangeThumb(t *testing.T) {
 	t.Parallel()
 
@@ -347,11 +345,13 @@ func TestBehaviorAppearanceNoneKeepsRangeThumb(t *testing.T) {
 	none := layoutHTML(t, `<html style="margin:0"><body style="margin:0">`+
 		`<input id="rg" type="range" value="50" style="display:block;width:100px;height:12px;appearance:none"></body></html>`)
 
-	if len(plain.Ops) == 0 || len(none.Ops) == 0 {
-		t.Fatalf("op counts = %d vs %d, want range widget ops in both", len(plain.Ops), len(none.Ops))
+	if len(plain.Ops) < 2 || len(none.Ops) != 1 {
+		t.Fatalf("op counts = %d vs %d, want a groove plus thumb vs the thumb alone", len(plain.Ops), len(none.Ops))
 	}
 
-	behaviorInteractAssertSameOps(t, plain, none)
+	if thumb := plain.Ops[len(plain.Ops)-1]; thumb.X != none.Ops[0].X || thumb.W != none.Ops[0].W {
+		t.Fatalf("thumb %+v, want %+v", none.Ops[0], thumb)
+	}
 }
 
 // TestBehaviorAccentColorTintsMeterFill is accent-color: a meter with an
