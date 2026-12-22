@@ -763,6 +763,7 @@ func (e *engine) placeMulticolAnonColumns(
 	// Counting overflow lines needs the text ops, so a measure pass emits a
 	// plain text strip too and drops the ops again below.
 	measuring := e.noEmit && maxColH > 0
+	chromeStart := len(e.deferredChrome)
 	if measuring {
 		e.noEmit = false
 	}
@@ -776,6 +777,8 @@ func (e *engine) placeMulticolAnonColumns(
 		e.baselineScratch = multicolStripBaselines(e.ops, opsStart, len(e.ops), floats, e.baselineScratch)
 		measured = newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
 		e.ops = e.ops[:opsStart]
+		// Backgrounds wait in their own queue; drop the measured ones too.
+		e.deferredChrome = e.deferredChrome[:chromeStart]
 		if cblock != nil {
 			cblock.opStart, cblock.opEnd = opsStart, opsStart-1
 		}
