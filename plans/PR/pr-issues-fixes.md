@@ -79,8 +79,8 @@ Drawing-list changes only; compared through gowkhtmltopdf renders.
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
 | `.go` | 27 | 1143 | 248 |
-| `.md` | 2 | 94 | 2 |
+| `.md` | 2 | 107 | 2 |
 | `.txt` | 1 | 2 | 2 |
-| **Total** | **30** | **1239** | **252** |
+| **Total** | **30** | **1252** | **252** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
