@@ -401,6 +401,8 @@ func (e *engine) emitVerticalColumn(
 func (e *engine) emitVerticalRun(
 	item *inlineItem, run faceRun, colX, posY, size, ascent, descent float64,
 ) {
+	e.emitVerticalBackground(item.style, colX-descent, posY, ascent+descent, run.w)
+
 	start := len(e.ops)
 	e.emitInlineTextRun(item, run, colX, posY, size, ascent, descent)
 
@@ -435,6 +437,20 @@ func (e *engine) emitVerticalRun(
 			Width: underlineStrokeWidth(size), R: color[0], G: color[1], B: color[2],
 		})
 	}
+}
+
+// emitVerticalBackground fills the strip behind one run of an inline element.
+// Only the color is painted: vertical columns carry no inline padding, border
+// or background image.
+func (e *engine) emitVerticalBackground(style *ResolvedStyle, posX, posY, width, height float64) {
+	if style.Display != cssDisplayInline || style.BGColor[3] <= 0 || !e.backgroundPaintEnabled(style) {
+		return
+	}
+
+	e.add(Op{
+		Kind: OpFillRect, X: posX, Y: posY, W: width, H: height,
+		R: style.BGColor[0], G: style.BGColor[1], B: style.BGColor[2], Alpha: style.BGColor[3],
+	})
 }
 
 // measureVerticalBlock adds a nested vertical block's column width as a line
