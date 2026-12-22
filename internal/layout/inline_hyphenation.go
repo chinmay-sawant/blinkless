@@ -186,7 +186,7 @@ func (e *engine) maybeSplitHyphen(item inlineItem, remainW, lineW float64) []inl
 		return nil
 	}
 
-	if item.marginL+item.w+item.marginR <= remainW+inlineFitEpsilon {
+	if item.marginL+item.w+item.marginR-e.hangingSpaceWidth(&item) <= remainW+inlineFitEpsilon {
 		return nil
 	}
 
@@ -293,7 +293,7 @@ func (e *engine) maybeSplitAutoHyphen(item inlineItem, remainW, lineW float64) [
 		return nil
 	}
 
-	if item.marginL+item.w+item.marginR <= remainW+inlineFitEpsilon {
+	if item.marginL+item.w+item.marginR-e.hangingSpaceWidth(&item) <= remainW+inlineFitEpsilon {
 		return nil
 	}
 

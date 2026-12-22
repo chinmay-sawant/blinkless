@@ -55,7 +55,7 @@ func TestInlineCollectParityWideTable(t *testing.T) {
 
 	res := layoutHTML(t, wideTableDoc(300))
 
-	const wantOps = 2600
+	const wantOps = 2400
 
 	if len(res.Ops) != wantOps {
 		t.Fatalf("op count = %d, want %d", len(res.Ops), wantOps)
@@ -70,7 +70,7 @@ func TestInlineCollectParityWideTable(t *testing.T) {
 	}
 
 	last := res.Ops[len(res.Ops)-1]
-	if got := fmtOpFields(last); got != `kind=3 x=259.078125 y=7645.093125 w=41.361328125 h=0 size=0 text=""` {
+	if got := fmtOpFields(last); got != `kind=3 x=259.078125 y=4951.843125 w=41.361328125 h=0 size=0 text=""` {
 		t.Fatalf("last op = %s, want golden", got)
 	}
 }

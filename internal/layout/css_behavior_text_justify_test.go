@@ -60,10 +60,10 @@ func maxWordGap(line []Op) float64 {
 	return gap
 }
 
-// behaviorJustifyDoc wraps the shared paragraph in a justified 220pt
+// behaviorJustifyDoc wraps the shared paragraph in a justified 215pt
 // box with the given extra paragraph style.
 func behaviorJustifyDoc(extra string) string {
-	return `<html><body style="margin:0"><p style="margin:0;width:220pt;font-size:12pt;text-align:justify;` +
+	return `<html><body style="margin:0"><p style="margin:0;width:215pt;font-size:12pt;text-align:justify;` +
 		extra + `">` + justifyPara + `</p></body></html>`
 }
 

@@ -64,7 +64,7 @@ func TestBehaviorShapeInsideCircleTapersLines(t *testing.T) {
 
 	body := shapeInsideTestBody(6)
 	plain := inlineLines(shapeInsideTestDoc(t, body, ""))
-	shaped := inlineLines(shapeInsideTestDoc(t, body, "shape-inside:circle(60px at 50% 0px);"))
+	shaped := inlineLines(shapeInsideTestDoc(t, body, "shape-inside:circle(59px at 50% 0px);"))
 
 	if len(shaped) < 3 {
 		t.Fatalf("shaped lines = %d, want >= 3 (%+v)", len(shaped), shaped)
@@ -99,7 +99,7 @@ func TestBehaviorShapeInsidePaddingShrinksMiddleLine(t *testing.T) {
 	t.Parallel()
 
 	body := shapeInsideTestBody(10)
-	shape := "shape-inside:circle(90px at 50% 0px);"
+	shape := "shape-inside:circle(86px at 50% 0px);"
 
 	noPadding := shapeInsideTestDoc(t, body, shape)
 	zero := shapeInsideTestDoc(t, body, shape+"shape-padding:0px;")
@@ -129,16 +129,16 @@ func TestBehaviorShapeInsidePaddingShrinksMiddleLine(t *testing.T) {
 	}
 
 	// The bare circle() form: on a definite-height box the closest-side
-	// radius resolves, and padding 10px drops the second line by one word.
+	// radius resolves, and padding 15px drops the second line by one word.
 	bare := inlineLines(shapeInsideTestDoc(t, body, "shape-inside:circle();"))
-	barePadded := inlineLines(shapeInsideTestDoc(t, body, "shape-inside:circle();shape-padding:10px;"))
+	barePadded := inlineLines(shapeInsideTestDoc(t, body, "shape-inside:circle();shape-padding:15px;"))
 
 	if len(bare) < 3 || len(barePadded) < 3 {
 		t.Fatalf("bare circle() lines = %d / %d, want >= 3 for both padding values", len(bare), len(barePadded))
 	}
 
 	if !(barePadded[1].w < bare[1].w-shapeInsideTestSlack) {
-		t.Errorf("bare circle() padding 10px middle line width = %.3fpt, want shorter than padding 0 %.3fpt",
+		t.Errorf("bare circle() padding 15px middle line width = %.3fpt, want shorter than padding 0 %.3fpt",
 			barePadded[1].w, bare[1].w)
 	}
 }

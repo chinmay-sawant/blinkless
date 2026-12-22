@@ -288,7 +288,7 @@ func (e *engine) breakVerticalColumns(
 			}
 		}
 
-		if room < limit && !broke && (len(line) == 0 || len(line) == 1 && line[0].w > room+floatEdgeEpsilon) {
+		if room < limit && !broke && (len(line) == 0 || len(line) == 1 && line[0].w-e.hangingSpaceWidth(&line[0]) > room+floatEdgeEpsilon) {
 			// No room beside the floats for the next word: move past them.
 			stream, off = saved, nextFloatEnd(&floats, off)
 

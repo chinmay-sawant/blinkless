@@ -208,7 +208,10 @@ func (e *engine) packInlineLineStream(
 		}
 
 		adv := item.marginL + item.w + item.marginR
-		if lineAdv > 0 && lineAdv+adv > lineW+1e-6 {
+		// The spaces that end a word hang past the edge, so only the rest of
+		// its advance has to fit. emitLine trims them.
+		fitAdv := adv - e.hangingSpaceWidth(item)
+		if lineAdv > 0 && lineAdv+fitAdv > lineW+1e-6 {
 			// A collapsible space after the last word or box hangs past the
 			// edge. emitLine trims it, so it must not start a line of its own.
 			if isHangingSpace(item) {
@@ -221,7 +224,7 @@ func (e *engine) packInlineLineStream(
 			// Hanging-punctuation force-end (text_lines_tail.go): the
 			// trailing mark may hang outside the line, so its advance does
 			// not force this item to wrap. Allow-end gets no packing credit.
-			if stream.forceEndCredit(e, lineAdv, adv, lineW) > 0 {
+			if stream.forceEndCredit(e, lineAdv, fitAdv, lineW) > 0 {
 				popped := stream.pop()
 				line = append(line, popped)
 				prevAvoid = popped.avoidInside
@@ -230,7 +233,7 @@ func (e *engine) packInlineLineStream(
 				continue
 			}
 
-			if len(line) > 0 && e.wrapBreakGluesPair(line[len(line)-1], *item, adv) {
+			if len(line) > 0 && e.wrapBreakGluesPair(line[len(line)-1], *item, fitAdv) {
 				popped := stream.pop()
 				line = append(line, popped)
 				prevAvoid = popped.avoidInside
@@ -245,7 +248,7 @@ func (e *engine) packInlineLineStream(
 					item = stream.peek()
 					adv = item.marginL + item.w + item.marginR
 
-					if lineAdv+adv <= lineW+1e-6 {
+					if lineAdv+adv-e.hangingSpaceWidth(item) <= lineW+1e-6 {
 						popped := stream.pop()
 						line = append(line, popped)
 						prevAvoid = popped.avoidInside
@@ -270,7 +273,7 @@ func (e *engine) packInlineLineStream(
 		}
 
 		if lineAdv == 0 {
-			nY, nX, nW, retry := e.clearFloatBelow(lineX, lineW, leftY, adv, contentX, contentW, floats, inside)
+			nY, nX, nW, retry := e.clearFloatBelow(lineX, lineW, leftY, fitAdv, contentX, contentW, floats, inside)
 			leftY, lineX, lineW = nY, nX, nW
 
 			if retry {
@@ -285,6 +288,26 @@ func (e *engine) packInlineLineStream(
 	}
 
 	return line, lineX, lineW, leftY
+}
+
+// hangingSpaceWidth is the advance of the collapsible spaces that end a text
+// item. CSS Text lets them hang at the end of a line.
+func (e *engine) hangingSpaceWidth(item *inlineItem) float64 {
+	if item.img || item.blockBox != nil || item.style == nil {
+		return 0
+	}
+
+	switch item.style.WhiteSpace {
+	case cssWhiteSpacePre, cssWhiteSpacePreWrap, "break-spaces":
+		return 0
+	}
+
+	spaces := len(item.text) - len(strings.TrimRight(item.text, " "))
+	if spaces == 0 {
+		return 0
+	}
+
+	return float64(spaces) * e.measureRuneFace(' ', item.style)
 }
 
 // isHangingSpace reports a text item that is only collapsible spaces.

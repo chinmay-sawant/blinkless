@@ -27,6 +27,8 @@ and are not listed here.
 - **List items wrapped in other elements** keep their list's numbering,
   `counter(list-item)` and `counters()` print the marker's number and take a
   counter style, and `decimal-leading-zero` pads with a zero.
+- **A line no longer wraps one word early.** The space after a line's last word
+  hangs past the edge, as in Chrome, instead of counting against the width.
 - **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
   author `list-item` counters win over them. Alphabetic and Roman markers below 1
   show as decimal numbers.
