@@ -121,6 +121,7 @@ type Font struct {
 	vertOnce  sync.Once
 	vertFace  *Font
 	vertRunes map[rune]bool
+	vertLang  sync.Map // language system tag -> *Font (VerticalFor)
 
 	// advMu guards advUnits, the per-rune advance-units cache. Advance,
 	// AdvanceInPoints and GlyphAdvancePoints share it so repeated price

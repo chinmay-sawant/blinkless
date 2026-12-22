@@ -10,6 +10,10 @@ and are not listed here.
 ## Unreleased
 
 ### Added
+- **Vertical text:** floats follow `shape-outside`, upright Latin
+  (`text-orientation: upright`) breaks into columns, vertical punctuation forms
+  follow `lang` and `font-language-override`, and
+  `font-feature-settings: "vert" 0` turns them off.
 - **WOFF2 with CFF (OTTO) outlines** loads; outlines are converted to TrueType.
 - **Network WOFF2 `@font-face` sources are accepted**, under the same load policy
   and limits as other fonts. This relaxes an earlier security restriction.

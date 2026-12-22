@@ -11,34 +11,23 @@ import (
 // image is sampled down to this many rows.
 const shapeMaskRowCap = 256
 
-// buildShapeOutside resolves a float's shape-outside. A url() shape is read
-// from the image's alpha channel; every other shape goes through
+// buildShapeOutside resolves a float's shape-outside. A url() or gradient shape
+// is read from the image's alpha channel; every other shape goes through
 // buildShapeExclusion.
+//
+// An image pixel is inside the shape when its alpha is above the threshold, so
+// threshold 0 counts every faint pixel and threshold 1 counts nothing. The image
+// is stretched over the float's margin box, and each scanline keeps the leftmost
+// and rightmost inside pixel. shape-margin widens each scanline sideways. It does
+// not grow the shape up or down.
 func (e *engine) buildShapeOutside(sty ResolvedStyle, fbox *box, margL, margR float64) *shapeExclusion {
 	raw := strings.TrimSpace(sty.positioning().ShapeOutside)
-	if isGradientFunc(raw) {
-		return e.buildShapeGradientMask(sty, fbox, margL, margR, raw)
-	}
-
-	if !strings.HasPrefix(raw, "url(") {
+	if !isGradientFunc(raw) && !strings.HasPrefix(raw, "url(") {
 		return buildShapeExclusion(sty, fbox, margL, margR, e.scale)
 	}
 
-	return e.buildShapeImageMask(sty, fbox, margL, margR, raw)
-}
-
-// buildShapeGradientMask renders a gradient over the float's margin box and
-// reads its alpha like an image shape.
-func (e *engine) buildShapeGradientMask(sty ResolvedStyle, fbox *box, margL, margR float64, raw string) *shapeExclusion {
-	refW := fbox.w + margL + margR
-
-	data, _, _, ok := renderGradientPNG(raw, refW, fbox.height, sty.Color)
-	if !ok {
-		return nil
-	}
-
-	img, err := decodeImageBytes(data)
-	if err != nil || img == nil {
+	img := e.shapeSourceImage(sty, fbox.w+margL+margR, fbox.height, raw)
+	if img == nil {
 		return nil
 	}
 
@@ -89,29 +78,38 @@ func shapeMaskScan(img image.Image, srcY int, threshold float64) (int, int) {
 	return first, last
 }
 
-// buildShapeImageMask scans the image's alpha. A pixel is inside the shape
-// when its alpha is above the threshold, so threshold 0 counts every faint
-// pixel and threshold 1 counts nothing. The image is stretched over the
-// float's margin box, and each scanline keeps the leftmost and rightmost
-// inside pixel. shape-margin widens each scanline sideways. It does not grow
-// the shape up or down. nil keeps the rectangular exclusion.
-func (e *engine) buildShapeImageMask(sty ResolvedStyle, fbox *box, margL, margR float64, raw string) *shapeExclusion {
-	src := shapeURLSource(raw)
-	if src == "" || !e.hasImageResolver() {
+// shapeSourceImage is the image a url() or gradient shape-outside reads: a
+// gradient is rendered at width by height. nil keeps the rectangular exclusion.
+func (e *engine) shapeSourceImage(sty ResolvedStyle, width, height float64, raw string) image.Image {
+	var data []byte
+
+	if isGradientFunc(raw) {
+		png, _, _, ok := renderGradientPNG(raw, width, height, sty.Color)
+		if !ok {
+			return nil
+		}
+
+		data = png
+	} else {
+		src := shapeURLSource(raw)
+		if src == "" || !e.hasImageResolver() {
+			return nil
+		}
+
+		ref := e.resolveImage(src)
+		if ref == nil {
+			return nil
+		}
+
+		data = ref.data
+	}
+
+	img, err := decodeImageBytes(data)
+	if err != nil {
 		return nil
 	}
 
-	ref := e.resolveImage(src)
-	if ref == nil {
-		return nil
-	}
-
-	img, err := decodeImageBytes(ref.data)
-	if err != nil || img == nil {
-		return nil
-	}
-
-	return e.shapeMaskFromImage(sty, fbox, margL, margR, img)
+	return img
 }
 
 // shapeMaskFromImage builds the scanline mask of img stretched over the

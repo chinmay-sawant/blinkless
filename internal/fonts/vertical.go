@@ -35,11 +35,37 @@ func (f *Font) Vertical() *Font {
 
 	f.vertOnce.Do(func() {
 		if f.vertFace == nil {
-			f.vertFace = f.buildVertical()
+			f.vertFace = f.buildVertical(f.verticalGlyphs(""))
 		}
 	})
 
 	return f.vertFace
+}
+
+// VerticalFor is Vertical with the forms of one OpenType language system,
+// such as "JAN ". A script without that system uses its default one.
+func (f *Font) VerticalFor(langSys string) *Font {
+	base := f.Vertical()
+	if langSys == "" || base == nil || f.vertRunes != nil {
+		return base
+	}
+
+	if face, ok := f.vertLang.Load(langSys); ok {
+		cached, _ := face.(*Font)
+
+		return cached
+	}
+
+	face := base
+
+	if forms := f.verticalGlyphs(langSys); !maps.Equal(forms, f.verticalGlyphs("")) {
+		face = f.buildVertical(forms)
+	}
+
+	stored, _ := f.vertLang.LoadOrStore(langSys, face)
+	cached, _ := stored.(*Font)
+
+	return cached
 }
 
 // HasVerticalForm reports a character f draws differently in upright vertical
@@ -50,8 +76,7 @@ func (f *Font) HasVerticalForm(r rune) bool {
 	return face != nil && face.vertRunes[r]
 }
 
-func (f *Font) buildVertical() *Font {
-	forms := f.verticalGlyphs()
+func (f *Font) buildVertical(forms map[uint16]uint16) *Font {
 	if len(forms) == 0 {
 		return f
 	}
@@ -104,9 +129,9 @@ func (f *Font) buildVertical() *Font {
 }
 
 // verticalGlyphs maps each glyph the `vert` feature replaces to its form.
-// The feature's lookups of every script are read and the first one naming a
-// glyph wins. vrt2 is left alone, as HarfBuzz leaves it.
-func (f *Font) verticalGlyphs() map[uint16]uint16 {
+// Every script's langSys (else its default system) is read and the first lookup
+// naming a glyph wins. vrt2 is left alone, as HarfBuzz leaves it.
+func (f *Font) verticalGlyphs(langSys string) map[uint16]uint16 {
 	if !f.hasGSUB() {
 		return nil
 	}
@@ -121,9 +146,34 @@ func (f *Font) verticalGlyphs() map[uint16]uint16 {
 
 	var lookups []uint16
 
-	for _, feature := range gsub.Features {
-		if feature.Tag == tag {
-			lookups = append(lookups, feature.LookupListIndices...)
+	add := func(index int) {
+		if index < len(gsub.Features) && gsub.Features[index].Tag == tag {
+			lookups = append(lookups, gsub.Features[index].LookupListIndices...)
+		}
+	}
+
+	for _, script := range gsub.Scripts {
+		system := script.DefaultLangSys
+
+		for i, record := range script.LangSysRecords {
+			if langSys != "" && record.Tag == ot.MustNewTag(langSys) && i < len(script.LangSys) {
+				system = &script.LangSys[i]
+			}
+		}
+
+		if system == nil {
+			continue
+		}
+
+		for _, index := range system.FeatureIndices {
+			add(int(index))
+		}
+	}
+
+	// A font that lists no script for the feature still offers it.
+	if len(lookups) == 0 {
+		for index := range gsub.Features {
+			add(index)
 		}
 	}
 

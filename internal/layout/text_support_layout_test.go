@@ -286,20 +286,16 @@ func TestVerticalRLColumnAnchorsRightAndCombinedCellCenters(t *testing.T) {
 		`<div style="width:200pt;writing-mode:vertical-rl;text-combine-upright:digits 2;font-size:10pt">12</div>`+
 		`</body></html>`)
 
-	_, aOp, aFound := textOpIndex(res, "A")
-	_, bOp, bFound := textOpIndex(res, "B")
+	// The upright word is one column run, drawn glyph by glyph.
+	_, aOp, aFound := textOpIndex(res, "AB")
 	_, cell, cellFound := textOpIndex(res, "12")
 
-	if !aFound || !bFound || !cellFound {
-		t.Fatalf("missing ops: A=%v B=%v cell=%v", aFound, bFound, cellFound)
+	if !aFound || !cellFound {
+		t.Fatalf("missing ops: AB=%v cell=%v", aFound, cellFound)
 	}
 
 	if aOp.X < 150 {
 		t.Errorf("upright column X = %.2f, want near the 200pt block's right edge", aOp.X)
-	}
-
-	if bOp.X < 150 {
-		t.Errorf("upright column B X = %.2f, want near the 200pt block's right edge", bOp.X)
 	}
 
 	if cell.X < 150 {
