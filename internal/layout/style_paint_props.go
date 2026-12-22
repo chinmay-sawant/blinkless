@@ -411,9 +411,30 @@ func applyBackgroundImageValue(style *ResolvedStyle, value string) {
 		return
 	}
 
-	if trimmed != "" {
+	if trimmed != "" && imageValueShape(trimmed) {
 		style.editBackground().BackgroundImage = trimmed
 	}
+}
+
+// imageValueShape reports whether every comma-separated layer is a keyword or
+// a function such as url() or linear-gradient(). A bare path or a string is
+// not an image, and layout would load it as an address.
+func imageValueShape(value string) bool {
+	for _, layer := range splitCommaLayers(value) {
+		layer = strings.TrimSpace(layer)
+		lower := strings.ToLower(layer)
+
+		if lower == cssDisplayNone || cssWideKeyword(lower) {
+			continue
+		}
+
+		open := strings.IndexByte(layer, '(')
+		if open < 1 || strings.ContainsAny(layer[:open], " \t\r\n\"'/.") {
+			return false
+		}
+	}
+
+	return true
 }
 
 func firstCSSUrl(value string) (string, bool) {

@@ -265,7 +265,9 @@ func applyMaskBorderProps(
 		trimmed = strings.ToLower(trimmed)
 	}
 
-	*property.field = trimmed
+	if prop != maskBorderSourceProperty || imageValueShape(trimmed) {
+		*property.field = trimmed
+	}
 
 	return true
 }

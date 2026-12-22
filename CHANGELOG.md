@@ -18,6 +18,31 @@ and are not listed here.
   `css.Options.Log` reports refused and undecodable sources.
 
 ### Fixed
+- **A bare path or a string can no longer pass as an image through `var()`.**
+  `background-image`, `border-image-source`, `mask-image` and
+  `mask-border-source` accepted a bare path, and a remote sheet could build one
+  with custom properties and hand a local path to `layout.Options.Images`. As in
+  browsers, those properties now need a function such as `url()`, `var()` cannot
+  sit inside `url()` or join two pieces into one, a quoted `url(...)` is text,
+  and `var()` inside a string stays written. A `url()` in `@property`
+  `initial-value` is resolved and filtered like any other. Tests:
+  `layout/var_url_test.go`.
+- **A relative `url()` in a custom property resolves against the sheet that
+  uses `var()`,** not the one that declares it. A remote sheet's own custom
+  properties still resolve against that sheet.
+- **`content: var(...)` is expanded.** It produced nothing.
+- **A float with text that is taller than a multicol column keeps its text.**
+  Lines past the column bottom were dropped; the float now continues in the next
+  column or row. A float image is no longer cut at the column bottom.
+  Its background and border are cut into the same columns
+  (`internal/layout/multicol_float_chrome.go`). A float with a border or
+  padding that fit the columns no longer loses lines either.
+- **`list-style: var(--c) inside` keeps the image.** Any keyword beside
+  `var()` made the shorthand drop the parts hidden in the variable.
+- **Inline boxes paint `background-image`.** `span` and inline `::before` or
+  `::after` painted only the background color. `display: block` on a
+  pseudo-element is still not supported.
+- **`css.Apply` warnings no longer start with `object 0:`.**
 - **A float no longer drops multicol overflow lines.** When a float was
   followed by text in a multi-column box, lines past the last column were
   switched off. They now go to overflow columns or rows like any other text,

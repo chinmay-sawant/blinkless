@@ -682,32 +682,14 @@ func parseFontFace(block string) FontFace {
 func FontFaceURLs(src string) []string {
 	var out []string
 
-	// "url(" is matched ASCII-case-insensitively against the original text so
-	// byte offsets stay valid in src; the URL itself keeps its case (file
-	// paths are case-sensitive).
-	rest := src
-
-	for {
-		urlIdx := IndexASCIIFold(rest, "url(")
-		if urlIdx < 0 {
+	for _, found := range URLRefs(src) {
+		if found.End >= len(src) {
 			break
 		}
 
-		rest = rest[urlIdx+4:]
-
-		end := strings.IndexByte(rest, ')')
-		if end < 0 {
-			break
-		}
-
-		raw := strings.TrimSpace(rest[:end])
-		raw = strings.Trim(raw, `"'`)
-
-		if raw != "" {
+		if raw := strings.Trim(strings.TrimSpace(found.Ref), `"'`); raw != "" {
 			out = append(out, raw)
 		}
-
-		rest = rest[end+1:]
 	}
 
 	return out

@@ -652,23 +652,36 @@ func parseVarFn(val string) (string, string, bool) {
 // string (caller treats as invalid / keeps the prior cascaded value).
 // Nested var() expands up to a small depth.
 func ResolveVar(val2 string, lookup func(name string) (string, bool)) string {
+	out, base := resolveVar(val2, lookup)
+
+	return rebaseURLs(out, base)
+}
+
+// resolveVar is ResolveVar that also returns the base WithVarBase recorded.
+func resolveVar(val2 string, lookup func(name string) (string, bool)) (string, string) {
+	base := ""
 	val2 = strings.TrimSpace(val2)
 	for range 16 {
 		if !strings.HasPrefix(strings.ToLower(val2), "var(") {
 			if indexVarFunction(val2, 0) >= 0 {
-				return ResolveVars(val2, lookup)
+				return ResolveVars(val2, lookup), base
 			}
 
-			return val2
+			return val2, base
 		}
 
 		name, fallback, ok := parseVarFn(val2)
 		if !ok {
 			if end := matchingVarParen(val2, varFunctionPrefixLen); end >= 0 && end < len(val2)-1 {
-				return ResolveVars(val2, lookup)
+				return ResolveVars(val2, lookup), base
 			}
 
-			return val2
+			return val2, base
+		}
+
+		name, own, marked := strings.Cut(name, varBaseMark)
+		if marked {
+			base = own
 		}
 
 		if lookup != nil {
@@ -685,10 +698,10 @@ func ResolveVar(val2 string, lookup func(name string) (string, bool)) string {
 			continue
 		}
 
-		return ""
+		return "", base
 	}
 
-	return val2
+	return val2, base
 }
 
 // ResolveVars expands every var() function embedded in a CSS value. ResolveVar
@@ -710,11 +723,12 @@ func resolveVarsCapped(value string, lookup func(name string) (string, bool)) (s
 
 	var out strings.Builder
 
-	start := 0
+	start, urls := 0, 0
 	for start < len(value) {
 		idx := indexVarFunction(value, start)
 		if idx < 0 {
 			out.WriteString(value[start:])
+			urls += len(URLRefs(value[start:]))
 
 			break
 		}
@@ -724,11 +738,19 @@ func resolveVarsCapped(value string, lookup func(name string) (string, bool)) (s
 		end := matchingVarParen(value, idx+varFunctionPrefixLen)
 		if end < 0 {
 			out.WriteString(value[idx:])
+			urls += len(URLRefs(value[idx:]))
 
 			break
 		}
 
-		out.WriteString(ResolveVar(value[idx:end+1], lookup))
+		// url() takes its address literally, so var() cannot sit inside one.
+		piece := ResolveVar(value[idx:end+1], lookup)
+		if insideURL(value[:idx]) || !wholeValue(piece) {
+			return "", false
+		}
+
+		urls += len(URLRefs(value[start:idx])) + len(URLRefs(piece))
+		out.WriteString(piece)
 
 		if out.Len() > maxResolvedValueLen {
 			return "", true
@@ -739,6 +761,11 @@ func resolveVarsCapped(value string, lookup func(name string) (string, bool)) (s
 
 	if out.Len() > maxResolvedValueLen {
 		return "", true
+	}
+
+	// Browsers substitute tokens, so two pieces never join into a url().
+	if len(URLRefs(out.String())) > urls {
+		return "", false
 	}
 
 	return out.String(), false
@@ -759,6 +786,12 @@ func indexVarFunction(value string, start int) int {
 	const varCallLen = len("var(")
 
 	for idx := start; idx+varCallLen <= len(value); idx++ {
+		if value[idx] == '"' || value[idx] == '\'' {
+			idx = closingQuote(value, idx)
+
+			continue
+		}
+
 		if value[idx] != 'v' && value[idx] != 'V' {
 			continue
 		}

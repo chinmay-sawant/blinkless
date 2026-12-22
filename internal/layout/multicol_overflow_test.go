@@ -3,6 +3,7 @@ package layout
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -261,6 +262,129 @@ func TestMulticolWrappedRowsUseRowGap(t *testing.T) {
 					if want := tc.gaps * 30; math.Abs(got-want) > 0.01 {
 						t.Errorf("%s %s paginated=%v: moved %.2f, want %.2f", tc.style, gap, paginated, got, want)
 					}
+				}
+			}
+		}
+	}
+}
+
+// TestMulticolTallFloatFragments checks that a float taller than the column
+// keeps its text: it continues in further columns or rows.
+func TestMulticolTallFloatFragments(t *testing.T) {
+	t.Parallel()
+
+	const floatWords = "F1 F2 F3 F4 F5 F6 F7 F8"
+
+	styles := []string{
+		"columns:2;column-height:48px",
+		"columns:2;column-fill:auto;height:48px",
+		"columns:3;column-height:48px;column-wrap:nowrap",
+	}
+	floats := []string{
+		`<div style="float:left;width:30px">` + floatWords + `</div>`,
+		`<div style="float:right;width:30px;font-size:7px">` + floatWords + `</div>`,
+		`<div style="float:left;width:30px;padding-top:4px">` + floatWords + `</div>`,
+	}
+
+	for _, style := range styles {
+		for _, float := range floats {
+			for _, body := range []string{overflowWords, "x"} {
+				for _, paginated := range []bool{false, true} {
+					src := `<html><body style="margin:0;font-size:12px"><div style="width:200px;` + style + `">` +
+						float + body + `</div></body></html>`
+					text, _, _ := overflowOps(t, src, paginated)
+
+					for word := range strings.FieldsSeq(floatWords + " " + body) {
+						if !strings.Contains(text, word) {
+							t.Errorf("%s %s %q paginated=%v: %q not painted", style, float, body, paginated, word)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestMulticolTallImageFloatIsNotCut checks that an image float taller than
+// the column overflows it instead of losing its lower part.
+func TestMulticolTallImageFloatIsNotCut(t *testing.T) {
+	t.Parallel()
+
+	src := `<html><body style="margin:0;font-size:12px"><div style="width:200px;columns:2;column-height:48px">` +
+		`<img src="i" style="float:left;width:20px;height:100px">` + overflowWords + `</div></body></html>`
+
+	res, err := Layout(mustParse(t, src), Options{
+		Width: 500, Height: 800,
+		Images: func(string) ([]byte, error) { return maskBorderTestPNG(t), nil },
+	})
+	if err != nil {
+		t.Fatalf("Layout: %v", err)
+	}
+
+	for _, op := range res.Ops {
+		if op.Kind == OpImage {
+			if math.Abs(op.H-75) > 0.01 {
+				t.Fatalf("image height %.1f, want 75", op.H)
+			}
+
+			return
+		}
+	}
+
+	t.Fatal("image not placed")
+}
+
+// TestMulticolTallFloatChromeFragments checks that the background and border
+// of a float with text that is taller than the column are cut into the same
+// columns as its text.
+func TestMulticolTallFloatChromeFragments(t *testing.T) {
+	t.Parallel()
+
+	const floatStyle = "float:left;width:30px;background:#f00;border:4px solid #00f"
+
+	for _, radius := range []string{"", ";border-radius:6px"} {
+		for _, paginated := range []bool{false, true} {
+			src := `<html><body style="margin:0;font-size:12px"><div style="width:200px;columns:3;column-height:48px">` +
+				`<div style="` + floatStyle + radius + `">F1 F2 F3 F4 F5 F6 F7 F8</div>x</div></body></html>`
+
+			res, err := Layout(mustParse(t, src), Options{Width: 500, Height: 800, PaginatedPDF: paginated, Background: true})
+			if err != nil {
+				t.Fatalf("Layout: %v", err)
+			}
+
+			columns := map[int]bool{}
+
+			for _, op := range res.Ops {
+				if op.Kind != OpFillRect || op.R != 1 || op.G != 0 {
+					continue
+				}
+
+				// 48px is 36pt: no fragment may be taller than its column.
+				if op.H > 36.01 {
+					t.Errorf("radius=%q paginated=%v: background %.1f high at %.1f,%.1f",
+						radius, paginated, op.H, op.X, op.Y)
+				}
+
+				columns[int(math.Round(op.X*100))*1000+int(op.Y/36)] = true
+			}
+
+			// Eight lines of float text need three columns or more.
+			if len(columns) < 3 {
+				t.Errorf("radius=%q paginated=%v: background in %d columns", radius, paginated, len(columns))
+			}
+
+			// Every line of the float's text sits on its background.
+			for _, text := range res.Ops {
+				if text.Kind != OpText || !strings.HasPrefix(text.Text, "F") {
+					continue
+				}
+
+				if !slices.ContainsFunc(res.Ops, func(op Op) bool {
+					return op.Kind == OpFillRect && op.R == 1 && op.G == 0 &&
+						text.X >= op.X && text.X < op.X+op.W && text.Y > op.Y && text.Y <= op.Y+op.H+0.01
+				}) {
+					t.Errorf("radius=%q paginated=%v: %q at %.1f,%.1f has no background",
+						radius, paginated, text.Text, text.X, text.Y)
 				}
 			}
 		}
