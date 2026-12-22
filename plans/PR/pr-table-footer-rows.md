@@ -132,8 +132,9 @@ and well formed <div> tables put cells side by side
 
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
-| `.go` | 2 | 197 | 27 |
-| `.md` | 2 | 12 | 2 |
-| **Total** | **4** | **209** | **29** |
+| `.go` | 10 | 660 | 81 |
+| `.md` | 3 | 168 | 3 |
+| `.txt` | 1 | 1 | 1 |
+| **Total** | **14** | **829** | **85** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
