@@ -71,6 +71,7 @@ type styleColumns struct {
 	ColumnRuleStyle              string  // none | solid | dashed | dotted
 	ColumnRuleColor              [3]float64
 	ColumnRuleColorSet           bool       // false → paint uses currentColor (Color)
+	ColumnRuleClear              float64    // 1 minus the alpha of ColumnRuleColor
 	RowRuleWidth                 float64    // pt; first item; CSS initial medium. Painter uses this.
 	RowRuleStyle                 string     // none | solid | dashed | dotted. Painter uses this.
 	RowRuleColor                 [3]float64 // first color. Painter uses this.

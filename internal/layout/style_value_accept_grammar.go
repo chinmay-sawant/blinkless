@@ -160,7 +160,7 @@ func columnsValueAccepted(prop, value string) (accepted, handled bool) {
 	case "columns":
 		return columnsShorthandValueAccepted(value), true
 	case "column-rule":
-		return borderShorthandValueAccepted(value), true
+		return columnRuleShorthandValueAccepted(value), true
 	default:
 		return false, false
 	}

@@ -649,6 +649,9 @@ const (
 	LineInsetRight
 	LineInsetBottom
 	LineInsetLeft
+	// LineInsetCaps marks a gap rule: its stroke stops at the path ends
+	// instead of projecting half the width past them as border lines do.
+	LineInsetCaps
 )
 
 // Op is one display-list operation. Coordinates are in canvas points; for
@@ -768,6 +771,11 @@ func (paintOp Op) PaintLineGeometry() (float64, float64, float64, float64, float
 		lineX += halfWidth
 		lineY += halfWidth
 		lineH -= width
+	case LineInsetCaps:
+		// Pull both ends in so a square-cap painter ends on the path ends.
+		trimX, trimY := min(halfWidth, lineW/2), min(halfWidth, lineH/2)
+		lineX, lineY = lineX+trimX, lineY+trimY
+		lineW, lineH = lineW-2*trimX, lineH-2*trimY
 	}
 
 	if paintOp.LineInset != 0 {
