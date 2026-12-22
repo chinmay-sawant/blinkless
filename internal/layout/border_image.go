@@ -11,6 +11,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/chinmay-sawant/blinkless/internal/css"
 )
 
 // errBorderImageExtremeDims rejects border images whose header dimensions
@@ -34,7 +36,7 @@ func applyBorderImageProps(style *ResolvedStyle, prop, value string) bool {
 		low := strings.ToLower(trimmed)
 		if low == cssDisplayNone || cssWideKeyword(low) {
 			style.editBorders().BorderImageSource = ""
-		} else {
+		} else if imageValueShape(trimmed) {
 			style.editBorders().BorderImageSource = trimmed
 		}
 	case "border-image-slice":
@@ -296,7 +298,8 @@ func (e *engine) appendBorderImageWithRef(
 
 	src := backgroundImageSrc(sty.borders().BorderImageSource)
 
-	if src == "" {
+	// A url() with no address loads nothing. Do not fall back to its text.
+	if src == "" && css.IndexASCIIFold(sty.borders().BorderImageSource, "url(") < 0 {
 		src = sty.borders().BorderImageSource
 	}
 

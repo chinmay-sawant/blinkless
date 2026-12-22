@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chinmay-sawant/blinkless/internal/css"
 	"github.com/chinmay-sawant/blinkless/internal/html"
 	"github.com/chinmay-sawant/blinkless/internal/style"
 )
@@ -49,17 +50,35 @@ func (e *engine) pseudoContent(node *html.Node, pseudoEl string) string {
 		return ""
 	}
 
+	value := e.contentValue(node, pseudoEl, best.value)
+
 	var table *NamedStringTable
 
-	if strings.Contains(strings.ToLower(best.value), "string(") {
+	if strings.Contains(strings.ToLower(value), "string(") {
 		table = e.documentStringTable(node)
 	}
 
-	if !contentNeedsEnv(best.value) {
-		return evalContentValue(best.value, node, nil, table)
+	if !contentNeedsEnv(value) {
+		return evalContentValue(value, node, nil, table)
 	}
 
-	return evalContentValue(best.value, node, e.contentEnvAt(node, pseudoEl), table)
+	return evalContentValue(value, node, e.contentEnvAt(node, pseudoEl), table)
+}
+
+// contentValue expands var() in a winning content declaration with the custom
+// properties of the pseudo-element.
+func (e *engine) contentValue(node *html.Node, pseudoEl, value string) string {
+	if !containsVarFunc(value) {
+		return value
+	}
+
+	props := e.pseudoStyle(node, pseudoEl, *e.stylePtr(node)).CustomProps
+
+	return css.ResolveVars(value, func(name string) (string, bool) {
+		found, ok := props[name]
+
+		return found, ok && strings.TrimSpace(found) != ""
+	})
 }
 
 func (e *engine) pseudoContentURL(node *html.Node, pseudoEl string) string {
@@ -78,7 +97,7 @@ func (e *engine) pseudoContentURL(node *html.Node, pseudoEl string) string {
 		return ""
 	}
 
-	if url, ok := firstCSSUrl(best.value); ok {
+	if url, ok := firstCSSUrl(e.contentValue(node, pseudoEl, best.value)); ok {
 		return url
 	}
 

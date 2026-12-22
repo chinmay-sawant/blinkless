@@ -545,11 +545,17 @@ func (collector *sheetCollector) warn(format string, args ...any) {
 	if collector.log == nil {
 		return
 	}
-	if collector.opts.ObjectIndex > 0 {
-		line.Emit(collector.log, line.Warn, "object %d: "+format, append([]any{collector.opts.ObjectIndex}, args...)...)
-		return
+	warnObject(collector.log, collector.opts.ObjectIndex, format, args...)
+}
+
+// warnObject writes one warning, naming the object only when idx counts one.
+// css.Apply loads a single document and passes 0.
+func warnObject(log io.Writer, idx int, format string, args ...any) {
+	if idx > 0 {
+		format, args = "object %d: "+format, append([]any{idx}, args...)
 	}
-	line.Emit(collector.log, line.Warn, format, args...)
+
+	line.Emit(log, line.Warn, format, args...)
 }
 
 func styleText(node *html.Node) string {
@@ -708,9 +714,7 @@ func allowFontFetch(fetches *int, capped *bool, idx int, log io.Writer) bool {
 
 	if *fetches >= maxRemoteAssetFetches {
 		if capped != nil && !*capped {
-			line.Emit(log, line.Warn,
-				"object %d: skipping further font fetches after %d",
-				idx, maxRemoteAssetFetches)
+			warnObject(log, idx, "skipping further font fetches after %d", maxRemoteAssetFetches)
 
 			*capped = true
 		}
@@ -747,7 +751,7 @@ func fetchFontFace(
 ) (*pdf.Font, bool) {
 	font, err := loadFontFace(ctx, resources, uri, budget)
 	if err != nil {
-		line.Emit(log, line.Warn, "object %d: @font-face src %q: %v", idx, clipFontRef(uri), err)
+		warnObject(log, idx, "@font-face src %q: %v", clipFontRef(uri), err)
 
 		return nil, false
 	}

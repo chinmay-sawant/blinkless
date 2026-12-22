@@ -159,3 +159,63 @@ func multicolStripBaselines(ops []Op, start, end int, floats []*box, dst []float
 
 	return stripLineBaselinesInto(strip, 0, len(strip), dst)
 }
+
+// splitTallFloats separates the floats that have text and are taller than the
+// column, which must fragment, from those that stay whole.
+func splitTallFloats(ops []Op, floats []*box, maxColH float64) (kept, tall []*box) {
+	if maxColH <= 0 {
+		return floats, nil
+	}
+
+	for _, float := range floats {
+		if float.height > maxColH+1e-6 && floatHasText(ops, float) {
+			tall = append(tall, float)
+		} else {
+			kept = append(kept, float)
+		}
+	}
+
+	return kept, tall
+}
+
+func floatHasText(ops []Op, float *box) bool {
+	for k := max(float.opStart, 0); k <= float.opEnd && k < len(ops); k++ {
+		if ops[k].Kind == OpText || ops[k].Kind == OpBullet {
+			return true
+		}
+	}
+
+	return false
+}
+
+// newTallFloatOverflow counts columns by how far the lines reach, since a
+// fragmenting float and the text beside it need not share a line pitch. strip
+// holds the baselines outside floats and all adds the fragmenting ones.
+func newTallFloatOverflow(strip, all []float64, top, maxColH float64, inline bool) multicolOverflow {
+	pitched := strip
+	if len(pitched) < 2 {
+		pitched = all
+	}
+
+	if maxColH <= 0 || len(pitched) < 2 {
+		return multicolOverflow{}
+	}
+
+	pitch := pitched[1] - pitched[0]
+	keep := max(int((maxColH+1e-6)/pitch), 1)
+	bandH := float64(keep) * pitch
+	// Set even when the float fits nCols columns: it is cut into bands of
+	// whole lines either way, not into a balanced share of the other text.
+	last := int((all[len(all)-1] - top) / bandH)
+
+	lines := last*keep + min(keep, int((all[len(all)-1]-top-float64(last)*bandH)/pitch)+1)
+
+	return multicolOverflow{
+		cols:   last + 1,
+		lines:  lines,
+		keep:   keep,
+		pitch:  pitch,
+		bandH:  bandH,
+		inline: inline,
+	}
+}

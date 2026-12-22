@@ -651,6 +651,19 @@ func applyCascadeDeclarationWithLosers(
 		return
 	}
 
+	// var() hides which part is which, so each longhand takes the whole value
+	// and picks its own part after substitution (settleListStyle).
+	if prop == listStyleShorthandProperty && containsVarFunc(value) {
+		for _, longhand := range listStyleLonghands {
+			applyCascadeWinWithLosers(
+				wins, losers, longhand, listStyleDeferredPrefix+value,
+				ids, classes, types, order, layer, important,
+			)
+		}
+
+		return
+	}
+
 	if cascadeMaskBorderShorthand(wins, prop, value, ids, classes, types, order, layer, important) {
 		return
 	}
@@ -835,6 +848,34 @@ func expandListStyleDeclaration(prop, value string) ([]logicalPropDecl, bool) {
 	}
 
 	return out, true
+}
+
+const (
+	listStyleShorthandProperty = "list-style"
+	listStyleDeferredPrefix    = "\x00list:"
+)
+
+var listStyleLonghands = [...]string{"list-style-type", "list-style-position", "list-style-image"}
+
+// settleListStyle replaces each longhand still holding a whole list-style
+// value with its own part of it, or drops the longhand when the substituted
+// value has none, as the shorthand does without var().
+func settleListStyle(raw map[string]string) {
+	for _, longhand := range listStyleLonghands {
+		value, ok := strings.CutPrefix(raw[longhand], listStyleDeferredPrefix)
+		if !ok {
+			continue
+		}
+
+		delete(raw, longhand)
+
+		parts, _ := expandListStyleDeclaration(listStyleShorthandProperty, value)
+		for _, part := range parts {
+			if part.prop == longhand {
+				raw[longhand] = part.val
+			}
+		}
+	}
 }
 
 // expandFontDeclaration expands the font shorthand into its size,

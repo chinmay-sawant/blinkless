@@ -35,7 +35,10 @@ func applyMaskProps(
 		trimmed = strings.ToLower(trimmed)
 	}
 
-	*property.field = trimmed
+	// var() can leave a bare path or a string here; neither is an image.
+	if prop != maskImageProperty || imageValueShape(trimmed) {
+		*property.field = trimmed
+	}
 
 	return true
 }

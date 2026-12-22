@@ -120,7 +120,10 @@ func (e *engine) paintInlineDecorationBreak(
 		return
 	}
 
-	if inlineDecorationClone(item.style) || item.decorID == 0 {
+	// A background image cannot be grown like a color fill, so each fragment
+	// paints its own box.
+	if inlineDecorationClone(item.style) || item.decorID == 0 ||
+		item.style.background().BackgroundImage != "" {
 		e.paintInlineChrome(item, leftX, baseline, ascent, descent, contentWidth)
 
 		return

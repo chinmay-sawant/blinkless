@@ -27,6 +27,12 @@ func (e *engine) paintInlineChrome(item *inlineItem, leftX, baseline, ascent, de
 		e.add(fill)
 	}
 
+	if style.background().BackgroundImage != "" {
+		for _, op := range e.appendBackgroundImage(nil, style, leftX, boxY, boxW, boxH) {
+			e.add(op)
+		}
+	}
+
 	if !inlineHasBorder(style) {
 		return
 	}

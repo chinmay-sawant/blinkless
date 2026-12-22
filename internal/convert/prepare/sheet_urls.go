@@ -15,8 +15,11 @@ import (
 // that did. A remote sheet keeps only http, https, data: and #fragment
 // addresses, so it cannot name a local file, either to the font loader or to
 // the host's image callback.
-
-const cssURLOpen = "url("
+//
+// A relative url() in a custom property resolves against the sheet that uses
+// var(), as browsers do, so it stays as written here and the var() of a moved
+// sheet carries that sheet's base. A remote sheet's own custom properties are
+// resolved at once, so a local document cannot read them as local paths.
 
 type sheetURLs struct {
 	doc, sheet *url.URL
@@ -51,14 +54,25 @@ func rebaseSheetURLs(sheet *css.Stylesheet, docBase, sheetBase string, remote bo
 
 	rebase := sheetURLs{doc: doc, sheet: base, remote: remote}
 
-	for i := range sheet.Rules {
-		rebase.declarations(sheet.Rules[i].Decls)
+	// A sheet elsewhere than the document hands its base to its var() uses.
+	varBase := ""
+	if !strings.EqualFold(base.Scheme, "data") && (remote || rebase.moved()) {
+		varBase = sheetBase
 	}
 
+	for i := range sheet.Rules {
+		rebase.declarations(sheet.Rules[i].Decls, varBase)
+	}
+
+	// Keyframes reach the host as written text, so their var() carries no base.
 	for _, frames := range sheet.Keyframes {
 		for i := range frames.Keyframes {
-			rebase.declarations(frames.Keyframes[i].Declarations)
+			rebase.declarations(frames.Keyframes[i].Declarations, "")
 		}
+	}
+
+	for i := range sheet.Properties {
+		sheet.Properties[i].Initial = rebase.value(sheet.Properties[i].Initial)
 	}
 
 	for i := range sheet.FontFaces {
@@ -66,131 +80,35 @@ func rebaseSheetURLs(sheet *css.Stylesheet, docBase, sheetBase string, remote bo
 	}
 }
 
-func (r sheetURLs) declarations(decls []css.Declaration) {
+// moved reports whether the sheet's relative addresses differ from the
+// document's.
+func (r sheetURLs) moved() bool {
+	here := &url.URL{Path: "_"}
+
+	return r.sheet.ResolveReference(here).String() != r.doc.ResolveReference(here).String()
+}
+
+func (r sheetURLs) declarations(decls []css.Declaration, varBase string) {
 	for i := range decls {
-		decls[i].Value = r.value(decls[i].Value)
+		value := css.StripVarBase(decls[i].Value)
 
-		if r.remote && strings.EqualFold(decls[i].Prop, "background-image") {
-			decls[i].Value = dropBarePaths(decls[i].Value)
-		}
-	}
-}
-
-// dropBarePaths replaces background-image layers written as a bare path, which
-// layout accepts as an address, with none.
-func dropBarePaths(value string) string {
-	var (
-		out          strings.Builder
-		depth, start int
-	)
-
-	for i := 0; i <= len(value); i++ {
 		switch {
-		case i == len(value) || value[i] == ',' && depth == 0:
-			if start > 0 {
-				out.WriteByte(',')
+		case !strings.HasPrefix(decls[i].Prop, "--"):
+			value = r.value(value)
+			if varBase != "" {
+				value = css.WithVarBase(value, varBase)
 			}
-
-			out.WriteString(dropBarePath(value[start:min(i, len(value))]))
-			start = i + 1
-		case value[i] == '"' || value[i] == '\'':
-			i = min(closingQuote(value, i), len(value)-1)
-		case value[i] == '(':
-			depth++
-		case value[i] == ')':
-			depth--
+		case r.remote:
+			value = r.value(value)
 		}
+
+		decls[i].Value = value
 	}
-
-	return out.String()
-}
-
-func dropBarePath(layer string) string {
-	switch strings.ToLower(strings.TrimSpace(layer)) {
-	case "", "none", "inherit", "initial", "unset", "revert", "revert-layer":
-		return layer
-	}
-
-	if strings.Contains(layer, "(") {
-		return layer
-	}
-
-	return "none"
 }
 
 // value rewrites every url() outside a quoted string.
 func (r sheetURLs) value(value string) string {
-	if css.IndexASCIIFold(value, cssURLOpen) < 0 {
-		return value
-	}
-
-	var out strings.Builder
-
-	done := 0
-
-	for i := 0; i < len(value); i++ {
-		switch {
-		case value[i] == '"' || value[i] == '\'':
-			i = closingQuote(value, i)
-		case len(value)-i >= len(cssURLOpen) && strings.EqualFold(value[i:i+len(cssURLOpen)], cssURLOpen):
-			ref, end := readCSSURL(value, i+len(cssURLOpen))
-
-			if next, changed := r.resolve(ref); changed {
-				out.WriteString(value[done:i])
-				out.WriteString(`url("` + next + `")`)
-				done = end + 1
-			}
-
-			i = end
-		}
-	}
-
-	out.WriteString(value[min(done, len(value)):])
-
-	return out.String()
-}
-
-// closingQuote returns the index of the quote that closes the one at open, or
-// the end of value.
-func closingQuote(value string, open int) int {
-	for i := open + 1; i < len(value); i++ {
-		switch value[i] {
-		case '\\':
-			i++
-		case value[open]:
-			return i
-		}
-	}
-
-	return len(value)
-}
-
-// readCSSURL reads the address of a url() whose argument starts at start and
-// returns it with the index of the closing parenthesis.
-func readCSSURL(value string, start int) (string, int) {
-	i := start
-	for i < len(value) && strings.IndexByte(" \t\r\n\f", value[i]) >= 0 {
-		i++
-	}
-
-	if i < len(value) && (value[i] == '"' || value[i] == '\'') {
-		closing := closingQuote(value, i)
-		ref := value[i+1 : min(closing, len(value))]
-
-		end := strings.IndexByte(value[min(closing, len(value)):], ')')
-		if end < 0 {
-			return ref, len(value)
-		}
-
-		return ref, closing + end
-	}
-
-	end := strings.IndexByte(value[i:], ')')
-	if end < 0 {
-		return strings.TrimSpace(value[i:]), len(value)
-	}
-
-	return strings.TrimSpace(value[i : i+end]), i + end
+	return css.ReplaceURLs(css.StripVarBase(value), r.resolve)
 }
 
 // resolve returns the address to use instead of ref, and whether it differs.
@@ -223,14 +141,9 @@ func (r sheetURLs) resolve(ref string) (string, bool) {
 
 	// The same directory resolves the same way from the document, so keep the
 	// address as written.
-	here := &url.URL{Path: "_"}
-	if parsed.IsAbs() || strings.EqualFold(r.sheet.Scheme, "data") ||
-		r.sheet.ResolveReference(here).String() == r.doc.ResolveReference(here).String() {
+	if parsed.IsAbs() || strings.EqualFold(r.sheet.Scheme, "data") || !r.moved() {
 		return "", false
 	}
 
-	return cssURLEscaper.Replace(full.String()), true
+	return full.String(), true
 }
-
-// cssURLEscaper keeps a rewritten address inside its quoted url().
-var cssURLEscaper = strings.NewReplacer(`"`, "%22", "'", "%27", "(", "%28", ")", "%29", `\`, "%5C")

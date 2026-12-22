@@ -774,8 +774,13 @@ func (e *engine) placeMulticolAnonColumns(
 	var measured multicolOverflow
 	if measuring {
 		e.noEmit = true
+		kept, tall := splitTallFloats(e.ops, floats, maxColH)
 		e.baselineScratch = multicolStripBaselines(e.ops, opsStart, len(e.ops), floats, e.baselineScratch)
 		measured = newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
+		if len(tall) > 0 {
+			all := multicolStripBaselines(e.ops, opsStart, len(e.ops), kept, nil)
+			measured = newTallFloatOverflow(e.baselineScratch, all, yPos+curY, maxColH, inline)
+		}
 		e.ops = e.ops[:opsStart]
 		// Backgrounds wait in their own queue; drop the measured ones too.
 		e.deferredChrome = e.deferredChrome[:chromeStart]
@@ -820,6 +825,10 @@ func (e *engine) placeMulticolAnonColumns(
 		bandH = totalH
 	}
 
+	// A float with text that is taller than the column fragments with the
+	// strip. Other floats stay whole in column 0.
+	floats, tall := splitTallFloats(e.ops, floats, maxColH)
+
 	// Orphans: keep at least style.Orphans line rows in the first column.
 	// Pure height bands can strand fewer rows above the first boundary, so
 	// move the boundary later to the mid-gap after the Nth text baseline.
@@ -860,12 +869,18 @@ func (e *engine) placeMulticolAnonColumns(
 	// Lines that do not fit nCols columns of maxColH continue in further
 	// columns (inline) or further rows of columns; none are dropped.
 	over := newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
+	if len(tall) > 0 {
+		strip := multicolStripBaselines(e.ops, cblock.opStart, cblock.opEnd+1, append(tall, floats...), nil)
+		over = newTallFloatOverflow(strip, e.baselineScratch, top, maxColH, inline)
+	}
 	if measuring {
 		over = measured
 	}
 	over.gap = e.multicolRowGap(style, balance, resolveContentHeight(&style, e))
+	// A fragmenting float has an overflow record even when it fits the
+	// columns; only lines past the last column move the box to the next page.
 	if over.cols > 0 {
-		if canPageSnap {
+		if canPageSnap && over.cols > nCols {
 			// The box is already attached; detach it with the rollback.
 			if parent != nil {
 				parent.children = parent.children[:len(parent.children)-1]
@@ -931,6 +946,13 @@ func (e *engine) placeMulticolAnonColumns(
 	if math.IsInf(anchor, 1) {
 		anchor = top
 	}
+	if len(tall) > 0 {
+		e.fragmentFloatChrome(tall, chromeStart, columnBands{
+			top: top, colPitch: colW + gap, maxRow: maxColH + over.gap,
+			maxColH: maxColH, nCols: nCols, over: over,
+			starts: columnStarts(colMinY, anchor, top, bandH, maxColH+over.gap, nCols, over),
+		})
+	}
 	for _, a := range assigns {
 		if a.col < 1 || math.IsInf(colMinY[a.col], 1) {
 			continue
@@ -963,21 +985,18 @@ func (e *engine) placeMulticolAnonColumns(
 		if op.Kind == OpLine || op.Kind == OpStrokeRect || op.Kind == OpGridRun {
 			continue
 		}
-		opLimit := limit
 		if inFloatOps(floats, a.idx) {
-			// A float never continues into the next row.
-			if maxColH > 0 {
-				opLimit = min(limit, top+maxColH)
-			}
-		} else if over.cols > 0 && (op.Kind == OpText || op.Kind == OpBullet) {
+			continue // whole in column 0; taller content overflows
+		}
+		if over.cols > 0 && (op.Kind == OpText || op.Kind == OpBullet) {
 			continue // every line has a column
 		}
-		if a.col < 0 || op.Y >= opLimit-0.01 {
+		if a.col < 0 || op.Y >= limit-0.01 {
 			DeactivateOp(op)
 			continue
 		}
-		if (op.Kind == OpFillRect || op.Kind == OpImage) && op.Y+op.H > opLimit {
-			op.H = opLimit - op.Y
+		if (op.Kind == OpFillRect || op.Kind == OpImage) && op.Y+op.H > limit {
+			op.H = limit - op.Y
 			if op.H < 0 {
 				op.H = 0
 			}

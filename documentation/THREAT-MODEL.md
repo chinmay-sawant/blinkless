@@ -99,13 +99,16 @@ Implemented in `internal/load`: `AccessController.Allowed` and
   the same ACL and the same body cap.
 - **Remote stylesheets.** A sheet fetched from the network, linked by a
   network document, or imported by such a sheet may name only `http`, `https`,
-  `data:` and `#fragment` addresses. Other `url()` values are emptied, bare
-  `background-image` paths become `none`, and non-network `@import` is skipped
+  `data:` and `#fragment` addresses. Other `url()` values are emptied, and
+  non-network `@import` is skipped
   with a warning (`internal/convert/prepare/sheet_urls.go`,
   `remoteImportAllowed` in `styles.go`). This covers values the host's image
-  callback receives, not only the loader. It does not cover a bare path that
-  reaches `background-image` through `var()`, so a host `Images` callback must
-  still treat every address as untrusted.
+  callback receives, not only the loader. `var()` cannot get round it: image
+  properties take no bare path or string, and `var()` can neither sit inside
+  `url()` nor assemble one from pieces (`internal/css/values.go`,
+  `imageValueShape` in `internal/layout/style_paint_props.go`). A host
+  `Images` callback should still treat every address as untrusted, because the
+  document itself may name anything.
 
 Decision matrix for path P with no allow prefixes:
 
