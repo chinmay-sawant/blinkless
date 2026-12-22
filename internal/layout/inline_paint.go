@@ -2090,10 +2090,6 @@ func faceRunAllPrimaryUncached(cssSheet string, primary *pdf.Font) bool {
 	return true
 }
 
-func (e *engine) fontAscent(size float64) float64 {
-	return e.fontAscentFace(e.font, size)
-}
-
 func (e *engine) fontAscentFace(face *pdf.Font, size float64) float64 {
 	if face == nil || face.UnitsPerEm() <= 0 {
 		return size * fallbackAscentRatio

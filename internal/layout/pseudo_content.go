@@ -81,29 +81,6 @@ func (e *engine) contentValue(node *html.Node, pseudoEl, value string) string {
 	})
 }
 
-func (e *engine) pseudoContentURL(node *html.Node, pseudoEl string) string {
-	if e == nil || node == nil || (pseudoEl != pseudoBefore && pseudoEl != pseudoAfter) {
-		return ""
-	}
-
-	if !e.mayHavePseudoContent(node, pseudoEl) {
-		return ""
-	}
-
-	ctx := e.pseudoStyleContext()
-
-	best := e.cachedContentDecl(ctx, node, pseudoEl)
-	if best == nil {
-		return ""
-	}
-
-	if url, ok := firstCSSUrl(e.contentValue(node, pseudoEl, best.value)); ok {
-		return url
-	}
-
-	return ""
-}
-
 // pseudoStyleContext is the cascade context used to re-walk sheets for
 // generated content (media + @container gates). When e.styles came from a
 // container pass, non-matching container content is suppressed here the same

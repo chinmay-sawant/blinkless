@@ -78,7 +78,7 @@ func (e *engine) firstInFlowBlockChild(parent *html.Node) *html.Node {
 		return nil
 	}
 
-	for _, child := range parent.Children {
+	for _, child := range e.kids(parent) {
 		block, keepScanning := e.inFlowBlockChild(child)
 		if !keepScanning {
 			return nil
@@ -99,8 +99,10 @@ func (e *engine) lastInFlowBlockChild(parent *html.Node) *html.Node {
 		return nil
 	}
 
-	for idx := len(parent.Children) - 1; idx >= 0; idx-- {
-		block, keepScanning := e.inFlowBlockChild(parent.Children[idx])
+	children := e.kids(parent)
+
+	for idx := len(children) - 1; idx >= 0; idx-- {
+		block, keepScanning := e.inFlowBlockChild(children[idx])
 		if !keepScanning {
 			return nil
 		}

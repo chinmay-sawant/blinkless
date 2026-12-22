@@ -92,6 +92,7 @@ type inlineItem struct {
 	alt        string
 	href       string
 	forceBreak bool
+	marks      *inlineMarks // out-of-flow positions to record (inline_abs.go)
 	// block-in-inline: a laid-out block box whose ops live in
 	// e.ops[opStart:opEnd] and need relocating when placed on a line.
 	blockBox *box
@@ -238,75 +239,6 @@ func trimInlineTrailing(items []inlineItem, eng *engine) []inlineItem {
 	return items
 }
 
-func (e *engine) injectBlockPseudos(boxNode *box, items []inlineItem) []inlineItem {
-	if boxNode == nil || boxNode.node == nil || boxNode.style == nil || boxNode.kind != boxKindBlock {
-		return items
-	}
-
-	// No content rule anywhere means neither probe can produce an item.
-	if !e.hasPseudoContent() {
-		return items
-	}
-
-	if item, ok := e.makeInflowPseudoItem(boxNode.node, pseudoBefore, *boxNode.style); ok {
-		items = append([]inlineItem{item}, items...)
-	}
-
-	if item, ok := e.makeInflowPseudoItem(boxNode.node, pseudoAfter, *boxNode.style); ok {
-		items = append(items, item)
-	}
-
-	return items
-}
-
-func (e *engine) makeInflowPseudoItem(
-	node *html.Node, pseudoEl string, host ResolvedStyle,
-) (inlineItem, bool) {
-	if src := e.pseudoContentURL(node, pseudoEl); src != "" {
-		if ref := e.resolveImage(src); ref != nil && ref.data != nil {
-			return e.inflowPseudoImage(node, pseudoEl, host, ref)
-		}
-	}
-
-	txt := e.pseudoContent(node, pseudoEl)
-
-	if txt == "" {
-		return inlineItem{}, false
-	}
-
-	pstyle := e.pseudoStyle(node, pseudoEl, host)
-	if pstyle.Position == positionAbsolute || pstyle.Position == positionFixed {
-		return inlineItem{}, false
-	}
-
-	item := e.textItem(txt, pstyle)
-	e.enableInlineChrome(&item)
-
-	return item, true
-}
-
-func (e *engine) inflowPseudoImage(
-	node *html.Node, pseudoEl string, host ResolvedStyle, ref *imageRef,
-) (inlineItem, bool) {
-	pstyle := e.pseudoStyle(node, pseudoEl, host)
-	if pstyle.Position == positionAbsolute || pstyle.Position == positionFixed {
-		return inlineItem{}, false
-	}
-
-	imgW := e.scalePt(pxToPt(float64(ref.w)))
-	imgH := e.scalePt(pxToPt(float64(ref.h)))
-
-	if imgW <= 0 {
-		imgW = e.scalePt(pstyle.FontSize)
-	}
-
-	if imgH <= 0 {
-		imgH = e.scalePt(pstyle.FontSize)
-	}
-
-	return inlineItem{img: true, imgRef: ref, w: imgW, h: imgH, style: pstyle}, true
-}
-
 // layoutInlineFloats lays out inline content into line boxes and emits
 // text/image ops. It returns the consumed height and records the first line's
 // baseline on the box. When floats is non-nil, each line re-queries exclusion
@@ -355,8 +287,6 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 	items := e.collectAndPrepareInlineItems(nodes, contentW, blockStyle)
 	defer e.releaseInlineItems(items)
-
-	items = e.injectBlockPseudos(boxNode, items)
 
 	if len(items) == 0 {
 		return 0
@@ -1237,6 +1167,10 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 		}
 
 		leftX += item.marginL
+
+		if item.marks != nil {
+			e.recordInlineMarks(item.marks, leftX, leftX+item.w+item.marginR, lineY, lineH)
+		}
 
 		if hidesPaint(item.style) {
 			leftX = e.emitHiddenInlineItem(

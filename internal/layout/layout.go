@@ -910,6 +910,8 @@ type engine struct {
 	// selector match runs several times per element per run although the
 	// cascade is fixed for the run.
 	pseudoContentCache map[pseudoContentKey]pseudoContentEntry
+	// pseudoBoxes memoizes the generated box of each pseudo-element.
+	pseudoBoxes map[pseudoContentKey]*html.Node
 	// contentEnvCache memoizes the counter/quote environment per (target
 	// element, pseudo-element) for one Layout run. Resolving a counter()
 	// walks the document from the root, so without the memo every row of
@@ -977,6 +979,7 @@ type engine struct {
 	// absStatic* is the static position (the parent's content origin) for the
 	// next out-of-flow build; buildOutOfFlow consumes it when offsets are auto.
 	absStaticX, absStaticY float64
+	inlineAbs              inlineAbsState
 	absStaticSet           bool
 	// zItemOK marks the next pushZ box as a flex or grid item, so z-index
 	// applies to it even when it is static. pushZ consumes it.
@@ -995,6 +998,7 @@ type engine struct {
 	absCBStack         []absCBFrame
 	absCBHeightUnknown bool
 	absStaticYs        map[*html.Node]float64
+	absStaticXs        map[*html.Node]float64
 	// initialCBHeight is Options.Height while that viewport is the percentage
 	// basis for the root element. flowCB carries it without heap allocation.
 	initialCBHeight float64
@@ -1116,6 +1120,7 @@ func (e *engine) releaseScratch() {
 	e.blockIntrinsicDeltas = nil
 	e.blockIntrinsicDeltaOrder = nil
 	e.pseudoContentCache = nil
+	e.pseudoBoxes = nil
 	e.contentEnvCache = nil
 	e.svgInlineCache = nil
 	e.containers = nil
@@ -1125,6 +1130,8 @@ func (e *engine) releaseScratch() {
 	e.savedBFCFloats = nil
 	e.absCBHeights = nil
 	e.absStaticYs = nil
+	e.absStaticXs = nil
+	e.inlineAbs = inlineAbsState{}
 
 	for _, items := range e.inlineItemPool {
 		putGlobalInlineItems(items)
@@ -2160,6 +2167,7 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 	widget := node.Name == htmlMeter || node.Name == "progress"
 	chkWidget := isInputCheckbox(node)
 	children := blockFlowChildren(node, widget || chkWidget)
+	children = e.withPseudoBoxes(node, children)
 
 	if chkWidget {
 		curY = applyCheckboxAutoSize(e, *style, boxNode, curY)
@@ -2206,9 +2214,6 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 		e.borderBoxBottom(heightStyle, curY), e.containingBlockHeight())
 	e.paintWidgetControl(node, style, boxNode, widget, chkWidget, posY)
 
-	e.paintPositionedPseudo(node, style, boxNode, pseudoBefore)
-	e.paintPositionedPseudo(node, style, boxNode, pseudoAfter)
-
 	e.prependChrome(contentStart, boxNode, style, boxNode.x, boxNode.y, boxNode.w, boxNode.height)
 
 	return boxNode
@@ -2243,77 +2248,6 @@ func (e *engine) finishBlockWritingAndMarker(
 	}
 
 	return curY
-}
-
-// paintPositionedPseudo paints generated content whose used position takes it
-// out of the host's normal inline flow. This covers block and flex-item hosts
-// such as diagram cards; inline hosts continue through collectInlineSpan.
-func (e *engine) paintPositionedPseudo(
-	node *html.Node, host *ResolvedStyle, boxNode *box, pseudoElem string,
-) {
-	// No content rule anywhere means the probe below answers empty.
-	if !e.hasPseudoContent() {
-		return
-	}
-
-	text := e.pseudoContent(node, pseudoElem)
-	if text == "" || boxNode == nil {
-		return
-	}
-
-	style := e.pseudoStyle(node, pseudoElem, *host)
-	if style.Position != positionAbsolute && style.Position != positionFixed {
-		return
-	}
-
-	face := e.faceFor(style)
-	size := style.FontSize * e.scale
-
-	if face == nil || size <= 0 {
-		return
-	}
-
-	contentX, contentW := e.contentBox(boxNode.x, boxNode.w, host)
-	pseudoX := contentX + e.scalePt(style.MarginLeft)
-
-	if !style.positioning().LeftAuto {
-		pseudoX = contentX + e.scalePt(style.positioning().Left)
-	} else if !style.positioning().RightAuto {
-		pseudoX = contentX + contentW - e.measureTextFace(text, style) - e.scalePt(style.positioning().Right)
-	}
-
-	staticAfter := pseudoElem == pseudoAfter && style.positioning().TopAuto && style.positioning().BottomAuto
-	pseudoY := boxNode.y + e.scalePt(host.PaddingTop) + e.scalePt(host.borders().BorderTop.Width) +
-		e.scalePt(style.MarginTop)
-
-	if staticAfter {
-		// An absolutely positioned ::after without an inset uses the static
-		// position after its block host, not the host's content origin. This is
-		// the baseline position used by diagram connectors between stacked cards.
-		pseudoY = boxNode.y + boxNode.height + e.scalePt(style.MarginTop)
-	}
-
-	if !style.positioning().TopAuto {
-		pseudoY = boxNode.y + e.scalePt(style.positioning().Top)
-	} else if !style.positioning().BottomAuto {
-		pseudoY = boxNode.y + boxNode.height - e.scalePt(style.positioning().Bottom)
-	}
-
-	baseline := pseudoY + e.fontAscent(size)
-
-	if staticAfter {
-		baseline = pseudoY
-	}
-
-	scope := e.pushZ(style, style)
-	e.add(Op{
-		Kind: OpText, X: pseudoX, Y: baseline, W: e.measureTextFace(text, style),
-		H: style.LineHeight * e.scale, Text: text, Font: face, Size: size,
-		InkDescent: e.fontDescentFace(face, size),
-		R:          style.Color[0], G: style.Color[1], B: style.Color[2],
-		Bold: style.FontWeight >= fontWeightBoldValue,
-	})
-	e.popZ(scope, nil)
 }
 
 func (e *engine) paintValueWidget(node *html.Node, style ResolvedStyle, leftX, topY, width, height float64) {
@@ -2611,6 +2545,8 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 
 	boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
 
+	// Margins sit between the offset (or static position) and the border box
+	// (CSS 2.1 section 10.3.7).
 	absX := staticX
 	if viewportFixed {
 		absX = cbX
@@ -2622,10 +2558,15 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	if !sty.positioning().LeftAuto && !rtlRight {
 		absX = cbX + e.scalePt(sty.positioning().Left)
 	} else if !sty.positioning().RightAuto {
-		absX = cbX + cbW - boxNode.w - e.scalePt(sty.positioning().Right)
+		absX = cbX + cbW - boxNode.w - e.scalePt(sty.positioning().Right+sty.MarginLeft+sty.MarginRight)
 	}
 
-	absY := e.resolveAbsY(sty, boxNode, cbY, staticY, viewportFixed, cbH)
+	absX += e.scalePt(sty.MarginLeft)
+
+	absY := e.resolveAbsY(sty, boxNode, cbY, staticY, viewportFixed, cbH) + e.scalePt(sty.MarginTop)
+	if sty.positioning().TopAuto && !sty.positioning().BottomAuto {
+		absY -= e.scalePt(sty.MarginTop + sty.MarginBottom)
+	}
 
 	dx, dy := absX-boxNode.x, absY-boxNode.y
 	boxNode.x, boxNode.y = absX, absY
