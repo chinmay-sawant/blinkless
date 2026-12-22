@@ -18,6 +18,28 @@ and are not listed here.
   `css.Options.Log` reports refused and undecodable sources.
 
 ### Fixed
+- **A vertical table cell makes its row tall enough.** With `writing-mode:
+  vertical-rl` or `vertical-lr` on a `<td>`, the row stayed one line high and
+  the text ran over what followed. The row now takes the longest column or the
+  cell's CSS `height`, and a definite height wraps the columns. Tests:
+  `internal/layout/vertical_cell_test.go`.
+- **CSS `height` on a table cell or row is a minimum row height**, as in
+  browsers. It was ignored, so spacer rows and tall cells collapsed to their
+  text. Documents that set it will lay out taller and may paginate
+  differently. Percentages on cells and rows are not applied. Tests:
+  `internal/layout/table_row_height_test.go`.
+- **`height` on a table is a minimum height.** The surplus goes to body rows
+  without a height of their own, in proportion to their content. It includes
+  the border and padding, and a percentage needs a containing block with a
+  definite height.
+- **The HTML `width` and `height` attributes work** on `table`, `td` and `th`,
+  and `height` on `tr`. Any author declaration wins over them.
+- **CSS `width` on a cell applies in a table with `width: auto`.** The column
+  took its content width, whatever the cell asked for. Existing tables that set
+  cell widths will lay out wider or narrower. Percentages there still do not
+  apply.
+- **An empty `<tr>` with a height stays as a spacer row.** It was dropped.
+  Tests for these four: `internal/layout/table_attr_height_test.go`.
 - **A bare path or a string can no longer pass as an image through `var()`.**
   `background-image`, `border-image-source`, `mask-image` and
   `mask-border-source` accepted a bare path, and a remote sheet could build one

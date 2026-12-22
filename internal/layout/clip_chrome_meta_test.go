@@ -96,13 +96,14 @@ func metaGoldenResult(t *testing.T) *Result {
 
 // TestClipChromeMetaGoldenParity pins the drawing list of the golden doc.
 // The constants below were captured pre-edit; every fast path must
-// reproduce them exactly.
+// reproduce them exactly. The digest was taken again when the grid cells' CSS
+// width began to apply in this auto-width table.
 func TestClipChromeMetaGoldenParity(t *testing.T) {
 	t.Parallel()
 
 	const (
 		wantOps    = 47
-		wantDigest = "76dbf33a4582df95"
+		wantDigest = "265def8489510b51"
 		wantPlaced = 40
 	)
 
