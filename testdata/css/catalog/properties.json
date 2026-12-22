@@ -20731,7 +20731,7 @@
       "handlers": [
         "applyDeclaredProps",
         "buildShapeOutside",
-        "buildShapeImageMask"
+        "shapeMaskFromImage"
       ],
       "tests": [
         {
