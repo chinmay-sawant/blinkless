@@ -153,7 +153,7 @@ func tileTextFragment(frag *textFragment, spec *textFillPending, source image.Im
 	}
 
 	data, drawn := composeTextTiles(
-		source, tiles, spec.under, outW, outH, float64(outW)/frag.frameW, float64(outH)/frag.frameH,
+		source, tiles, spec.under, 1-spec.underClear, outW, outH, float64(outW)/frag.frameW, float64(outH)/frag.frameH,
 	)
 	if !drawn {
 		return false
@@ -222,7 +222,7 @@ func axisOfTiles(count int, ppu float64, lo, hi []float64) textTileAxis {
 // tiles of one layout share their edges, so the distinct columns and rows are
 // found once and each pixel samples its column and row.
 func composeTextTiles(
-	source image.Image, tiles []tilelayout.Rect, under [3]float64, outW, outH int, ppuX, ppuY float64,
+	source image.Image, tiles []tilelayout.Rect, under [3]float64, underAlpha float64, outW, outH int, ppuX, ppuY float64,
 ) ([]byte, bool) {
 	var xLo, xHi, yLo, yHi []float64
 
@@ -252,7 +252,7 @@ func composeTextTiles(
 
 	out := image.NewNRGBA(image.Rect(0, 0, outW, outH))
 	backdrop := color.NRGBA{
-		R: textTileChannel(under[0]), G: textTileChannel(under[1]), B: textTileChannel(under[2]), A: 255,
+		R: textTileChannel(under[0]), G: textTileChannel(under[1]), B: textTileChannel(under[2]), A: textTileChannel(underAlpha),
 	}
 
 	for py := range outH {
@@ -353,9 +353,16 @@ func textTileChannel(value float64) uint8 {
 // overBackdrop composites a straight-alpha pixel over an opaque backdrop.
 func overBackdrop(src, back color.NRGBA) color.NRGBA {
 	alpha := float64(src.A) / 255
-	mix := func(top, bottom uint8) uint8 {
-		return uint8(math.Round(float64(top)*alpha + float64(bottom)*(1-alpha)))
+	behind := float64(back.A) / 255 * (1 - alpha)
+	total := alpha + behind
+
+	if total <= 0 {
+		return color.NRGBA{}
 	}
 
-	return color.NRGBA{R: mix(src.R, back.R), G: mix(src.G, back.G), B: mix(src.B, back.B), A: 255}
+	mix := func(top, bottom uint8) uint8 {
+		return uint8(math.Round((float64(top)*alpha + float64(bottom)*behind) / total))
+	}
+
+	return color.NRGBA{R: mix(src.R, back.R), G: mix(src.G, back.G), B: mix(src.B, back.B), A: textTileChannel(total)}
 }

@@ -376,7 +376,7 @@ func (e *engine) flowMulticolSingleColumn(
 func (e *engine) flowMulticolSpanner(boxNode *box, nodes []*html.Node, contentW, contentX, yPos, curY float64) float64 {
 	for _, kid := range nodes {
 		cs := e.stylePtr(kid)
-		curY += collapseMargins(0, e.scalePt(cs.MarginTop))
+		curY += joinMargins(0, e.scalePt(cs.MarginTop))
 
 		cblock := e.build(kid, contentW, contentX, yPos+curY)
 		if cblock == nil {
@@ -1405,7 +1405,7 @@ func (e *engine) columnRuleSpannerBandHeight(nodes []*html.Node, contentW float6
 	height := 0.0
 	for _, kid := range nodes {
 		kidStyle := e.stylePtr(kid)
-		height += collapseMargins(0, e.scalePt(kidStyle.MarginTop))
+		height += joinMargins(0, e.scalePt(kidStyle.MarginTop))
 		height += e.measureMulticolChildHeight(kid, contentW)
 	}
 	return height

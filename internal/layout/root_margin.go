@@ -70,28 +70,6 @@ func (e *engine) inFlowBlockChild(child *html.Node) (*html.Node, bool) {
 	return child, true
 }
 
-// firstInFlowBlockChild returns the first in-flow block-level element child of
-// parent. It returns nil when the first in-flow content is inline, which
-// prevents parent/first-child margin collapse.
-func (e *engine) firstInFlowBlockChild(parent *html.Node) *html.Node {
-	if parent == nil {
-		return nil
-	}
-
-	for _, child := range e.kids(parent) {
-		block, keepScanning := e.inFlowBlockChild(child)
-		if !keepScanning {
-			return nil
-		}
-
-		if block != nil {
-			return block
-		}
-	}
-
-	return nil
-}
-
 // lastInFlowBlockChild returns the last in-flow block-level element child of
 // parent, or nil when the last in-flow content is inline.
 func (e *engine) lastInFlowBlockChild(parent *html.Node) *html.Node {
@@ -115,27 +93,6 @@ func (e *engine) lastInFlowBlockChild(parent *html.Node) *html.Node {
 	return nil
 }
 
-// collapsedTopThrough returns the top margin that collapses through node's
-// top edge: the max of its own top margin and, when the edge has no border or
-// padding, its first in-flow block child's chain.
-func (e *engine) collapsedTopThrough(node *html.Node, style *ResolvedStyle) float64 {
-	margin := e.scalePt(style.MarginTop)
-	if !e.marginCollapsesThrough(style, true) {
-		return margin
-	}
-
-	child := e.firstInFlowBlockChild(node)
-	if child == nil {
-		return margin
-	}
-
-	if childMargin := e.collapsedTopThrough(child, e.stylePtr(child)); childMargin > margin {
-		margin = childMargin
-	}
-
-	return margin
-}
-
 // collapsedBottomThrough returns the bottom margin that collapses through
 // node's bottom edge: the max of its own bottom margin and, when the edge has
 // no border or padding, its last in-flow block child's chain.
@@ -150,16 +107,12 @@ func (e *engine) collapsedBottomThrough(node *html.Node, style *ResolvedStyle) f
 		return margin
 	}
 
-	if childMargin := e.collapsedBottomThrough(child, e.stylePtr(child)); childMargin > margin {
-		margin = childMargin
-	}
-
-	return margin
+	return joinMargins(margin, e.collapsedBottomThrough(child, e.stylePtr(child)))
 }
 
 // absorbRootBodyTopMargin is the layout-time half of the root top-margin
 // collapse. Chrome places the body border edge and its first in-flow block
-// child chain on the collapsed margin max(body margin, first-child chain).
+// child chain on the joined margin of the body and that chain.
 // The engine lays the body at its own margin and stacks the chain margins
 // inside it, so this moves the body box down by the uncollapsed remainder and
 // zeroes the chain's top margins through style overrides. Children then flow
@@ -173,51 +126,15 @@ func (e *engine) absorbRootBodyTopMargin(
 		return posY, 0
 	}
 
-	child := e.firstInFlowBlockChild(node)
-	if child == nil {
-		return posY, 0
-	}
+	var strut marginStrut
 
-	childTop := e.collapsedTopThrough(child, e.stylePtr(child))
-	if childTop <= 0 {
-		return posY, 0
-	}
+	bodyMargin := e.scalePt(style.MarginTop)
+	strut.add(bodyMargin)
+	pushed := e.addTopMargins(node, false, &strut)
+	delta := strut.sum() - bodyMargin
+	boxNode.y += delta
 
-	if bodyMargin := e.scalePt(style.MarginTop); childTop > bodyMargin {
-		delta := childTop - bodyMargin
-		boxNode.y += delta
-		posY += delta
-	}
-
-	return posY, e.pushCollapsedTopOverrides(child)
-}
-
-// pushCollapsedTopOverrides zeroes the top margin of every element in the
-// first-child collapse chain and returns the number of overrides pushed. A
-// non-collapsing element still contributes its own margin to the chain, so it
-// is zeroed before the walk stops.
-func (e *engine) pushCollapsedTopOverrides(child *html.Node) int {
-	pushed := 0
-
-	for chainNode := child; chainNode != nil; chainNode = e.firstInFlowBlockChild(chainNode) {
-		cst := e.stylePtr(chainNode)
-		if cst == nil {
-			break
-		}
-
-		if cst.MarginTop != 0 {
-			zeroed := *cst
-			zeroed.MarginTop = 0
-			e.styleOverrides = append(e.styleOverrides, styleOverride{node: chainNode, style: &zeroed})
-			pushed++
-		}
-
-		if !e.marginCollapsesThrough(cst, true) {
-			break
-		}
-	}
-
-	return pushed
+	return posY + delta, pushed
 }
 
 // extendRootHTMLHeight lets the collapsed bottom margin that escapes the body

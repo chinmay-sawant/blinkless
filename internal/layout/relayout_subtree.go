@@ -964,9 +964,11 @@ func relayoutBuild(
 
 	relayoutSeedSubtreeSeq(eng, target)
 
-	overridden := 0
-	if target.box.absorbedTop {
-		overridden = eng.pushCollapsedTopOverrides(eng.firstInFlowBlockChild(node))
+	overridden, moved := eng.relayoutTopMargins(prev, node)
+	if moved {
+		return nil, fmt.Errorf(
+			"%w: the margins passing through the element changed, so its parent must place it again", errSubtreeResized,
+		)
 	}
 
 	newBox := eng.buildWithStyle(node, relayoutBlockSizeOverride(eng, target), availW, posX, posY)
@@ -979,8 +981,6 @@ func relayoutBuild(
 	if newBox == nil {
 		return nil, fmt.Errorf("%w: the element placed no box", errElementNotPlaced)
 	}
-
-	newBox.absorbedTop = target.box.absorbedTop
 
 	// The deferred backgrounds and borders of the subtree merge here. The
 	// merge is scoped to the subtree's own operation window, and it remaps

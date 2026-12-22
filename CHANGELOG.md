@@ -10,6 +10,19 @@ and are not listed here.
 ## Unreleased
 
 ### Fixed
+- **The alpha of `color` and `-webkit-text-fill-color` applies to text**, so
+  transparent text no longer paints black and translucent text is no longer
+  opaque.
+- **`margin-left`, `margin-right` and auto margins apply to tables.**
+- **A first child's top margin passes through** a parent with no top border,
+  padding or formatting context.
+- **A float after a block keeps that block's bottom margin**, and a cleared float
+  no longer pushes later content down.
+- **An empty block's top and bottom margins collapse together.**
+- **Two negative adjoining margins take the most negative**, and a mixed pair is
+  added.
+- **`PrintBox.RepaintBackground`** repaints gradient and image backgrounds for a
+  box that pagination made taller.
 - **A last child's bottom margin passes through a parent with no bottom edge**
   and collapses with the next block's margin. Flex and grid items, absolute
   boxes, fieldsets and multicol containers keep it inside their height.

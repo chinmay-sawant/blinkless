@@ -34,6 +34,9 @@ type opExtra struct {
 	// TextStrokeAlpha is the alpha of the outline color. 0 means unset (opaque);
 	// a fully transparent outline stores minTextAlpha.
 	TextStrokeAlpha float64
+	// TextFlatAlpha is the alpha of the run color under a TextFill. 0 means
+	// unset (opaque).
+	TextFlatAlpha float64
 	// TextWordSpacing is extra advance after each space in points.
 	TextWordSpacing float64
 	// TextFill and TextStrokeFill are the gradient images that paint the

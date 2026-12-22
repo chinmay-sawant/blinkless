@@ -340,13 +340,13 @@ func (e *engine) paintButtonWidget(node *html.Node, style ResolvedStyle, leftX, 
 	ascent := e.fontAscentFace(face, size)
 	descent := e.fontDescentFace(face, size)
 
-	e.add(Op{
+	e.add((Op{
 		Kind: OpText, X: leftX + (width-textW)/two,
 		Y: topY + (height+ascent-descent)/two, W: textW, H: ascent + descent,
 		Text: text, Font: face, Size: size, InkDescent: descent,
 		R: style.Color[0], G: style.Color[1], B: style.Color[2],
 		Bold: style.FontWeight >= fontWeightBoldValue,
-	})
+	}).withColorAlpha(&style))
 }
 
 // paintWidgetControl paints the native control face for value, range, button,
