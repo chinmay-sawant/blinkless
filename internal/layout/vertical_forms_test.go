@@ -29,9 +29,9 @@ func gsubVert(glyphs, forms []uint16) []byte {
 	out = append(append(out, words(1)...), "vert"...)
 	out = append(out, words(8, 0, 1, 0)...)
 	out = append(out, words(1, 4, 1, 0, 1, 8)...)
-	out = append(out, words(2, uint16(6+2*len(forms)), uint16(len(forms)))...)
+	out = append(out, words(2, uint16(6+2*len(forms)), uint16(len(forms)))...) //nolint:gosec // tiny synthetic table
 	out = append(out, words(forms...)...)
-	out = append(out, words(1, uint16(len(glyphs)))...)
+	out = append(out, words(1, uint16(len(glyphs)))...) //nolint:gosec // tiny synthetic table
 
 	return append(out, words(glyphs...)...)
 }
@@ -49,8 +49,8 @@ func withTable(data []byte, tag string, table []byte) []byte {
 	for i := range count {
 		rec := out[12+16*i : 28+16*i]
 		if string(rec[0:4]) == tag {
-			be.PutUint32(rec[8:12], uint32(len(out)))
-			be.PutUint32(rec[12:16], uint32(len(table)))
+			be.PutUint32(rec[8:12], uint32(len(out)))    //nolint:gosec // tiny synthetic table
+			be.PutUint32(rec[12:16], uint32(len(table))) //nolint:gosec // tiny synthetic table
 
 			return append(out, table...)
 		}
@@ -100,7 +100,7 @@ func vertFormsFont(t *testing.T, forms map[rune]rune) (*pdf.Registry, *pdf.Font)
 	dir := t.TempDir()
 
 	data = withTable(data, "GSUB", gsubVert(glyphs, targets))
-	if err := os.WriteFile(filepath.Join(dir, "vert.ttf"), data, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "vert.ttf"), data, 0o600); err != nil { //nolint:gosec // test temp dir
 		t.Fatal(err)
 	}
 

@@ -29,7 +29,7 @@ func (e *engine) listItemIndex(node *html.Node) int {
 			continue
 		}
 
-		if reset, ok := listCounterValue(e.counterResetSpec(nil, child), counterResetDefault); ok {
+		if reset, ok := listCounterValue(e.counterResetSpec(nil, child)); ok {
 			value = reset
 		}
 
@@ -44,7 +44,7 @@ func (e *engine) listItemIndex(node *html.Node) int {
 			value = attr
 		}
 
-		if set, ok := listCounterValue(e.counterSetSpec(nil, child), counterSetDefault); ok {
+		if set, ok := listCounterValue(e.counterSetSpec(nil, child)); ok {
 			value = set
 		}
 
@@ -87,7 +87,7 @@ func (e *engine) listStart(list *html.Node) (int, int) {
 		before = start - step
 	}
 
-	if reset, ok := listCounterValue(e.counterResetSpec(nil, list), counterResetDefault); ok {
+	if reset, ok := listCounterValue(e.counterResetSpec(nil, list)); ok {
 		before = reset
 	}
 
@@ -95,7 +95,7 @@ func (e *engine) listStart(list *html.Node) (int, int) {
 		before += increment
 	}
 
-	if set, ok := listCounterValue(e.counterSetSpec(nil, list), counterSetDefault); ok {
+	if set, ok := listCounterValue(e.counterSetSpec(nil, list)); ok {
 		before = set
 	}
 
@@ -116,11 +116,12 @@ func (e *engine) isListItem(node *html.Node) bool {
 	return strings.EqualFold(node.Name, "li") || (style != nil && style.Display == displayListItem)
 }
 
-// listCounterValue is the last value spec gives the list-item counter.
-func listCounterValue(spec string, defaultValue int) (int, bool) {
+// listCounterValue is the last value a counter-reset or counter-set spec gives
+// the list-item counter. Both default to the same number.
+func listCounterValue(spec string) (int, bool) {
 	value, found := 0, false
 
-	for _, op := range parseCounterList(spec, defaultValue) {
+	for _, op := range parseCounterList(spec, counterResetDefault) {
 		if op.name == listItemCounterName {
 			value, found = op.value, true
 		}

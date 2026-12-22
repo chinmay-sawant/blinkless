@@ -38,7 +38,7 @@ func addSingleSubstitutions(
 		}
 
 		if form > 0 && form < numGlyphs && form != int(glyph) {
-			forms[glyph] = uint16(form) //nolint:gosec // bounded by numGlyphs
+			forms[glyph] = uint16(form)
 		}
 	}
 }
