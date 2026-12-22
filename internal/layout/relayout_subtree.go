@@ -1314,7 +1314,7 @@ func relayoutSameBox(left, right *box) bool {
 
 	return relayoutNear(left.x, right.x) && relayoutNear(left.y, right.y) &&
 		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height) &&
-		relayoutNear(left.escapeBottom, right.escapeBottom)
+		sameStrut(left.escapeBottom, right.escapeBottom)
 }
 
 // relayoutSameTable reports whether a rebuilt subtree keeps its place: a
@@ -1401,7 +1401,7 @@ func sameBoxGeometry(left, right *box) bool {
 func sameBoxRect(left, right *box) bool {
 	return relayoutNear(left.x, right.x) && relayoutNear(left.y, right.y) &&
 		relayoutNear(left.w, right.w) && relayoutNear(left.height, right.height) &&
-		relayoutNear(left.escapeBottom, right.escapeBottom)
+		sameStrut(left.escapeBottom, right.escapeBottom)
 }
 
 // sameBoxSpacing compares the margin and padding the public box reports. A

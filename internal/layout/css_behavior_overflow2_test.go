@@ -124,9 +124,11 @@ func behaviorOver2TopDoc(extra string) string {
 		style += ";" + extra
 	}
 
+	// The target is offset, not pulled by a margin: a negative top margin
+	// passes through an overflow:clip box and moves the clip with it.
 	return `<html style="margin:0"><body style="margin:0">` +
 		`<div id="clip" style="` + style + `">` +
-		`<div id="target" style="width:200px;height:20px;margin-top:-30px;background-color:#ff0000"></div>` +
+		`<div id="target" style="width:200px;height:20px;position:relative;top:-30px;background-color:#ff0000"></div>` +
 		`</div></body></html>`
 }
 

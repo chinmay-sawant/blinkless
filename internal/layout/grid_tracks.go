@@ -325,14 +325,17 @@ func (e *engine) trackKidContributionUncached(kid *html.Node, axisColumns bool) 
 		// max-content. Using max-content for both sized 1fr tracks from
 		// their content instead of the equal free-space share (C2).
 		minVal, maxVal := e.measureCellMinMax(kid, cstate)
+		margins := e.gridItemMargins(cstate)
 
-		return minVal, maxVal
+		return minVal + margins.left + margins.right, maxVal + margins.left + margins.right
 	}
 
 	// Height intrinsic: single-line text approximation via font size.
 	maxVal := e.scalePt(cstate.FontSize) * textLineHeightFactor
 	maxVal += e.scalePt(cstate.PaddingTop) + e.scalePt(cstate.PaddingBottom) +
 		e.scalePt(cstate.borders().BorderTop.Width) + e.scalePt(cstate.borders().BorderBottom.Width)
+	margins := e.gridItemMargins(cstate)
+	maxVal += margins.top + margins.bottom
 
 	return maxVal, maxVal
 }
