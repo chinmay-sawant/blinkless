@@ -195,10 +195,21 @@ This is the gate that keeps `pretty` and `avoid-short-last-line` out of line bre
 The HTML parser inserts an implicit `tbody` when it sees `tr`, `td`, or `th` directly under a table (`internal/html/tables.go:78-85`). Layout does not need the source to write `<tbody>`:
 
 - `collectTableRows` (`internal/layout/layout_tables.go:354-391`) flattens row groups into header, body, and footer rows. A `display: table-header-group` child supplies header rows, the first `display: table-footer-group` child supplies footer rows, and any other row group (including a second footer group) is body. `buildTable` (`layout_tables.go:9-19`) lays them out in that order, so a `<tfoot>` written before `<tbody>` still comes last (CSS 2.1 section 17.2). The user-agent style sheet gives `tbody` `display: table-row-group` (`internal/layout/style_values.go:1729-1731`), so the implicit wrapper is collected like a written one.
-- A rowspan above the footer stops at the last row before it (`placeTableCells`, `layout_tables.go:434`). The footer is not repeated on each page.
+- A rowspan above the footer stops at the last row before it (`placeTableCells`, `layout_tables.go:434`). Layout places the footer once, after the last body row; it does not split the canvas into pages.
+- Repeating a header or footer on each page is the paginating backend's job. `ExtractPaginationMeta` (`internal/layout/pagination_export.go`) marks the cells with `PrintBox.IsThead` and `PrintBox.IsTfoot`; `markFooterCells` (`layout_tables.go`) sets the footer flag for the first footer group only. A footer cell's op range, collapsed grid lines included, holds no body ops, so it can be copied as one block.
 - `resolveHeaderRows` (`layout_tables.go:408`) validates the header count after empty rows are stripped and falls back to a leading band of `th` rows. Footer rows are not passed to it, so they never count as a header.
 - `useBlockForTableDisplay` (`internal/layout/table_display.go`) treats `display: table` as a real table when a child is `tr`, `tbody`, `thead`, `tfoot`, `colgroup`, `col`, or `caption`, or when `isCSSTable` finds only rows or row groups of cells by computed `display`. Anything else is a block sized to its content, because the table builder skips it. `isTableDisplay` lists the table display values, and `buildTable` (`layout_tables.go`) is the entry.
 - The prepare tolerance test pins the parser side of the same shape (`internal/convert/prepare/tree_tolerance_test.go:5`, `:96-127`).
+
+## Vertical writing
+
+`writing-mode: vertical-rl` and `vertical-lr` turn a block's text a quarter turn and break it into columns (`internal/layout/inline_vertical_flow.go`):
+
+- `breakVerticalColumns` measures the words as if they were horizontal and runs the normal line breaker with the box height as the line width. Each line becomes one column. `vertical-rl` places columns from the right edge leftward, `vertical-lr` from the left edge rightward.
+- `verticalLineLimit` picks the column length: the box's own `height`, else the height of a vertical parent, else the page content height (`Options.Height`), capped by `max-height`.
+- A box that shrinks to fit (flex item, float, inline-block, absolute box, table cell, or a child of a horizontal block) is as wide as its columns (`measureCellMinMax`, `layout_measure.go`).
+- The path takes text, `br`, and plain inline elements such as `b`, `span`, and `a`. A block holding anything else (block children, images, inline-blocks, floats, positioned or relatively offset spans, blend effects, `::before` or `::after`, upright glyphs, RTL) keeps the older layout, where each run is one unbroken line.
+- Limits: block children stack downward, not sideways; `text-align` along the column, margins and backgrounds of inline spans, `line-clamp`, and `text-overflow` are not applied; `sideways-rl` and `sideways-lr` are rejected.
 
 ## Multicol balance
 

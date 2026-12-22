@@ -26325,11 +26325,12 @@
       "name": "writing-mode",
       "aliases": [],
       "values": [
-        "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr"
+        "horizontal-tb | vertical-rl | vertical-lr"
       ],
       "limitations": [],
       "source": [
-        "internal/layout/style_properties.go"
+        "internal/layout/style_properties.go",
+        "internal/layout/inline_vertical_flow.go"
       ],
       "handlers": [
         "applyDisplayFlowProps"
@@ -26342,6 +26343,10 @@
         {
           "file": "internal/layout/css_behavior_font_lists_test.go",
           "name": "TestBehaviorWritingModeVerticalRotatesRun"
+        },
+        {
+          "file": "internal/layout/vertical_wrap_test.go",
+          "name": "TestVerticalTextWrapsAtBoxHeight"
         }
       ],
       "status": "implemented",

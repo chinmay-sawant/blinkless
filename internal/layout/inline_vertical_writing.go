@@ -93,12 +93,11 @@ func (e *engine) noteRotatedRun(item *inlineItem, run faceRun, width float64) fl
 }
 
 // verticalWritingHeight returns the auto content-flow bottom for a block in a
-// vertical writing mode. Lite vertical-rl/vertical-lr keeps block flow
-// horizontal (glyphs are rotated -90deg, see inline_paint), so the block
+// vertical writing mode. A block of text is broken into columns
+// (inline_vertical_flow.go); block children still stack downward. The block
 // reserves enough height for its longest rotated run. maxRotatedRunW carries
 // that advance from noteRotatedRun, which keeps measured geometry equal to
-// emitted geometry when noEmit drops the ops. Full vertical block progression
-// (line stacking along the inline axis) is out of scope for print.
+// emitted geometry when noEmit drops the ops.
 func (e *engine) verticalWritingHeight(current float64, style ResolvedStyle) float64 {
 	textWidth := e.maxRotatedRunW
 	if textWidth == 0 {

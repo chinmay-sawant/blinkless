@@ -209,8 +209,8 @@ func TestDecodeWOFFRejectsOverlap(t *testing.T) {
 
 func TestDecodeWOFF2Gap(t *testing.T) {
 	t.Parallel()
-	// Concrete gap: WOFF2 needs Brotli; typesetting has no WOFF2 reader and we
-	// do not add direct modules. ParseFontBytes rejects wOF2 with a clear error.
+	// ParseFontBytes never takes wOF2 directly: callers that accept WOFF2 run
+	// Decode first.
 	buf := []byte("wOF2....fake...")
 
 	_, err := ParseFontBytes(buf)

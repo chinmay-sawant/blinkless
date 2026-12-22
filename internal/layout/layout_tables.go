@@ -37,6 +37,8 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		return tableBox
 	}
 
+	markFooterCells(cellData, footStart)
+
 	// table width
 	// border-collapse: collapse suppresses the separate-border gap so colspan
 	// header rows and body cells share edges instead of looking double-lined.
@@ -426,6 +428,16 @@ func resolveHeaderRows(rows [][]*html.Node, headerRows int) int {
 	}
 
 	return headerRows
+}
+
+// markFooterCells flags the cells of the footer group, rows footStart on, so
+// pagination metadata can name them (PrintBox.IsTfoot).
+func markFooterCells(cellData [][]*box, footStart int) {
+	for _, cells := range cellData[min(footStart, len(cellData)):] {
+		for _, cell := range cells {
+			cell.inFooter = true
+		}
+	}
 }
 
 // placeTableCells assigns each cell a column index honoring rowspan holes and

@@ -5,6 +5,9 @@ package layout
 type flowCBState struct {
 	height float64
 	set    bool
+	// verticalLimit is the definite height of the nearest vertical-writing
+	// block, the column length its vertical children inherit. 0 is none.
+	verticalLimit float64
 }
 
 // seedInitialContainingBlock installs a positive Options.Height as the
@@ -54,10 +57,18 @@ func (e *engine) definiteContentHeight(style *ResolvedStyle) (float64, bool) {
 func (e *engine) setFlowCB(style *ResolvedStyle) (flowCBState, float64) {
 	previous := e.flowCB
 	parentCB := e.containingBlockHeight()
+	vertical := isVerticalWritingMode(style.positioning().WritingMode)
+
 	if contentH, ok := e.definiteContentHeight(style); ok {
 		e.flowCB = flowCBState{height: contentH, set: true}
+		if vertical {
+			e.flowCB.verticalLimit = contentH
+		}
 	} else {
 		e.flowCB = flowCBState{}
+		if vertical {
+			e.flowCB.verticalLimit = previous.verticalLimit
+		}
 	}
 
 	return previous, parentCB

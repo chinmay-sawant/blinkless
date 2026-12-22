@@ -552,6 +552,7 @@ func mergeFontFaces(
 ) *pdf.Registry {
 	fetches := 0
 	fetchCapped := false
+	budget := maxDocumentFontBytes
 
 	for _, sheet := range sheets {
 		if ctx != nil && ctx.Err() != nil {
@@ -564,7 +565,7 @@ func mergeFontFaces(
 			if ctx != nil && ctx.Err() != nil {
 				return registry
 			}
-			registry = mergeFontFace(ctx, resources, registry, face, idx, log, &fetches, &fetchCapped)
+			registry = mergeFontFace(ctx, resources, registry, face, idx, log, &fetches, &fetchCapped, &budget)
 		}
 	}
 	return registry
@@ -579,12 +580,13 @@ func mergeFontFace(
 	log io.Writer,
 	fetches *int,
 	fetchCapped *bool,
+	budget *int,
 ) *pdf.Registry {
 	for _, uri := range css.FontFaceURLs(face.Src) {
-		if fontSourceFetched(uri) && !allowFontFetch(fetches, fetchCapped, idx, log) {
+		if fontSourceFetched(resources, uri) && !allowFontFetch(fetches, fetchCapped, idx, log) {
 			continue
 		}
-		font, ok := fetchFontFace(ctx, resources, uri, idx, log)
+		font, ok := fetchFontFace(ctx, resources, uri, idx, log, budget)
 		if !ok {
 			continue
 		}
@@ -602,30 +604,68 @@ func mergeFontFace(
 	return registry
 }
 
-// fontBodyWithinCap applies the font size cap before Decode so a hostile
-// payload cannot force decompression or table parsing before the size is
-// checked. The cap mirrors internal/fonts.maxFontBytes, tightened by the
-// loader's body limit when one is configured.
-func fontBodyWithinCap(resources ResourceContext, body []byte) bool {
+// fontByteCap is the largest font payload accepted before decoding. It mirrors
+// internal/fonts.maxFontBytes, tightened by the loader's body limit when one is
+// configured.
+func fontByteCap(resources ResourceContext) int64 {
 	const maxFontSrcBytes = int64(32 << 20)
 
-	maxBytes := maxFontSrcBytes
-	if loader := resources.resource.Loader(); loader != nil && loader.MaxBodySize > 0 && loader.MaxBodySize < maxBytes {
-		maxBytes = loader.MaxBodySize
+	if loader := resources.resource.Loader(); loader != nil && loader.MaxBodySize > 0 {
+		return min(loader.MaxBodySize, maxFontSrcBytes)
 	}
 
-	return int64(len(body)) <= maxBytes
+	return maxFontSrcBytes
 }
 
-// fontSourceFetched reports whether uri is loaded with resources.Fetch.
-// data:, WOFF2, and EOT sources are refused locally and do not count.
-func fontSourceFetched(uri string) bool {
-	lower := strings.ToLower(strings.TrimSpace(uri))
-	if strings.HasPrefix(lower, "data:") {
+// fontBodyWithinCap applies the font size cap before Decode so a hostile
+// payload cannot force decompression or table parsing before the size is
+// checked.
+func fontBodyWithinCap(resources ResourceContext, body []byte) bool {
+	return int64(len(body)) <= fontByteCap(resources)
+}
+
+func isDataURL(uri string) bool {
+	uri = strings.TrimSpace(uri)
+
+	return len(uri) >= len("data:") && strings.EqualFold(uri[:len("data:")], "data:")
+}
+
+// localFontRef reports whether an already resolved reference names a local
+// file. Every other scheme, and every remote host, counts as network.
+func localFontRef(resolved string) bool {
+	parsed, err := url.Parse(resolved)
+	if err != nil {
 		return false
 	}
 
-	return !hasFontExtension(lower, ".woff2") && !hasFontExtension(lower, ".eot")
+	if parsed.Scheme != "" && !strings.EqualFold(parsed.Scheme, "file") {
+		return false
+	}
+
+	return parsed.Host == "" || strings.EqualFold(parsed.Host, "localhost")
+}
+
+// fontSourceFetched reports whether uri is loaded with resources.Fetch. data:
+// sources are decoded in process; EOT and network WOFF2 are refused before any
+// request. None of those count against the fetch cap.
+func fontSourceFetched(resources ResourceContext, uri string) bool {
+	if isDataURL(uri) || hasFontExtension(uri, ".eot") {
+		return false
+	}
+
+	return !hasFontExtension(uri, ".woff2") ||
+		localFontRef(resolvedRef(resources.baseURL(), strings.TrimSpace(uri)))
+}
+
+// clipFontRef keeps a data: URL from flooding the log.
+func clipFontRef(uri string) string {
+	const limit = 96
+
+	if len(uri) <= limit {
+		return uri
+	}
+
+	return uri[:limit] + "..."
 }
 
 // allowFontFetch counts one remote font fetch. Nil fetches means a direct
@@ -652,50 +692,123 @@ func allowFontFetch(fetches *int, capped *bool, idx int, log io.Writer) bool {
 	return true
 }
 
+// maxDocumentFontBytes caps the decoded @font-face bytes of one document.
+const maxDocumentFontBytes = 128 << 20
+
+var (
+	errFontSourceRefused = errors.New(
+		"skipped (accepted: local or http(s) TTF, OTF and WOFF1; WOFF2 from local files and data: URLs)")
+	errFontDataNotWOFF2 = errors.New("skipped (data: font sources must be WOFF2)")
+	errFontNetworkWOFF2 = errors.New("skipped (WOFF2 is not accepted from the network)")
+	errFontBodyTooLarge = errors.New("exceeds the font byte limit")
+	errFontBudget       = errors.New("exceeds the per-document font byte limit")
+)
+
+// fetchFontFace loads and parses one @font-face source. budget holds the
+// decoded bytes this document may still use.
 func fetchFontFace(
 	ctx context.Context,
 	resources ResourceContext,
 	uri string,
 	idx int,
 	log io.Writer,
+	budget *int,
 ) (*pdf.Font, bool) {
-	// The remote-font policy excludes WOFF2/EOT and data: sources, including
-	// the subset of WOFF2 supported by the standalone font decoder.
-	if !fontSourceFetched(uri) {
-		line.Emit(log, line.Warn,
-			"object %d: @font-face src %q skipped (WOFF2/EOT/data: unsupported; WOFF1/TTF/OTF only)", idx, uri)
+	font, err := loadFontFace(ctx, resources, uri, budget)
+	if err != nil {
+		line.Emit(log, line.Warn, "object %d: @font-face src %q: %v", idx, clipFontRef(uri), err)
+
 		return nil, false
+	}
+
+	return font, true
+}
+
+func loadFontFace(ctx context.Context, resources ResourceContext, uri string, budget *int) (*pdf.Font, error) {
+	body, err := fontSourceBytes(ctx, resources, uri)
+	if err != nil {
+		return nil, err
+	}
+
+	sfnt, err := decodeFontBody(body, budget)
+	if err != nil {
+		return nil, err
+	}
+
+	return pdf.ParseFontBytes(sfnt)
+}
+
+// fontSourceBytes returns the raw font payload after applying the source
+// policy: WOFF2 only from local files and data: URLs, and nothing but WOFF2
+// from data: URLs.
+func fontSourceBytes(ctx context.Context, resources ResourceContext, uri string) ([]byte, error) {
+	if isDataURL(uri) {
+		body, err := load.DecodeDataURL(strings.TrimSpace(uri), fontByteCap(resources))
+		if err != nil {
+			return nil, fmt.Errorf("data URL: %w", err)
+		}
+
+		if !isWOFF2(body) {
+			return nil, errFontDataNotWOFF2
+		}
+
+		return body, nil
+	}
+
+	if !fontSourceFetched(resources, uri) {
+		return nil, errFontSourceRefused
 	}
 
 	resource, err := resources.Fetch(ctx, uri)
 	if err != nil {
-		line.Emit(log, line.Warn, "object %d: @font-face src %q: %v", idx, uri, err)
-		return nil, false
+		return nil, err
 	}
 
 	if !fontBodyWithinCap(resources, resource.Body) {
-		line.Emit(log, line.Warn,
-			"object %d: @font-face src %q: %d bytes exceeds the font byte limit",
-			idx, uri, len(resource.Body))
-		return nil, false
+		return nil, fmt.Errorf("%d bytes %w", len(resource.Body), errFontBodyTooLarge)
 	}
 
-	if len(resource.Body) >= 4 && string(resource.Body[:4]) == "wOF2" {
-		line.Emit(log, line.Warn, "object %d: @font-face src %q skipped (WOFF2 font source)", idx, uri)
-
-		return nil, false
+	// Check the requested reference and the final URL: a redirect or a host
+	// fetch must not turn a network response into a local one.
+	if isWOFF2(resource.Body) && (!localFontRef(resolvedRef(resources.baseURL(), uri)) ||
+		resource.URL != "" && resource.Kind != load.KindFile && !localFontRef(resource.URL)) {
+		return nil, errFontNetworkWOFF2
 	}
 
-	body, err := pdf.Decode(resource.Body)
-	if err != nil {
-		line.Emit(log, line.Warn, "object %d: @font-face src %q: %v", idx, uri, err)
-		return nil, false
+	return resource.Body, nil
+}
+
+func isWOFF2(body []byte) bool {
+	return len(body) >= 4 && string(body[:4]) == "wOF2"
+}
+
+// decodeFontBody turns a payload into SFNT bytes and charges them to budget.
+// A WOFF2 file that fails after decompression is charged too.
+func decodeFontBody(body []byte, budget *int) ([]byte, error) {
+	var (
+		sfnt = body
+		used int
+		err  error
+	)
+
+	switch {
+	case isWOFF2(body):
+		sfnt, used, err = pdf.DecodeWOFF2Budget(body, *budget)
+		*budget -= min(used, *budget)
+
+		return sfnt, err
+	case len(body) >= 4 && string(body[:4]) == "wOFF":
+		sfnt, err = pdf.DecodeWOFF(body)
+		if err != nil {
+			return nil, err
+		}
 	}
 
-	font, err := pdf.ParseFontBytes(body)
-	if err != nil {
-		line.Emit(log, line.Warn, "object %d: @font-face src %q: %v", idx, uri, err)
-		return nil, false
+	if len(sfnt) > *budget {
+		return nil, errFontBudget
 	}
-	return font, true
+
+	*budget -= len(sfnt)
+
+	return sfnt, nil
 }

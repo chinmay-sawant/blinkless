@@ -73,6 +73,8 @@ type Document struct {
 	version uint64
 	// restrictNetwork carries Options.RestrictNetwork into Relayout.
 	restrictNetwork bool
+	// log carries Options.Log into Relayout.
+	log io.Writer
 	// baseURL, fetch, and fontPaths carry the caller's Options into Relayout.
 	baseURL   string
 	fetch     func(ctx context.Context, rawURL string) ([]byte, error)
@@ -124,6 +126,12 @@ type Options struct {
 	// printable content box (in points) before evaluating <link media> and
 	// @import media queries.
 	PageBoxViewport func(rules []PageRule) (widthPt, heightPt float64)
+	// Log, when non-nil, receives one warning line for each stylesheet or
+	// @font-face source that was refused or failed to load or decode. Apply
+	// writes to it before returning; Relayout writes to it again when it has
+	// to collect the sheets again, so a writer shared by concurrent calls must
+	// be safe for concurrent use. Nil discards the warnings.
+	Log io.Writer
 }
 
 // Parse parses one stylesheet.
@@ -199,6 +207,7 @@ func Apply(ctx context.Context, doc *html.Document, opts Options) (*Document, er
 		states:           new(statePseudoMemo),
 
 		restrictNetwork: opts.RestrictNetwork,
+		log:             opts.Log,
 		baseURL:         opts.BaseURL,
 		fetch:           opts.Fetch,
 		fontPaths:       opts.FontPaths,
@@ -287,6 +296,11 @@ func collect(
 		}
 	}
 
+	log := opts.Log
+	if log == nil {
+		log = io.Discard
+	}
+
 	sheetOpts := prepare.SheetOptions{
 		ViewportW:       viewportPt(opts.ViewportWidthPt, opts.WidthPx),
 		ViewportH:       viewportPt(opts.ViewportHeightPt, opts.HeightPx),
@@ -296,7 +310,7 @@ func collect(
 		Cache:           cache,
 	}
 
-	sheets, err := prepare.CollectTreeSheets(ctx, resources, root, sheetOpts, io.Discard)
+	sheets, err := prepare.CollectTreeSheets(ctx, resources, root, sheetOpts, log)
 	if err != nil {
 		return nil, nil, fmt.Errorf("css: sheets: %w", err)
 	}
@@ -315,7 +329,7 @@ func collect(
 		baseRegistry = pdf.RegistryFromPaths(opts.FontPaths, false)
 	}
 
-	registry := resources.MergeFontFaces(ctx, baseRegistry, sheets, 0, io.Discard)
+	registry := resources.MergeFontFaces(ctx, baseRegistry, sheets, 0, log)
 
 	return sheets, registry, nil
 }
