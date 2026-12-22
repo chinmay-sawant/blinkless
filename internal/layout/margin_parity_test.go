@@ -215,3 +215,27 @@ func TestFloatAfterInlineContent(t *testing.T) {
 		},
 	})
 }
+
+// Auto margins of a box pinned on both sides share the free space.
+func TestAbsoluteAutoMargins(t *testing.T) {
+	t.Parallel()
+
+	abs := func(style string) string {
+		return `<div style="position:relative;width:300px;height:100px">` +
+			`<div id=a style="position:absolute;` + style + `"></div></div>`
+	}
+	at := func(x, y, width, height float64) map[string][4]float64 {
+		return map[string][4]float64{"a": {x, y, width, height}}
+	}
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"center":     {abs("left:0;right:0;margin:0 auto;width:100px;height:10px"), at(100, 0, 100, 10)},
+		"leftOnly":   {abs("left:10px;right:20px;margin-left:auto;width:100px;height:10px"), at(180, 0, 100, 10)},
+		"maxWidth":   {abs("left:0;right:0;margin:0 auto;max-width:100px;height:10px"), at(100, 0, 100, 10)},
+		"tooWide":    {abs("left:0;right:0;margin:0 auto;width:400px;height:10px"), at(0, 0, 400, 10)},
+		"vertical":   {abs("top:0;bottom:0;margin:auto 0;width:100px;height:10px"), at(0, 45, 100, 10)},
+		"tooTall":    {abs("top:0;bottom:0;margin:auto 0;width:10px;height:200px"), at(0, -50, 10, 200)},
+		"stretched":  {abs("inset:10px;margin:auto"), at(10, 10, 280, 80)},
+		"percentage": {abs("left:0;right:0;margin:0 auto;width:50%;height:10px"), at(75, 0, 150, 10)},
+	})
+}

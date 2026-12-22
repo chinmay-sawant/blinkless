@@ -2556,7 +2556,7 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	if sty.positioning().TopAuto && !sty.positioning().BottomAuto {
 		absY -= e.scalePt(sty.MarginTop + sty.MarginBottom)
 	}
-
+	absX, absY = e.absAutoMargins(sty, boxNode, absX, absY, cbX, cbY, cbW, cbH)
 	dx, dy := absX-boxNode.x, absY-boxNode.y
 	boxNode.x, boxNode.y = absX, absY
 	e.shiftOutOfFlowBox(boxNode, dx, dy, chromeFrom)
