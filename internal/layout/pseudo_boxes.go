@@ -19,7 +19,8 @@ const (
 )
 
 // kids returns the children layout walks for node: the DOM children, plus the
-// generated boxes of its ::before and ::after.
+// generated boxes of its ::before and ::after, with stray table cells inside
+// their anonymous table.
 func (e *engine) kids(node *html.Node) []*html.Node {
 	return e.withPseudoBoxes(node, node.Children)
 }
@@ -27,14 +28,14 @@ func (e *engine) kids(node *html.Node) []*html.Node {
 // withPseudoBoxes wraps children with the pseudo-element boxes of host.
 func (e *engine) withPseudoBoxes(host *html.Node, children []*html.Node) []*html.Node {
 	if !e.hasPseudoContent() || !e.canHostPseudo(host) {
-		return children
+		return e.tableCellRuns(host, children)
 	}
 
 	before := e.pseudoBox(host, pseudoBefore)
 	after := e.pseudoBox(host, pseudoAfter)
 
 	if before == nil && after == nil {
-		return children
+		return e.tableCellRuns(host, children)
 	}
 
 	out := make([]*html.Node, 0, len(children)+pseudoBoxChildren)

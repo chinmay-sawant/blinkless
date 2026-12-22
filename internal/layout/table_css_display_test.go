@@ -35,3 +35,33 @@ func TestCSSTableFromDivsGetsTableLayout(t *testing.T) {
 		}
 	}
 }
+
+// Adjacent display:table-cell boxes outside a row share one anonymous table
+// and row, so they sit side by side; a lone one shrinks to its content.
+func TestStrayTableCellsShareRow(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<body style="margin:0"><div><div class="c">one</div> <div class="c">two</div></div>`+
+		`<div><div class="c">alone</div></div></body>`, sheet(t, `.c { display: table-cell; margin: 20pt; }`))
+
+	var cells []*box
+
+	for _, b := range res.boxes {
+		if b.kind == boxKindCell {
+			cells = append(cells, b)
+		}
+	}
+
+	if len(cells) != 3 {
+		t.Fatalf("cells = %d, want 3", len(cells))
+	}
+
+	if cells[0].y != cells[1].y || !withinPt(cells[0].x+cells[0].w, cells[1].x) || cells[0].x != 0 {
+		t.Fatalf("first two cells at (%.1f,%.1f) and (%.1f,%.1f), want one row without margins",
+			cells[0].x, cells[0].y, cells[1].x, cells[1].y)
+	}
+
+	if cells[2].x != 0 || cells[2].w > 100 {
+		t.Fatalf("lone cell x=%.1f w=%.1f, want it shrunk to its content", cells[2].x, cells[2].w)
+	}
+}
