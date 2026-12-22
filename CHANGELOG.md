@@ -66,6 +66,9 @@ and are not listed here.
   (`internal/layout/table_display.go`). Tests:
   `internal/layout/table_css_display_test.go`.
 
+- A float inside columns no longer leaves a second copy of its background at
+  the top of the page when the columns sit inside a table cell.
+
 ## 0.2.0 (2026-12-14)
 
 Work after tag `v0.1.15`, in PR #69, PR #70, PR #71, PR #72, PR #73, PR #75,
