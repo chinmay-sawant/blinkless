@@ -73,7 +73,7 @@ native file, arbitrary network, or Chrome-parity behavior. See
 | Full CSS / Chrome print parity | Not a product goal for this layout engine based on HTML templates (without any wrappers). | Phase 23 deferred |
 | Full flex / grid / subgrid / masonry | **Partial** print CSS subset (fixtures 25/28/32-35). Joint subgrid intrinsic sizing and CSS Grid L3 masonry are out. | - |
 | Nested sticky scroll spaces | Viewport scrolling has an explicit `layout.StickyView` contract. Nested overflow scrolling, nested sticky elements, and transformed ancestors remain outside it. See [scrolling.md](scrolling.md). | Unsupported |
-| CJK / complex scripts | Bundled faces plus `@font-face`; Arabic OpenType (GSUB) with presentation-form fallback; Indic **Partial**. `writing-mode: vertical-rl` and `vertical-lr` rotate glyphs (`RotateDeg == -90`) and wrap a block's text into columns; block children still stack downward and `sideways-rl` / `sideways-lr` are not accepted. | No CGO HarfBuzz |
+| CJK / complex scripts | Bundled faces plus `@font-face`; Arabic OpenType (GSUB) with presentation-form fallback; Indic **Partial**. `writing-mode: vertical-rl` and `vertical-lr` rotate glyphs (`RotateDeg == -90`) and wrap a block's text into columns; block children still stack downward. `sideways-rl` and `sideways-lr` are supported; a `sideways-lr` box taller than a page is not split. | No CGO HarfBuzz |
 | AcroForm / `--enable-forms` | No form model; the PDF writer is gone. The `produce-forms` key is inert. | Not planned |
 | XSLT TOC (`--xsl-style-sheet`) | Not implemented; there is no TOC pass in this tree. | Not planned |
 | SVG image **output** (`--format svg`) | No image-file output mode; the drawing list carries encoded image payloads. | Not planned |
@@ -86,7 +86,7 @@ native file, arbitrary network, or Chrome-parity behavior. See
 | Browser WASM preview | **Shipped in 0.0.2**: opt-in `make wasm` build for inline HTML, returning a versioned drawing-list JSON document (schema `blinkless.drawinglist/1`, documented under [WASM drawing-list JSON](library-api.md#wasm-drawing-list-json)). The adapter runs in a worker with bounded input, output, image dimensions, and request lifetime; obsolete PDF/PNG/JPEG output modes and writer fields are rejected. | Future resource bridge with explicit origin, CORS, size, timeout, and cancellation rules |
 | `--read-args-from-stdin` | **Not implemented.** No CLI; the `readargsfromstdin` key is inert. | Not planned |
 | Stdin HTML input (`-`) | **Not implemented.** No CLI. `load.GuessURL("-")` falls through to **`http://-`**. Library callers should pass inline HTML. | Document honestly; not a hidden feature |
-| Network WOFF2 / `data:` TTF, OTF, WOFF1 `@font-face` | Refused. WOFF2 loads from local files and `data:` URLs; local and `http(s)` TTF/OTF/WOFF1 work. | Security policy |
+| `data:` TTF, OTF, WOFF1 `@font-face` | Refused. WOFF2 loads from local files, `data:` URLs and `http(s)`; local and `http(s)` TTF/OTF/WOFF1 work. | Security policy |
 | `[subject]` placeholder | No writer and no metadata pass; expands **empty**. | Not planned |
 | HTML header / footer | No header/footer engine in this tree; the settings keys are inert. | Not planned |
 | `:hover` / `:focus` / `:active` | Parsed onto the compound; `matchPseudo` **never matches** (print has no pointer/focus). | - |

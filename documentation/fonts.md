@@ -82,11 +82,11 @@ font registry directly:
 
 | Key | Effect |
 |-----|--------|
-| `font-path` | Scan the directory and children to **depth 2** for `.ttf` / `.otf`; repeatable |
+| `font-path` | Scan the directory and children to **depth 2** for `.ttf` / `.otf` / `.woff2`; repeatable |
 | `use-system-fonts` | Also scan common OS font directories (e.g. `/usr/share/fonts`). Skips proprietary Windows/corefont trees |
 
-`fonts.ScanFontDirs` reads `.ttf` and `.otf` only. **CFF / `OTTO` OpenType is
-rejected** (TrueType outlines only). A file that fails `ParseTTF` is skipped.
+`fonts.ScanFontDirs` reads `.ttf`, `.otf` and `.woff2`. **A raw CFF / `OTTO`
+`.otf` is rejected** (CFF is converted only inside WOFF2). A file that fails `ParseTTF` is skipped.
 
 Example (CJK / Hangul) with a remote `@font-face`:
 
@@ -117,8 +117,8 @@ layout path.
 
 | `src` | Behavior |
 |-------|----------|
-| WOFF2 from a local file or a `data:` URL | Reconstructed to SFNT, including the glyf/loca and hmtx transforms (TrueType outlines only) |
-| WOFF2 from `http(s)` or any other scheme | **Refused** (warning) |
+| WOFF2 from a local file or a `data:` URL | Reconstructed to SFNT, including the glyf/loca and hmtx transforms (CFF outlines are converted to TrueType) |
+| WOFF2 from `http(s)` | **Fetched** under the same policy as other fonts |
 | `data:` TTF, OTF, WOFF1 | **Refused** (warning) |
 | `.eot` | **Skipped** (warning) |
 | `https://` / `http://` TTF, OTF, WOFF1 | **Fetched** via `Fetch` → `load.FetchSub`, under the **same ACL, network policy, timeout, and body cap** as CSS/images |
@@ -127,8 +127,8 @@ layout path.
 
 One document may decode at most 128 MiB of `@font-face` bytes. Set
 `css.Options.Log` to see why a face was refused; without it the fallback face
-is used with no message. CFF/OTTO fonts and font collections are not
-supported in any container. The default `css.Apply` loader denies local file
+is used with no message. Raw and WOFF1 CFF/OTTO fonts, CFF2 and font
+collections are not supported. The default `css.Apply` loader denies local file
 access, so a local font reaches it through `css.Options.Fetch`.
 
 `font-weight` / `font-style` on `@font-face` are parsed but **ignored at
