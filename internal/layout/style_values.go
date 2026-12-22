@@ -1588,9 +1588,11 @@ var uaDecls = map[string][]css.Declaration{
 	},
 	"dl": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 0"},
 	},
 	"dd": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin-left", Value: "40px"},
 	},
 	"details": {
 		{Prop: "display", Value: "block"},
@@ -1672,6 +1674,12 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "margin", Value: "1em 0"},
 		{Prop: "padding-left", Value: "40px"},
 		{Prop: "list-style-type", Value: "decimal"},
+	},
+	"dir": {
+		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 0"},
+		{Prop: "padding-left", Value: "40px"},
+		{Prop: "list-style-type", Value: "disc"},
 	},
 	"li": {
 		{Prop: "display", Value: "list-item"},

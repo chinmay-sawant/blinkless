@@ -145,5 +145,5 @@ func uaRulesForNode(node *html.Node) []css.Declaration {
 		return rangeInputUADecls
 	}
 
-	return uaRules(node.Name)
+	return uaListRules(node)
 }
