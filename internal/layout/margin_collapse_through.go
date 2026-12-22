@@ -82,6 +82,11 @@ func (s *marginStrut) add(margin float64) {
 
 func (s marginStrut) sum() float64 { return s.pos + s.neg }
 
+// sameStrut compares two margin sets for the relayout patch.
+func sameStrut(a, b marginStrut) bool {
+	return relayoutNear(a.pos, b.pos) && relayoutNear(a.neg, b.neg)
+}
+
 // isPlainBlock reports a block or list-item box in a horizontal writing mode.
 func isPlainBlock(sty *ResolvedStyle) bool {
 	return (sty.Display == displayBlock || sty.Display == displayListItem) &&
