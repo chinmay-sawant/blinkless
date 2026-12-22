@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -23,7 +24,8 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	}
 
 	placed, nCols := placeTableCells(rows, footStart)
-	if nCols == 0 {
+	// A table of spacer rows alone has no columns but still has their height.
+	if nCols == 0 && !slices.ContainsFunc(rows, isSpacerRow) {
 		return tableBox
 	}
 	// Every placed cell is appended once while measuring rows. Reserve the
@@ -37,6 +39,11 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		return tableBox
 	}
 
+	// Spacer rows after the last row with cells have no entry yet.
+	for len(cellData) < len(rows) {
+		cellData = append(cellData, nil)
+	}
+
 	markFooterCells(cellData, footStart)
 
 	// table width
@@ -44,6 +51,10 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	// header rows and body cells share edges instead of looking double-lined.
 	spacingH := e.tableHSpacing(style)
 	spacingV := e.tableVSpacing(style)
+	if nCols == 0 {
+		spacingH, spacingV = 0, 0
+	}
+
 	chrome := spacingH*float64(nCols+1) +
 		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width) +
 		e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight)
@@ -59,8 +70,12 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 
 	side := captionSideValue(style, capStyle)
 	gridHint, gridAvail, captionW := e.sideCaptionGridBudget(capNode, capStyle, side, tableHint, availW)
-	if gridHint < 0 {
-		e.autoTableCellWidths(placed, colW, colMin)
+	switch {
+	case gridHint >= 0:
+	case nCols == 0:
+		gridHint = chrome
+	default:
+		e.autoTableWidths(placed, colW, colMin, gridAvail-chrome)
 	}
 
 	colW, gridW := sizeTableColumns(tableColumnEnv{
@@ -1244,7 +1259,7 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	if isVerticalWritingMode(boxNode.style.positioning().WritingMode) {
 		boxNode.contentH = e.layoutVerticalCell(boxNode, width)
 	} else {
-		boxNode.contentH = e.layoutCell(boxNode.node, *boxNode.style, width)
+		boxNode.contentH = e.layoutCell(boxNode.node, boxNode.style, width)
 	}
 
 	e.noEmit = was
@@ -1348,7 +1363,8 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 // vertical-align middle/bottom table cells.
 func cellVerticalAlignOffset(cell *box, curY float64) float64 {
 	extra := cell.height - cell.contentH
-	if extra <= 0 {
+	// A vertical cell's vertical-align acts across it, not down it.
+	if extra <= 0 || isVerticalWritingMode(cell.style.positioning().WritingMode) {
 		return curY
 	}
 

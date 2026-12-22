@@ -43,6 +43,11 @@ func (e *engine) noteInlineBaselineSource(item *inlineItem) {
 
 	first, last, found := e.inlineBlockTextBaselines(item.blockBox)
 	if !found {
+		// A measure pass emits no ops; the boxes still carry their lines.
+		first, last, found = boxBaselines(item.blockBox)
+	}
+
+	if !found {
 		return
 	}
 
@@ -103,6 +108,33 @@ func (e *engine) inlineBlockTextBaselines(block *box) (float64, float64, bool) {
 			last = lineY
 		}
 
+		found = true
+	}
+
+	return first, last, found
+}
+
+// boxBaselines returns the first and last line baselines recorded in block and
+// its in-flow descendants.
+func boxBaselines(block *box) (float64, float64, bool) {
+	if block == nil {
+		return 0, 0, false
+	}
+
+	first, last := block.firstBaseline, block.lastBaseline
+	found := first > 0
+
+	for _, child := range block.children {
+		childFirst, childLast, ok := boxBaselines(child)
+		if !ok {
+			continue
+		}
+
+		if !found || childFirst < first {
+			first = childFirst
+		}
+
+		last = max(last, childLast)
 		found = true
 	}
 

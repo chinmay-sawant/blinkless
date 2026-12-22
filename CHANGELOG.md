@@ -9,6 +9,28 @@ and are not listed here.
 
 ## Unreleased
 
+### Changed
+- **Table cells are vertically centred by default**, as in browsers: `tbody`,
+  `thead` and `tfoot` are `middle`, and `tr`, `td` and `th` inherit it. Text in
+  a cell shorter than its row used to sit at the top, so it moves down in
+  existing documents. `td { vertical-align: top }` restores the old look.
+  `display: table-cell` elements outside a `<table>` are unchanged.
+- **The HTML `valign` attribute works** on row groups, rows and cells, and
+  `vertical-align: inherit` is honored, and `vertical-align: revert` returns to
+  the default. Tests:
+  `internal/layout/table_defaults_test.go`.
+- **A cell line holding only an inline-block has the cell's line height.** The
+  row was measured without it, so such a cell sat off the baseline of its
+  neighbors once centred. Rows made only of small inline-blocks get taller.
+- **An inline-block sits on its text baseline while boxes are measured**, not
+  only when painted. Measured rows and flex items were taller than their
+  content when an inline-block had bottom padding or border.
+- **Percentage cell widths apply in a table with `width: auto`.** The columns
+  take their shares and the table grows up to the line to fit them. Spanning
+  cells are still sized from content.
+- **A table of spacer rows alone has their height**, and a spacer row after the
+  last row with cells is no longer dropped.
+
 ### Added
 - **WOFF2 `@font-face` from local files and `data:` URLs.** The decoder now
   reverses the glyf/loca and hmtx transforms that real WOFF2 files use
@@ -61,8 +83,7 @@ and are not listed here.
   and `height` on `tr`. Any author declaration wins over them.
 - **CSS `width` on a cell applies in a table with `width: auto`.** The column
   took its content width, whatever the cell asked for. Existing tables that set
-  cell widths will lay out wider or narrower. Percentages there still do not
-  apply.
+  cell widths will lay out wider or narrower.
 - **An empty `<tr>` with a height stays as a spacer row.** It was dropped.
   Tests for these four: `internal/layout/table_attr_height_test.go`.
 - **A bare path or a string can no longer pass as an image through `var()`.**

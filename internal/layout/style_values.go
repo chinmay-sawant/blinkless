@@ -1684,22 +1684,28 @@ var uaDecls = map[string][]css.Declaration{
 	},
 	"thead": {
 		{Prop: "display", Value: "table-header-group"},
+		{Prop: "vertical-align", Value: "middle"},
 	},
 	"tfoot": {
 		{Prop: "display", Value: "table-footer-group"},
+		{Prop: "vertical-align", Value: "middle"},
 	},
 	"tbody": {
 		{Prop: "display", Value: "table-row-group"},
+		{Prop: "vertical-align", Value: "middle"},
 	},
 	"tr": {
 		{Prop: "display", Value: "table-row"},
+		{Prop: "vertical-align", Value: "inherit"},
 	},
 	"td": {
 		{Prop: "display", Value: "table-cell"},
+		{Prop: "vertical-align", Value: "inherit"},
 		{Prop: "padding", Value: "1px"},
 	},
 	"th": {
 		{Prop: "display", Value: "table-cell"},
+		{Prop: "vertical-align", Value: "inherit"},
 		{Prop: "padding", Value: "1px"},
 		{Prop: "text-align", Value: "center"},
 		{Prop: "font-weight", Value: "bold"},
