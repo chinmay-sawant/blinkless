@@ -71,6 +71,7 @@ func (e *engine) emitMasonryItems(
 		stylePtr := e.stylePtr(kid)
 		col, span, cellW := masonryPlacement(stylePtr, cols, columnGap, colBot)
 		targetY := posY + curY + masonrySpanStart(colBot, col, span)
+		margins := e.gridItemMargins(stylePtr)
 		cblock := e.build(kid, cellW, colX[col], targetY)
 
 		if cblock == nil {
@@ -86,10 +87,10 @@ func (e *engine) emitMasonryItems(
 			}
 		}
 
-		shiftMasonryBox(e, cblock, colX[col], targetY)
+		shiftMasonryBox(e, cblock, colX[col]+margins.left, targetY+margins.top)
 		boxNode.children = append(boxNode.children, cblock)
 
-		next := masonrySpanStart(colBot, col, span) + cblock.height + rowGap
+		next := masonrySpanStart(colBot, col, span) + margins.top + cblock.height + margins.bottom + rowGap
 		for i := range span {
 			colBot[col+i] = next
 		}

@@ -14,6 +14,7 @@ type autoRowBuiltItem struct {
 	cellW     float64
 	chromeIdx int
 	chromeAt  int
+	offsetY   float64 // border box top below the row top: margin and align-self
 }
 
 // autoRowStretch is one deferred stretch request for an item shorter than its
@@ -253,9 +254,8 @@ func (e *engine) layoutAutoRowGrid(
 
 			items[idx] = item
 
-			if item.b.height > maxH {
-				maxH = item.b.height
-			}
+			margins := e.gridItemMargins(item.style)
+			maxH = max(maxH, item.b.height+margins.top+margins.bottom)
 		}
 
 		rows[row] = maxH
@@ -302,7 +302,7 @@ func (e *engine) shiftAutoRowBoxes(placed []gridCell, items []autoRowBuiltItem, 
 			continue
 		}
 
-		deltaY := posY + rowYs[placed[index].row] - itemBox.y
+		deltaY := posY + rowYs[placed[index].row] + items[index].offsetY - itemBox.y
 		e.shiftBoxOps(itemBox, 0, deltaY)
 		itemBox.y += deltaY
 	}
@@ -344,7 +344,7 @@ func (e *engine) buildAutoRowItem(
 		return empty
 	}
 
-	deltaX := cellX + gridAlignOffset(justify, cellW, built.w) - built.x
+	deltaX := cellX + e.gridItemMargins(child).offsetX(justify, cellW, built.w) - built.x
 	e.shiftBoxOps(built, deltaX, 0)
 	built.x += deltaX
 
@@ -377,7 +377,9 @@ func (e *engine) applyAutoRowStretch(
 		}
 
 		align := gridItemAlignPtr(item.style, containerAlign)
-		buildH := gridStretchBuildHeightPtr(align, maxH, item.style)
+		margins := e.gridItemMargins(item.style)
+		buildH := gridStretchBuildHeightPtr(align, maxH-margins.top-margins.bottom, item.style)
+		item.offsetY = margins.top
 
 		if buildH > 0 {
 			target := buildH
@@ -386,6 +388,10 @@ func (e *engine) applyAutoRowStretch(
 					target = maxHeight
 				}
 			}
+
+			deltaTop := posY + rowTop + item.offsetY - item.b.y
+			e.shiftBoxOps(item.b, 0, deltaTop)
+			item.b.y += deltaTop
 
 			if target > item.b.height {
 				stretches = append(stretches, autoRowStretch{
@@ -396,7 +402,8 @@ func (e *engine) applyAutoRowStretch(
 			continue
 		}
 
-		deltaY := posY + rowTop + gridAlignOffset(align, maxH, item.b.height) - item.b.y
+		item.offsetY = margins.offsetY(align, maxH, item.b.height)
+		deltaY := posY + rowTop + item.offsetY - item.b.y
 		e.shiftBoxOps(item.b, 0, deltaY)
 		item.b.y += deltaY
 	}

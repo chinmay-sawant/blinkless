@@ -149,8 +149,9 @@ func (e *engine) layoutSingleColumnGrid(
 
 		boxNode.children = append(boxNode.children, cblock)
 		children[row] = cblock
-		rows[row] = cblock.height
-		rowTop += cblock.height + rowGap
+		margins := e.gridItemMargins(e.stylePtr(placed[idx].n))
+		rows[row] = cblock.height + margins.top + margins.bottom
+		rowTop += rows[row] + rowGap
 	}
 
 	rowYs := rentFloats(numRows)
@@ -196,7 +197,7 @@ func (e *engine) shiftSingleColumnRows(children []*box, numRows int, rowYs []flo
 			continue
 		}
 
-		deltaY := posY + rowYs[row] - cblock.y
+		deltaY := posY + rowYs[row] + e.gridItemMargins(e.stylePtr(cblock.node)).top - cblock.y
 		e.shiftBoxOps(cblock, 0, deltaY)
 		cblock.y += deltaY
 	}
@@ -224,7 +225,7 @@ func (e *engine) buildSingleColumnItem(
 		return nil
 	}
 
-	deltaX := cellX + gridAlignOffset(justify, cellW, built.w) - built.x
+	deltaX := cellX + e.gridItemMargins(e.stylePtr(page.n)).offsetX(justify, cellW, built.w) - built.x
 	e.shiftBoxOps(built, deltaX, 0)
 	built.x += deltaX
 

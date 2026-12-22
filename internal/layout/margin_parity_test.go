@@ -1,0 +1,118 @@
+package layout
+
+import (
+	"math"
+	"testing"
+
+	"github.com/chinmay-sawant/blinkless/internal/css"
+)
+
+// marginParityCSS is shared by the tests in this file. The wanted rectangles
+// are headless Chrome getBoundingClientRect values in CSS px on a 600px wide
+// viewport.
+const marginParityCSS = `body{margin:0;font-size:16px;line-height:20px}div,p{margin:0}p{height:20px}` +
+	`table{border-spacing:0}td{padding:0}`
+
+// marginParityCase names the boxes to check by id; a NaN value is not checked.
+type marginParityCase struct {
+	html string
+	want map[string][4]float64 // x, y, width, height
+}
+
+func checkMarginParity(t *testing.T, cases map[string]marginParityCase) {
+	t.Helper()
+
+	for name, tc := range cases {
+		parsed, err := css.Parse(marginParityCSS)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		res, err := Layout(mustParse(t, "<!DOCTYPE html><html><body>"+tc.html+"</body></html>"),
+			Options{Width: 450, Height: 600, Sheets: []*css.Stylesheet{parsed}, Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		got := map[string][4]float64{}
+
+		var walk func(b *box)
+
+		walk = func(b *box) {
+			if b.node != nil && b.node.Attribute("id") != "" {
+				px := pxToPt(1)
+				got[b.node.Attribute("id")] = [4]float64{b.x / px, b.y / px, b.w / px, b.height / px}
+			}
+
+			for _, child := range b.children {
+				walk(child)
+			}
+		}
+		walk(res.root)
+
+		for id, want := range tc.want {
+			for i, value := range want {
+				if !math.IsNaN(value) && math.Abs(got[id][i]-value) > 0.6 {
+					t.Errorf("%s: #%s = %.1f, want %v", name, id, got[id], want)
+
+					break
+				}
+			}
+		}
+	}
+}
+
+func TestGridItemMargins(t *testing.T) {
+	t.Parallel()
+
+	const next = `<p id=b>b</p>`
+
+	grid := func(style, items string) string {
+		return `<div id=w style="display:grid;width:300px;` + style + `">` + items + `</div>` + next
+	}
+	nan := math.NaN()
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"top": {grid("", `<p id=a style="margin-top:30px">a</p>`), map[string][4]float64{
+			"w": {0, 0, 300, 50}, "a": {0, 30, 300, 20}, "b": {0, 50, 600, 20},
+		}},
+		"twoColumnsAllSides": {
+			grid("grid-template-columns:100px 100px",
+				`<div id=a style="margin:10px 5px 7px 20px;height:20px"></div><div style="height:20px"></div>`),
+			map[string][4]float64{"w": {0, 0, 300, 37}, "a": {20, 10, 75, 20}, "b": {0, 37, 600, 20}},
+		},
+		"stretchToFixedRows": {
+			grid("grid-template-rows:60px 60px",
+				`<div id=a style="margin:10px 5px 7px 20px"></div><div id=c style="margin:4px"></div>`),
+			map[string][4]float64{"a": {20, 10, 275, 43}, "c": {4, 64, 292, 52}},
+		},
+		"autoCenters": {
+			grid("", `<div id=a style="margin:0 auto;width:50px;height:20px"></div>`),
+			map[string][4]float64{"a": {125, 0, 50, 20}},
+		},
+		"autoPushes": {
+			grid("", `<div id=a style="margin-left:auto;width:50px;height:20px"></div>`),
+			map[string][4]float64{"a": {250, 0, 50, 20}},
+		},
+		"endAligned": {
+			grid("justify-items:end;align-items:end;grid-template-rows:80px",
+				`<div id=a style="margin:10px 5px 7px 20px;width:50px;height:20px"></div>`),
+			map[string][4]float64{"a": {245, 53, 50, 20}},
+		},
+		"autoColumnWidth": {
+			grid("justify-items:start", `<div id=a style="margin-left:20px">word</div>`),
+			map[string][4]float64{"a": {20, 0, nan, 20}},
+		},
+		"rowsAndAutoBothAxes": {
+			grid("grid-template-columns:1fr 1fr",
+				`<div id=a style="margin:10px 0 5px;height:20px"></div><div style="height:50px"></div>`+
+					`<div id=e style="margin:auto;width:20px;height:10px"></div><div style="height:40px"></div>`),
+			map[string][4]float64{"w": {0, 0, 300, 90}, "a": {0, 10, 150, 20}, "e": {65, 65, 20, 10}},
+		},
+		"alignEndKeepsMargin": {
+			grid("grid-template-columns:1fr 1fr;align-items:end",
+				`<div id=a style="height:20px;margin-bottom:5px"></div><div style="height:50px"></div>`),
+			map[string][4]float64{"a": {0, 25, 150, 20}},
+		},
+	})
+}
