@@ -10,6 +10,9 @@ and are not listed here.
 ## Unreleased
 
 ### Added
+- **Vertical text:** `text-combine-upright` cells (squeezed to 1em), ruby
+  beside its base, and `direction: rtl` text without Hebrew or Arabic letters
+  now flow into columns.
 - **Vertical text:** floats follow `shape-outside`, upright Latin
   (`text-orientation: upright`) breaks into columns, vertical punctuation forms
   follow `lang` and `font-language-override`, and

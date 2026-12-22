@@ -71,6 +71,8 @@ type inlineItem struct {
 	noLeft, noRight, edgesCut     bool
 	noSplit                       bool // vertical writing-mode run must remain one rotated line
 	standing                      bool // column run whose glyphs stand upright
+	combine                       bool // text-combine-upright cell of a column
+	ruby                          *verticalRuby
 	// Wrap-break flags (css-text-4 lite, wrap_break.go): the first/last item
 	// of an element with wrap-before/after: avoid carry the boundary flags,
 	// and every item of a wrap-inside: avoid group that fits one line carries

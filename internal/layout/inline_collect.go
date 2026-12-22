@@ -1262,7 +1262,8 @@ func noBreakBefore(prev, cur inlineItem) bool {
 		return true
 	}
 
-	if isReplacedContent(prev) || isReplacedContent(cur) {
+	// Nothing glues a combined cell, or the run after it, past the line end.
+	if isReplacedContent(prev) || isReplacedContent(cur) || prev.combine || cur.combine {
 		return false
 	}
 	// Keep nowrap runs together (wiki .reference / .IPA pieces).
@@ -1381,7 +1382,8 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 			cur.href == prev.href &&
 			cur.chrome == prev.chrome &&
 			!(cur.sliceChrome && prev.sliceChrome && cur.decorID != prev.decorID) &&
-			!cur.rubyAnnot && !prev.rubyAnnot &&
+			!cur.rubyAnnot && !prev.rubyAnnot && !cur.combine && !prev.combine &&
+			cur.ruby == nil && prev.ruby == nil &&
 			sameInlineStyle(prev.style, cur.style)
 
 		if mergeable {
