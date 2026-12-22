@@ -38,9 +38,12 @@ func crossColors(styles map[*html.Node]*ResolvedStyle, spans []*html.Node) [][3]
 // TestCrossLayoutSharesCompiledIndex proves two consecutive layouts of the
 // same sheets reuse one compiled rule index: both contexts end up holding the
 // identical index pointer, which only the shared bundle hands out (every
-// fresh build allocates a new object).
+// fresh build allocates a new object). It runs serially: the bundle map is
+// process-global and evicts a random entry when full, so parallel tests could
+// drop this bundle between the two layouts.
+//
+//nolint:paralleltest // shares the process-global bundle map
 func TestCrossLayoutSharesCompiledIndex(t *testing.T) {
-	t.Parallel()
 
 	styleSheet := sheet(t, crossCSS)
 	sheets := []*css.Stylesheet{styleSheet}

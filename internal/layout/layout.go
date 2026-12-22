@@ -2140,31 +2140,6 @@ func isTableDisplay(d string) bool {
 	return false
 }
 
-// useBlockForTableDisplay reports elements that set display:table only for
-// shrink-to-fit (wiki figure thumbs) rather than real tabular structure.
-func useBlockForTableDisplay(node *html.Node) bool {
-	if node == nil || node.Type != html.ElementNode {
-		return false
-	}
-
-	if node.Name == displayTable {
-		return false
-	}
-	// Real tables nest tr/tbody/thead/tfoot/colgroup; figures nest a/img/figcaption.
-	for _, c := range node.Children {
-		if c.Type != html.ElementNode {
-			continue
-		}
-
-		switch c.Name {
-		case "tr", htmlTbody, htmlThead, htmlTfoot, htmlColgroup, "col", htmlCaption:
-			return false
-		}
-	}
-
-	return true
-}
-
 // buildBlock lays out a block-level box.
 func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX, posY float64) *box {
 	boxNode := e.allocBox(node, e.stylePtr(node), boxKindBlock, posX, posY)
@@ -2778,7 +2753,7 @@ func (e *engine) buildInFlowDisplay(nodeN *html.Node, sty *ResolvedStyle, availW
 		// (no table-row/cell structure) and leaves empty floated boxes that
 		// clear following paragraphs with huge gaps. Treat non-table hosts
 		// without table-structure children as ordinary blocks.
-		if useBlockForTableDisplay(nodeN) {
+		if e.useBlockForTableDisplay(nodeN) {
 			return e.buildBlock(nodeN, sty, availW, posX, posY)
 		}
 

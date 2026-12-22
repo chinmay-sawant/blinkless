@@ -7,10 +7,14 @@ import (
 )
 
 func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, posY float64) *box {
-	// flatten row groups into rows; count leading header-group rows
-	rows, headerRows := e.collectTableRows(node)
-	rows = stripEmptyTableRows(rows)
-	headerRows = resolveHeaderRows(rows, headerRows)
+	// flatten row groups into rows: header groups, body, then the footer group.
+	// Header detection runs before the footer is appended, so footer <th>
+	// rows never become a repeating header.
+	head, body, foot := e.collectTableRows(node)
+	rows := stripEmptyTableRows(append(head, body...))
+	headerRows := resolveHeaderRows(rows, len(head))
+	footStart := len(rows)
+	rows = append(rows, stripEmptyTableRows(foot)...)
 
 	tableBox := e.allocBox(node, e.stylePtr(node), boxKindTable, posX, posY)
 	tableBox.headerRows = headerRows
@@ -18,7 +22,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		return tableBox
 	}
 
-	placed, nCols := placeTableCells(rows)
+	placed, nCols := placeTableCells(rows, footStart)
 	if nCols == 0 {
 		return tableBox
 	}
@@ -346,15 +350,17 @@ type tcell struct {
 	cSpan, rSpan int
 }
 
-// collectTableRows flattens row groups into rows and counts leading
-// header-group rows.
-func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, int) {
-	var rows [][]*html.Node
+// collectTableRows flattens row groups and returns the header-group rows, the
+// body rows and the footer-group rows, so the caller can order them as CSS 2.1
+// section 17.2 does whatever the source order. Only the first footer group is
+// the footer; later ones are ordinary row groups.
+func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, [][]*html.Node, [][]*html.Node) {
+	var head, body, foot [][]*html.Node
 
-	headerRows := 0
+	footerSeen := false
 
-	var collect func(n *html.Node, inHeader bool)
-	collect = func(n *html.Node, inHeader bool) {
+	var collect func(n *html.Node, dst *[][]*html.Node)
+	collect = func(n *html.Node, dst *[][]*html.Node) {
 		for _, child := range n.Children {
 			if child.Type != html.ElementNode {
 				continue
@@ -367,21 +373,21 @@ func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, int) {
 
 			switch {
 			case cstate.Display == displayTableRow:
-				rows = append(rows, rowCellNodes(child, e))
-
-				if inHeader {
-					headerRows++
-				}
+				*dst = append(*dst, rowCellNodes(child, e))
 			case cstate.Display == displayHeaderGroup:
-				collect(child, true)
-			case strings.HasSuffix(cstate.Display, "row-group"):
-				collect(child, false)
+				collect(child, &head)
+			case cstate.Display == displayFooterGroup && !footerSeen:
+				footerSeen = true
+
+				collect(child, &foot)
+			case cstate.Display == displayFooterGroup, strings.HasSuffix(cstate.Display, "row-group"):
+				collect(child, &body)
 			}
 		}
 	}
-	collect(node, false)
+	collect(node, &body)
 
-	return rows, headerRows
+	return head, body, foot
 }
 
 // rowCellNodes returns the table-cell children of a <tr>.
@@ -423,8 +429,9 @@ func resolveHeaderRows(rows [][]*html.Node, headerRows int) int {
 }
 
 // placeTableCells assigns each cell a column index honoring rowspan holes and
-// discovers the column count. Returns the placed cells and nCols.
-func placeTableCells(rows [][]*html.Node) ([]tcell, int) {
+// discovers the column count. Rows from footStart on are the footer group; a
+// rowspan above it stops there. Returns the placed cells and nCols.
+func placeTableCells(rows [][]*html.Node, footStart int) ([]tcell, int) {
 	placed := make([]tcell, 0, tableCellCount(rows))
 
 	nRows := len(rows)
@@ -438,7 +445,12 @@ func placeTableCells(rows [][]*html.Node) ([]tcell, int) {
 			occupied[rowI] = make([]int, nCols)
 		}
 
-		placed, rowCols = placeRowCells(occupied, rowI, runic, nRows, placed)
+		maxSpan := maxTableSpan
+		if rowI < footStart && footStart < nRows {
+			maxSpan = footStart - rowI
+		}
+
+		placed, rowCols = placeRowCells(occupied, rowI, runic, nRows, maxSpan, placed)
 
 		if rowCols > nCols {
 			nCols = rowCols
@@ -473,14 +485,14 @@ func placeRowCells(
 	occupied [][]int,
 	rowI int,
 	runic []*html.Node,
-	nRows int,
+	nRows, maxSpan int,
 	placed []tcell,
 ) ([]tcell, int) {
 	nCols := 0
 	cidx := 0
 
 	for _, cellNode := range runic {
-		cstate, rowS := colSpan(cellNode), cellRowSpan(cellNode)
+		cstate, rowS := colSpan(cellNode), min(cellRowSpan(cellNode), maxSpan)
 		if cstate < 1 {
 			cstate = 1
 		}
