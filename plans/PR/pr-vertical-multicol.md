@@ -59,6 +59,11 @@ Vertical text now stays inside its line box, and multi-column text reads in orde
 
 ## Diff stat by extension
 
-X
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 8 | 601 | 51 |
+| `.md` | 2 | 68 | 0 |
+| `.txt` | 1 | 1 | 1 |
+| **Total** | **11** | **670** | **52** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
