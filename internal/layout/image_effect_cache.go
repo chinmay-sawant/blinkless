@@ -199,6 +199,11 @@ func clipPathShapeSig(shape clipPathShape) string {
 		appendClipPathLengthSig(&buf, shape.right)
 		appendClipPathLengthSig(&buf, shape.bottom)
 		appendClipPathLengthSig(&buf, shape.left)
+
+		for i := range shape.cornerX {
+			appendClipPathLengthSig(&buf, shape.cornerX[i])
+			appendClipPathLengthSig(&buf, shape.cornerY[i])
+		}
 	case clipPathCircle:
 		appendClipPathLengthSig(&buf, shape.radius)
 		appendClipPathLengthSig(&buf, shape.centerX)
