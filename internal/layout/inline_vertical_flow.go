@@ -11,8 +11,8 @@ import (
 // rotated text is broken into lines with the horizontal line breaker, using
 // the box height as the line width. Each line is then painted as one column:
 // right to left for vertical-rl, left to right for vertical-lr. Content this
-// path does not cover (replaced elements, atomic inlines, floats, upright
-// glyphs, RTL, generated content) keeps the one-line-per-run path.
+// path does not cover (form controls, floats, upright glyphs, RTL) keeps the
+// one-line-per-run path.
 
 // unboundedLineLimit is the line length when nothing limits a column.
 const unboundedLineLimit = 1e12
@@ -34,7 +34,7 @@ type verticalColumnSet struct {
 }
 
 // verticalFlowEligible reports whether the children of a vertical block are
-// all rotated text, directly or inside plain inline elements.
+// all rotated text, directly or inside inline elements, and atomic boxes.
 func (e *engine) verticalFlowEligible(nodes []*html.Node, block *ResolvedStyle) bool {
 	if block == nil || !isVerticalWritingMode(block.positioning().WritingMode) ||
 		block.positioning().Direction == cssDirectionRTL || inlineRunRotation(block, "") == 0 {
@@ -56,7 +56,7 @@ func (e *engine) verticalFlowEligible(nodes []*html.Node, block *ResolvedStyle) 
 }
 
 // verticalNodeEligible reports whether node fits the column path, and whether
-// it holds any ink text.
+// it holds any ink.
 func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 	style := e.stylePtr(node)
 
@@ -77,13 +77,17 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 		return true, false
 	}
 
-	if !e.verticalInlineElement(node, style) {
+	if verticalAtomic(node, style) {
+		return true, true
+	}
+
+	if !verticalInlineBox(node, style) {
 		return false, false
 	}
 
 	hasText := false
 
-	for _, child := range node.Children {
+	for _, child := range e.kids(node) {
 		ok, text := e.verticalNodeEligible(child)
 		if !ok {
 			return false, false
@@ -95,18 +99,23 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 	return true, hasText
 }
 
-// verticalInlineElement reports a plain inline box: in flow, not replaced and
-// without generated content.
-func (e *engine) verticalInlineElement(node *html.Node, style *ResolvedStyle) bool {
+// verticalInlineBox reports an inline box whose content joins the column.
+func verticalInlineBox(node *html.Node, style *ResolvedStyle) bool {
 	switch node.Name {
 	case cssTagImg, cssTagSVG, "input", "select", "textarea", "button", "video", "canvas",
 		"iframe", "object", "embed", "meter", "progress", "ruby", "rt":
 		return false
 	}
 
-	// Relative offsets and blend groups are applied by the shared line path.
-	if style.Display != cssDisplayInline || style.Float != cssDisplayNone ||
-		style.Position != positionStatic || inlineBlendWork(style) {
+	// Blend groups are applied by the shared line path.
+	return style.Display == cssDisplayInline && style.Float == cssDisplayNone &&
+		(style.Position == positionStatic || style.Position == positionRelative) && !inlineBlendWork(style)
+}
+
+// verticalInlineElement reports a plain inline box: in flow, not replaced and
+// without generated content.
+func (e *engine) verticalInlineElement(node *html.Node, style *ResolvedStyle) bool {
+	if !verticalInlineBox(node, style) || style.Position != positionStatic {
 		return false
 	}
 
@@ -127,9 +136,13 @@ func (e *engine) collectVerticalItems(
 			case style.Display == cssDisplayNone:
 			case node.Name == "br":
 				set.items = append(set.items, inlineItem{forceBreak: true})
+			case verticalAtomic(node, style):
+				before := len(set.items)
+				e.collectVerticalAtomic(node, style, &set.items)
+				setItemHref(node, set.items[before:])
 			default:
 				before := len(set.items)
-				e.collectVerticalItems(node.Children, set, copies)
+				e.collectVerticalItems(e.kids(node), set, copies)
 				setItemHref(node, set.items[before:])
 			}
 
@@ -223,11 +236,14 @@ func (e *engine) measureVerticalColumn(line []inlineItem, strut *ResolvedStyle, 
 		line = e.coalesceTextItems(line)
 	}
 
-	width, baseline := e.lineMetrics(line, 0, strut, false, false)
+	width, baseline := e.verticalLineMetrics(line, strut)
 	col := verticalColumn{items: line, width: width, baseline: baseline}
 
 	for i := range line {
 		col.length += line[i].w
+		if line[i].img || line[i].blockBox != nil {
+			col.length += line[i].marginL + line[i].marginR
+		}
 	}
 
 	return col
@@ -275,11 +291,20 @@ func (e *engine) verticalLineLimit(style *ResolvedStyle) float64 {
 // verticalColumnsWidth is the content width a vertical block needs to hold
 // all its columns, and false when the column path does not cover it.
 func (e *engine) verticalColumnsWidth(node *html.Node, style *ResolvedStyle) (float64, bool) {
-	if style.Display == cssDisplayInline || !e.verticalFlowEligible(node.Children, style) {
+	nodes := e.kids(node)
+	if style.Display == cssDisplayInline || !e.verticalFlowEligible(nodes, style) {
 		return 0, false
 	}
 
-	set := e.breakVerticalColumns(node.Children, style, e.verticalLineLimit(style))
+	// Breaking builds the atomic boxes; measure them without keeping anything.
+	boxes, styles, was, start := e.markBoxes(), e.markStyles(), e.noEmit, len(e.ops)
+	e.noEmit = true
+	// Nested boxes wrap at this block's height, as they do when laid out.
+	previous := e.setCellVerticalLimit(style)
+	set := e.breakVerticalColumns(nodes, style, e.verticalLineLimit(style))
+	e.ops, e.noEmit, e.flowCB = e.ops[:start], was, previous
+	e.resetBoxes(boxes)
+	e.resetStyles(styles)
 
 	return set.totalWidth(), true
 }
@@ -300,11 +325,6 @@ func (e *engine) layoutVerticalColumns(
 	}
 
 	block := boxNode.style
-	if e.hasPseudoContent() && (e.pseudoContent(boxNode.node, pseudoBefore) != "" ||
-		e.pseudoContent(boxNode.node, pseudoAfter) != "") {
-		return 0, false
-	}
-
 	set := e.breakVerticalColumns(nodes, block, e.verticalLineLimit(block))
 	if len(set.columns) == 0 {
 		return 0, true
@@ -322,15 +342,21 @@ func (e *engine) layoutVerticalColumns(
 		colX += contentW - set.totalWidth()
 	}
 
-	// A block is at least one line height tall, as the one-line path was.
+	// A block is at least one line height tall, as the one-line path was. An
+	// inline-block is as tall as its text.
 	height := set.columns[0].width
+	if block.Display == cssDisplayInlineBlock {
+		height = 0
+	}
 	for i := range set.columns {
 		height = max(height, set.columns[i].length)
 	}
 
 	// sideways-lr columns start at the foot of the box.
 	foot := lineY + height
-	if block.Height >= 0 || block.HeightPercent >= 0 && e.flowCB.set || e.flowCB.verticalLimit > 0 {
+	// An inline-block with no height is as tall as its text.
+	if block.Height >= 0 || block.HeightPercent >= 0 && e.flowCB.set ||
+		e.flowCB.verticalLimit > 0 && block.Display != cssDisplayInlineBlock {
 		foot = lineY + e.verticalLineLimit(block)
 	}
 
@@ -364,6 +390,20 @@ func (e *engine) emitVerticalColumn(
 	for i := range col.items {
 		item := col.items[i]
 		if item.style == nil {
+			continue
+		}
+
+		if item.img || item.blockBox != nil {
+			// posY counts from the inline start; mirror it for sideways-lr.
+			spanTop := posY
+			if upward {
+				spanTop = foot - (posY - top) - atomicSpan(&item)
+			}
+
+			e.emitVerticalAtomic(boxNode, item, baseX, spanTop)
+
+			posY += atomicSpan(&item)
+
 			continue
 		}
 
@@ -402,7 +442,9 @@ func (e *engine) emitVerticalColumn(
 					runTop = foot - (posY - top) - run.w
 				}
 
+				start := len(e.ops)
 				e.emitVerticalRun(&item, run, baseX, runTop, size, ascent, descent)
+				e.shiftInlineRelative(item.style, start, false)
 			}
 
 			posY += run.w

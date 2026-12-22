@@ -42,8 +42,18 @@ func (e *engine) emitInlineImage(
 	gapAfter bool, und *undRun,
 ) float64 {
 	und.flush(e)
+	e.emitInlineImageAt(boxNode, item, leftX, e.alignedInlineTop(item, lineY, lineH, baseline))
 
-	top := e.alignedInlineTop(item, lineY, lineH, baseline)
+	leftX += item.w + item.marginR
+	if gapAfter && isJustifyGapAfter(*item) {
+		leftX += justifyGap
+	}
+
+	return leftX
+}
+
+// emitInlineImageAt paints one inline image with its border box at leftX, top.
+func (e *engine) emitInlineImageAt(boxNode *box, item *inlineItem, leftX, top float64) {
 	start := len(e.ops)
 	imgX, imgY, imgW, imgH := e.applyInlineImageBorders(item, leftX, top)
 
@@ -55,13 +65,6 @@ func (e *engine) emitInlineImage(
 			Kind: OpLinkURI, X: leftX, Y: top, W: item.w, H: item.h,
 		}).withURI(item.href))
 	}
-
-	leftX += item.w + item.marginR
-	if gapAfter && isJustifyGapAfter(*item) {
-		leftX += justifyGap
-	}
-
-	return leftX
 }
 
 // paintInlineImageItem paints one inline image bitmap: filters, object-fit

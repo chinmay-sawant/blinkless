@@ -77,7 +77,7 @@ func TestVerticalFallbackRunStaysInsideTheBox(t *testing.T) {
 	for _, mode := range []string{"vertical-rl", "vertical-lr", "sideways-lr"} {
 		res := layoutHTML(t, `<html><body style="margin:0"><div id="v" style="writing-mode:`+mode+
 			`;height:200pt;width:40pt;font-size:10pt"><a href="https://example.test/" `+
-			`style="position:relative">gjpq</a></div></body></html>`)
+			`style="mix-blend-mode:multiply">gjpq</a></div></body></html>`)
 		box := boxByID(t, res, "v")
 		run := textOps(res)[0]
 		ascent := float64(run.Font.Ascent()) * run.Size / float64(run.Font.UnitsPerEm())

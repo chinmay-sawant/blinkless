@@ -1455,6 +1455,7 @@ func sameInlineStyle(acc, boxN *ResolvedStyle) bool {
 
 	return acc.FontSize == boxN.FontSize &&
 		acc.FontWeight == boxN.FontWeight &&
+		acc.Position == boxN.Position &&
 		acc.FontItalic == boxN.FontItalic &&
 		acc.famHash == boxN.famHash &&
 		acc.LineHeight == boxN.LineHeight &&
