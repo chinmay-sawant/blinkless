@@ -57,6 +57,10 @@ Keeps borders whole at column cuts and stops wide list markers touching their te
 
 ## Diff stat by extension
 
-X
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 3 | 69 | 7 |
+| `.md` | 2 | 65 | 0 |
+| **Total** | **5** | **134** | **7** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
