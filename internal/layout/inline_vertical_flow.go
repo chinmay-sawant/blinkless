@@ -37,7 +37,8 @@ type verticalColumnSet struct {
 // all rotated text, directly or inside inline elements, and atomic boxes.
 func (e *engine) verticalFlowEligible(nodes []*html.Node, block *ResolvedStyle) bool {
 	if block == nil || !isVerticalWritingMode(block.positioning().WritingMode) ||
-		block.positioning().Direction == cssDirectionRTL || inlineRunRotation(block, "") == 0 {
+		block.positioning().Direction == cssDirectionRTL ||
+		inlineRunRotation(block, "") == 0 && columnMeasureMode(block) != measureColumnUpright {
 		return false
 	}
 
@@ -55,6 +56,14 @@ func (e *engine) verticalFlowEligible(nodes []*html.Node, block *ResolvedStyle) 
 	return hasText
 }
 
+// columnText reports a run the column path can paint: turned, or CJK standing
+// under text-orientation: upright. text-combine-upright cells and upright text
+// with no CJK keep the one-line path.
+func columnText(style *ResolvedStyle, text string) bool {
+	return inlineRunRotation(style, text) != 0 ||
+		columnMeasureMode(style) == measureColumnUpright && hasCJKBreakRune(text)
+}
+
 // verticalNodeEligible reports whether node fits the column path, and whether
 // it holds any ink.
 func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
@@ -66,7 +75,7 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 			return true, false
 		}
 
-		return inlineRunRotation(style, strings.TrimSpace(node.Text)) != 0 &&
+		return columnText(style, strings.TrimSpace(node.Text)) &&
 			style.positioning().Direction != cssDirectionRTL, true
 	case html.ElementNode:
 	case html.CommentNode, html.DoctypeNode, html.NodeUnknown:
@@ -155,7 +164,7 @@ func (e *engine) collectVerticalItems(
 
 		flat := copies[style]
 		if flat == nil {
-			flat = horizontalMeasureStyle(style)
+			flat = columnMeasureStyle(style)
 			copies[style] = flat
 			set.origStyle[flat] = style
 		}
@@ -192,6 +201,20 @@ func horizontalMeasureStyle(style *ResolvedStyle) *ResolvedStyle {
 	flat.positioningGroup = &positioning
 
 	return &flat
+}
+
+// columnMeasureStyle is the horizontal copy of a vertical style that measures
+// the advances down its column.
+func columnMeasureStyle(style *ResolvedStyle) *ResolvedStyle {
+	flat := horizontalMeasureStyle(style)
+
+	if mode := columnMeasureMode(style); mode != "" {
+		text := *style.inlineText()
+		text.TextOrientation = mode
+		flat.inlineTextGroup = &text
+	}
+
+	return flat
 }
 
 // breakVerticalColumns breaks the text under nodes into columns of at most
@@ -407,6 +430,7 @@ func (e *engine) emitVerticalColumn(
 			continue
 		}
 
+		flat := item.style
 		if style, ok := origStyle[item.style]; ok {
 			item.style = style
 		}
@@ -434,7 +458,7 @@ func (e *engine) emitVerticalColumn(
 			runs = []faceRun{run}
 		}
 
-		for _, run := range slices.Clone(runs) {
+		for _, run := range e.orientColumnRuns(flat, slices.Clone(runs)) {
 			if !hidesPaint(item.style) {
 				// posY counts from the inline start; mirror it for sideways-lr.
 				runTop := posY
@@ -456,7 +480,7 @@ func (e *engine) emitVerticalColumn(
 // link rectangle and decoration lines turned to run along the column. baseX is
 // the run's baseline.
 func (e *engine) emitVerticalRun(
-	item *inlineItem, run faceRun, baseX, posY, size, ascent, descent float64,
+	item *inlineItem, run columnRun, baseX, posY, size, ascent, descent float64,
 ) {
 	style := item.style
 	// glyphTops is the x direction of the glyph tops.
@@ -466,7 +490,13 @@ func (e *engine) emitVerticalRun(
 	}
 
 	e.emitVerticalBackground(style, stripX, posY, ascent+descent, run.w)
-	e.emitInlineTextRun(item, run, baseX, posY, size, ascent, descent)
+	item.standing = run.upright
+	start := len(e.ops)
+	e.emitInlineTextRun(item, run.faceRun, baseX, posY, size, ascent, descent)
+
+	if run.upright {
+		markUprightRuns(e.ops[start:], run.w)
+	}
 
 	color, restore := e.decorationPaint(style, style.Color)
 	defer restore()

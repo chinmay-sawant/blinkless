@@ -100,12 +100,22 @@ func rotatedBaselineX(style *ResolvedStyle, left, width, fromOver float64) float
 	return left + width - fromOver
 }
 
+// runRotation is the quarter turn of a run's op. An upright column run keeps
+// the turn of its column, whatever text-orientation says about its glyphs.
+func runRotation(item *inlineItem, text string) float32 {
+	if item.standing {
+		return float32(writingModeRotate(writingModeVerticalRL))
+	}
+
+	return inlineRunRotation(item.style, text)
+}
+
 // addRunLink adds the link rectangle of a text run emitted at textX, baseline.
 // For a rotated run it lies down the column (see placeUpwardRun).
 func (e *engine) addRunLink(item *inlineItem, run faceRun, textX, baseline, width, ascent, descent float64) {
 	link := Op{Kind: OpLinkURI, X: textX, Y: baseline - ascent, W: width, H: ascent + descent}
 
-	if rotation := inlineRunRotation(item.style, run.text); rotation != 0 {
+	if rotation := runRotation(item, run.text); rotation != 0 {
 		link.X, link.Y, link.W, link.H = textX-descent, baseline, ascent+descent, width
 		if rotation > 0 {
 			link.X = textX - ascent
@@ -119,7 +129,7 @@ func (e *engine) addRunLink(item *inlineItem, run faceRun, textX, baseline, widt
 // build subtree and returns the run's rotation for the text op stamp. The
 // record keeps verticalWritingHeight correct when noEmit drops the text ops.
 func (e *engine) noteRotatedRun(item *inlineItem, run faceRun, width float64) float32 {
-	rotation := inlineRunRotation(item.style, run.text)
+	rotation := runRotation(item, run.text)
 	if rotation != 0 && width > e.maxRotatedRunW {
 		e.maxRotatedRunW = width
 	}

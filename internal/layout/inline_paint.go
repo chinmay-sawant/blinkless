@@ -491,7 +491,7 @@ func (e *engine) emitTextShadowRuns(
 			LetterSpacing: item.style.inlineText().LetterSpacing * e.scale,
 			Bold:          item.style.FontWeight >= fontWeightBoldValue,
 			R:             shadow.color[0], G: shadow.color[1], B: shadow.color[2],
-			RotateDeg: inlineRunRotation(item.style, run.text),
+			RotateDeg: runRotation(item, run.text),
 		}, item.style)
 		// The shadow offset stays physical; only the run origin moves.
 		shadowOp = placeUpwardRun(shadowOp)
@@ -1752,7 +1752,7 @@ func (e *engine) measurePlainTextWidth(cssSheet string, sty *ResolvedStyle, prim
 		total += wstyle * float64(spaceCount)
 	}
 
-	return (total + e.textKerningAdjustment(cssSheet, sty, primary, size, true)) * fontWidthScale(sty)
+	return (total + e.uprightAdjustment(cssSheet, sty, primary, size) + e.textKerningAdjustment(cssSheet, sty, primary, size, true)) * fontWidthScale(sty)
 }
 
 func (e *engine) accumulateTextFaceWidth(

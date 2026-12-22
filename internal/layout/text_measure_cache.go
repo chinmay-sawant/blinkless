@@ -527,7 +527,7 @@ func (e *engine) measureRuneFaceUncached(curRune rune, sty *ResolvedStyle) float
 		face = e.font
 	}
 
-	advance := scaledAdvance(face, size, renderRune)
+	advance := scaledAdvance(face, size, renderRune) + e.uprightAdjustment(string(renderRune), sty, face, size)
 	if em := emojiRunFor(sty, size).advance(renderRune); em > advance {
 		advance = em
 	}

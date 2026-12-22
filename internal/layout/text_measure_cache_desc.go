@@ -41,6 +41,8 @@ type textMeasureDesc struct {
 	tabBits     uint64
 	tabIsLength bool
 	autospace   bool
+	// column is the measuring mode of a vertical column, else "".
+	column string
 
 	kernFeatures   string
 	kernLanguage   string
@@ -146,7 +148,13 @@ func measureStyleDescOf(sty *ResolvedStyle, primary *pdf.Font, sizeBits uint64) 
 		kernLanguage = fontShapingLanguage(sty)
 	}
 
+	column := sty.inlineText().TextOrientation
+	if column != measureColumnMixed && column != measureColumnUpright {
+		column = ""
+	}
+
 	return textMeasureDesc{
+		column:      column,
 		face:        primary,
 		famHash:     sty.famHash,
 		weight:      sty.FontWeight,
