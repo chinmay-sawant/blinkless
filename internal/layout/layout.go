@@ -794,10 +794,10 @@ type blockCounterDelta struct {
 type engine struct {
 	// textFillAny is set once a run asks for a gradient or image text fill and
 	// stays set until the outermost block has resolved it; flowDepth counts the
-	// blocks being laid out. Together they let a page without such text skip
-	// the per-block resolution scan.
+	// blocks being laid out, so a page without such text skips the scan.
 	textFillAny bool
 	flowDepth   int
+	lineClear   float64 // 1 minus the alpha of the decoration lines being added
 
 	opts     Options
 	ctx      context.Context
@@ -1291,7 +1291,7 @@ func (e *engine) add(paintOp Op) {
 	}
 
 	if !e.noEmit {
-		paintOp.bindEmptyExtra()
+		e.bindPaint(&paintOp)
 		paintOp.ZIndex = clampInt32(e.zIndex)
 		paintOp.ZIndexSet = e.zIndexSet
 		paintOp.Positioned = e.positioned
@@ -1899,7 +1899,8 @@ type box struct {
 	// outline stroke centerline (0 when no outline paints). Stamped where
 	// outline ops are emitted so paint-time ownership checks need no engine
 	// scale (opOwnedBy).
-	outlineInflate float64
+	outlineInflate    float64
+	repaintBackground BackgroundRepaint // see PrintBox.RepaintBackground
 	// relDX and relDY are the position:relative shift applyRelativeOffset
 	// applied to this box (scaled points).
 	relDX, relDY float64

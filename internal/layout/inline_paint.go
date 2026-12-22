@@ -75,13 +75,16 @@ type undRun struct {
 	style     string
 	blendMode string
 	group     *BlendGroup
+	// clear is 1 minus the alpha of the line color (engine.lineClear).
+	clear float64
 }
 
 // flush emits the accumulated underline stroke, if any.
 func (u *undRun) flush(e *engine) {
 	if u.active && u.w > 0.01 {
 		col := [3]float64{u.r, u.g, u.b}
-		prevBlend, prevGroup := e.blendMode, e.blendGroup
+		prevBlend, prevGroup, prevClear := e.blendMode, e.blendGroup, e.lineClear
+		e.lineClear = u.clear
 		e.blendMode, e.blendGroup = u.blendMode, u.group
 		switch strings.ToLower(strings.TrimSpace(u.style)) {
 		case "dashed":
@@ -100,6 +103,7 @@ func (u *undRun) flush(e *engine) {
 		}
 		e.blendMode = prevBlend
 		e.blendGroup = prevGroup
+		e.lineClear = prevClear
 	}
 
 	*u = undRun{}
@@ -916,10 +920,8 @@ func (e *engine) paintDecoration(
 		return
 	}
 
-	decColor := child
-	if item.style.inlineText().TextDecorationColorSet {
-		decColor = item.style.inlineText().TextDecorationColor
-	}
+	decColor, restore := e.decorationPaint(item.style, child)
+	defer restore()
 
 	uWidth := underlineStrokeWidth(size)
 	if item.style.inlineText().TextDecorationThickness > 0 {
@@ -1234,6 +1236,7 @@ func (e *engine) paintUnderline(
 	und.href = item.href
 	und.hasHref = item.href != ""
 	und.style = item.style.inlineText().TextDecorationStyle
+	und.clear = e.lineClear
 	und.blendMode = e.blendMode
 	und.group = e.blendGroup
 }
@@ -1273,21 +1276,6 @@ func extendUnder(und *undRun, runStart, runSpan, uWidth float64) {
 	if uWidth < und.uw {
 		und.uw = uWidth
 	}
-}
-
-// underlineStrokeWidth returns a light print-friendly underline thickness.
-// ~5% em, clamped so small ref text stays visible without dense double-rules.
-func underlineStrokeWidth(em float64) float64 {
-	uWidth := em * underlineWidthRatio
-	if uWidth < underlineMinWidth {
-		uWidth = underlineMinWidth
-	}
-
-	if uWidth > underlineMaxWidth {
-		uWidth = underlineMaxWidth
-	}
-
-	return uWidth
 }
 
 func nearUndY(a, b float64) bool {

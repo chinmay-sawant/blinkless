@@ -411,11 +411,8 @@ func (e *engine) emitVerticalRun(
 	}
 
 	style := item.style
-	color := style.Color
-
-	if style.inlineText().TextDecorationColorSet {
-		color = style.inlineText().TextDecorationColor
-	}
+	color, restore := e.decorationPaint(style, style.Color)
+	defer restore()
 
 	// Offsets from the baseline towards the glyph tops, which point right.
 	var offsets []float64

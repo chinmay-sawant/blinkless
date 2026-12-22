@@ -60,6 +60,8 @@ type PrintBox struct {
 	// CopyAttrs holds the element attribute values named by attr(name)
 	// levels of CopyInto.
 	CopyAttrs map[string]string
+	// RepaintBackground is nil for a box without background images.
+	RepaintBackground BackgroundRepaint
 	// Content-box insets and sizing, in points, for copy-into placement.
 	PaddingLeft, PaddingTop             float64
 	BorderLeft, BorderTop, BorderBottom float64
@@ -142,6 +144,7 @@ func ExtractPaginationMeta(res *Result, visit PaginationVisitor) *PaginationMeta
 			StickySet:    [4]bool{node.stickyTopSet, node.stickyRightSet, node.stickyBottomSet, node.stickyLeftSet},
 		}
 		pb := &scratch
+		pb.RepaintBackground = node.repaintBackground
 
 		pb.DOMIndex = -1
 

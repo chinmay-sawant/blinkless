@@ -670,7 +670,11 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 		}
 	}
 	if sty.background().BackgroundImage != "" {
+		painted := len(chrome)
 		chrome = e.appendBackgroundImage(chrome, sty, posX, posY, width, height)
+		if boxNode != nil && len(chrome) > painted {
+			boxNode.repaintBackground = e.backgroundRepainter(sty)
+		}
 	}
 	if sty.effects().BoxShadowSet || sty.effects().BoxShadowRaw != "" {
 		chrome = e.appendBoxShadow(chrome, sty, posX, posY, width, height, radii, radiiY, true)

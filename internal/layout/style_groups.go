@@ -616,6 +616,9 @@ type styleInlineText struct {
 	// ancestor's) is more specific than any fill-color on the path, so a flat
 	// fill-color does not recolor the text (text_fill.go).
 	TextColorWins bool
+	// ColorClear is 1 minus the alpha of the used color, so 0 is opaque.
+	// Inherited with color (text_color_alpha.go).
+	ColorClear float64
 	// ContinueLines is the line limit an anonymous flex item inherits from a
 	// continue: -webkit-legacy parent. 0 means the item computes its own.
 	ContinueLines int

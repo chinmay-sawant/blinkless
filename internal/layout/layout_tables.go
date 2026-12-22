@@ -63,6 +63,13 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight)
 
 	tableHint := e.tableWidthHint(style, availW)
+	margL, margR := e.scalePt(style.MarginLeft), e.scalePt(style.MarginRight)
+	// An auto-width table fills what its margins leave. A percentage still
+	// resolves against the whole containing block.
+	fillW := availW
+	if tableHint < 0 {
+		fillW = max(availW-margL-margR, 0)
+	}
 
 	capNode := e.tableCaptionNode(node)
 
@@ -72,7 +79,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	}
 
 	side := captionSideValue(style, capStyle)
-	gridHint, gridAvail, captionW := e.sideCaptionGridBudget(capNode, capStyle, side, tableHint, availW)
+	gridHint, gridAvail, captionW := e.sideCaptionGridBudget(capNode, capStyle, side, tableHint, fillW)
 	switch {
 	case gridHint >= 0:
 	case nCols == 0:
@@ -87,6 +94,14 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		fixed: fixedTable && gridHint >= 0,
 	})
 	tableBox.w = gridW
+
+	outerW := gridW
+	if captionSideHorizontal(side) {
+		outerW += captionW
+	}
+
+	posX += resolveAutoMargins(&style, true, outerW, availW, margL, margR)
+	tableBox.x = posX
 
 	gridX := posX
 	if side == floatLeft && captionW > 0 {

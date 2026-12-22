@@ -109,6 +109,8 @@ type textFillPending struct {
 	// layer). A tiled image is composed over it, as CSS paints fill-color under
 	// fill-image, so a glyph the tiles do not reach keeps its color.
 	under [3]float64
+	// underClear is 1 minus the alpha of under.
+	underClear float64
 }
 
 // Break values of fill-break and stroke-break.
@@ -129,6 +131,10 @@ const textFillImageProp = "fill-image"
 // ordinary rule and wins over fill-color, an own fill-color without one does
 // not, and otherwise the parent decides.
 func inheritTextFillColor(dst, parent *ResolvedStyle, raw map[string]string) {
+	if _, ok := raw["color"]; !ok {
+		setColorClear(dst, parent.inlineText().ColorClear)
+	}
+
 	wins := parent.inlineText().TextColorWins
 
 	if _, ok := raw["color"]; ok {
@@ -155,8 +161,9 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 	}
 
 	clipImage := backgroundClipTextImage(style)
+	colorAlpha := 1 - style.inlineText().ColorClear
 	if style.Declared == nil && clipImage == "" {
-		return op
+		return op.withTextAlpha(colorAlpha).withOutlineAlpha(style, colorAlpha)
 	}
 
 	declared := *style.declared()
@@ -166,12 +173,12 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 
 	if declared.FillColor == "" && declared.FillImage == "" &&
 		declared.StrokeColor == "" && declared.StrokeImage == "" {
-		return op
+		return op.withTextAlpha(colorAlpha).withOutlineAlpha(style, colorAlpha)
 	}
 
 	fillTile := textTileOf(declared.FillOrigin, declared.FillRepeat, declared.FillSize, declared.FillPosition)
 	fillSrc := e.textPaintSource(style, declared.FillImage, declared.FillBreak, fillTile, ascent, descent, lineTop-baseline)
-	fillAlpha := 1.0
+	fillAlpha := colorAlpha
 
 	if !style.inlineText().TextColorWins {
 		if color, alpha, ok := parseUsedColorAlpha(declared.FillColor, style.Color); ok {
@@ -185,11 +192,13 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 			fillAlpha = fillSrc.alpha
 		}
 
-		// Under a gradient or image the color is only the fallback behind
-		// transparent stops, so its alpha does not fade the picture.
-		if fillSrc.pending == nil {
-			op = op.withTextAlpha(fillAlpha)
-		}
+	}
+
+	// Under a gradient or image the color is only the fallback behind
+	// transparent stops: its alpha does not fade the picture, so it is kept
+	// apart (TextFlatAlpha).
+	if fillSrc.pending == nil {
+		op = op.withTextAlpha(fillAlpha)
 	}
 
 	var strokeSrc textPaintSource
@@ -200,6 +209,9 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 			style, declared.StrokeImage, declared.StrokeBreak, strokeTile, ascent, descent, lineTop-baseline,
 		)
 		op = op.withStrokeColor(style, strokeSrc)
+		if !strokeSrc.hasFlat && declared.StrokeColor == "" {
+			op = op.withOutlineAlpha(style, colorAlpha)
+		}
 	}
 
 	// A run with a baked transform keeps the flat color. A quarter-turned run
@@ -208,6 +220,11 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 	// transform, and the host turns glyphs and rectangle together about the
 	// baseline origin, so the gradient runs along the text.
 	if op.XformSet {
+		// No gradient on this run, so the color alpha paints it after all.
+		if fillSrc.pending != nil {
+			op = op.withTextAlpha(fillAlpha)
+		}
+
 		return op
 	}
 
@@ -221,6 +238,7 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 
 	if fill != nil {
 		fill.pend.under = [3]float64{op.R, op.G, op.B}
+		fill.pend.underClear = 1 - fillAlpha
 	}
 
 	if stroke != nil {
@@ -229,6 +247,9 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 
 	extra := op.detachedExtraCopy()
 	extra.TextFill = fill
+	if fill != nil && fillAlpha < 1 {
+		extra.TextFlatAlpha = textAlphaValue(fillAlpha)
+	}
 	extra.TextStrokeFill = stroke
 	op.opExtra = extra
 

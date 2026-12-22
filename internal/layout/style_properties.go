@@ -1308,13 +1308,7 @@ func applyColorGroup(
 func applyColorForegroundProps(style *ResolvedStyle, prop, value string, parent *ResolvedStyle, hasParent bool) bool {
 	switch prop {
 	case "color":
-		if value == inheritKeyword || isCurrentColor(value) {
-			if hasParent && parent != nil {
-				style.Color = parent.Color
-			}
-		} else if c, ok := parseUsedColor(value, style.Color); ok {
-			style.Color = c
-		}
+		applyTextColor(style, value, parent, hasParent)
 	case "accent-color":
 		if value == inheritKeyword || isCurrentColor(value) {
 			if hasParent && parent != nil {

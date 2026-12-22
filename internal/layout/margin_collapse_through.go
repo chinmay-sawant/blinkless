@@ -15,9 +15,6 @@ import (
 
 // marginState is what margin collapsing through a box leaves on it.
 type marginState struct {
-	// absorbedTop is set when a descendant's top margin moved this box down,
-	// so a standalone rebuild must zero that margin again.
-	absorbedTop bool
 	// escapeBottom is the last child's bottom margin that passes through this
 	// box's bottom edge to the next sibling.
 	escapeBottom float64
@@ -60,40 +57,230 @@ func joinMargins(first, second float64) float64 {
 	return max(first, second, 0) + min(first, second, 0)
 }
 
-// absorbChildTopMargin handles a block that follows a bottom margin and has no
-// top edge. It zeroes its first child chain's top margins and returns the
-// margin the block must be placed with, plus the number of style overrides to
-// pop after the build.
-func (e *engine) absorbChildTopMargin(
-	node *html.Node, sty *ResolvedStyle, prevBottom float64,
-) (float64, int) {
-	own := e.scalePt(sty.MarginTop)
-	if prevBottom == 0 || node.Name == htmlBodyName || node.Name == htmlRootName ||
-		(sty.Display != displayBlock && sty.Display != displayListItem) ||
-		isVerticalWritingMode(sty.positioning().WritingMode) ||
-		e.keepsChildMargins(node, sty) || !e.marginCollapsesThrough(sty, true) {
-		return own, 0
-	}
+// marginStrut gathers adjoining margins. They collapse to the largest positive
+// one plus the most negative one.
+type marginStrut struct{ pos, neg float64 }
 
-	child := e.firstInFlowBlockChild(node)
-	if child == nil {
-		return own, 0
-	}
-
-	chain := e.collapsedTopThrough(child, e.stylePtr(child))
-	return max(own, chain), e.pushCollapsedTopOverrides(child)
+func (s *marginStrut) add(margin float64) {
+	s.pos, s.neg = max(s.pos, margin), min(s.neg, margin)
 }
 
-func collapseMargins(acc, boxN float64) float64 {
-	if acc <= 0 && boxN <= 0 {
-		return acc + boxN
+func (s *marginStrut) sum() float64 { return s.pos + s.neg }
+
+// isPlainBlock reports a block or list-item box in a horizontal writing mode.
+func isPlainBlock(sty *ResolvedStyle) bool {
+	return (sty.Display == displayBlock || sty.Display == displayListItem) &&
+		!isVerticalWritingMode(sty.positioning().WritingMode)
+}
+
+// topPassesThrough reports whether a first child's top margin leaves this box
+// through its top edge.
+func (e *engine) topPassesThrough(node *html.Node, sty *ResolvedStyle) bool {
+	return isPlainBlock(sty) && !marginTrimTrimsBlockStart(sty.geometry().MarginTrim) &&
+		!e.startsAfterForcedBreak(node, sty) && !e.keepsChildMargins(node, sty) && e.marginCollapsesThrough(sty, true)
+}
+
+// startsAfterForcedBreak reports a box that a forced page break puts at the top
+// of a page. Chrome keeps the margins there, and pagination drops whatever is
+// above the box's border edge, so a child's margin has to stay inside it.
+func (e *engine) startsAfterForcedBreak(node *html.Node, sty *ResolvedStyle) bool {
+	if sty.fragmentation().PageBreakBefore == pageBreakAlways {
+		return true
 	}
 
-	if acc > boxN {
-		return acc
+	if node.Parent == nil {
+		return false
 	}
 
-	return boxN
+	var prev *html.Node
+
+	for _, sibling := range node.Parent.Children {
+		if sibling == node {
+			break
+		}
+
+		if sibling.Type == html.ElementNode {
+			prev = sibling
+		}
+	}
+
+	return prev != nil && e.stylePtr(prev).fragmentation().PageBreakAfter == pageBreakAlways
+}
+
+// isSelfCollapsing reports an empty block whose own top and bottom margins
+// adjoin: no padding, border, height or content.
+func (e *engine) isSelfCollapsing(node *html.Node, sty *ResolvedStyle) bool {
+	geom := sty.geometry()
+	if sty.Display != displayBlock || !isPlainBlock(sty) || e.keepsChildMargins(node, sty) ||
+		e.startsAfterForcedBreak(node, sty) ||
+		!e.marginCollapsesThrough(sty, true) || !e.marginCollapsesThrough(sty, false) ||
+		sty.Height > 0 || sty.HeightPercent > 0 || geom.AspectRatio > 0 ||
+		(geom.MinHeightSet && geom.MinHeight > 0) {
+		return false
+	}
+
+	switch node.Name {
+	case htmlBodyName, htmlRootName, cssTagImg, "svg", "canvas", "video", "iframe", "object", "embed",
+		"input", "textarea", "select", "button", htmlMeter, "progress", "hr", "br":
+		return false
+	}
+
+	for _, child := range e.kids(node) {
+		block, keepScanning := e.inFlowBlockChild(child)
+		if !keepScanning || (block != nil && !e.isSelfCollapsing(block, e.stylePtr(block))) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// walkTopMargins visits every block whose top margin adjoins the top edge of
+// parent: the empty blocks at the start, then the first block with content and
+// its own such chain. An empty block's bottom margin adjoins too. A cleared
+// block after a float has clearance, and a block after a forced break starts a
+// page, so the walk stops before either.
+func (e *engine) walkTopMargins(
+	parent *html.Node, floated *bool, visit func(node *html.Node, sty *ResolvedStyle, empty bool),
+) bool {
+	for _, child := range e.kids(parent) {
+		block, keepScanning := e.inFlowBlockChild(child)
+		if !keepScanning {
+			return false
+		}
+
+		if block == nil {
+			*floated = *floated || (child.Type == html.ElementNode && isFlowFloat(child, e.stylePtr(child)))
+
+			continue
+		}
+
+		sty := e.stylePtr(block)
+		if e.startsAfterForcedBreak(block, sty) {
+			return false
+		}
+
+		if clearVal := sty.positioning().Clear; *floated && clearVal != "" && clearVal != cssDisplayNone {
+			return false
+		}
+
+		empty := e.isSelfCollapsing(block, sty)
+		visit(block, sty, empty)
+
+		if empty || e.topPassesThrough(block, sty) {
+			if !e.walkTopMargins(block, floated, visit) && !empty {
+				return false
+			}
+		}
+
+		if !empty {
+			return false
+		}
+	}
+
+	return true
+}
+
+// addTopMargins adds to strut every margin that passes through parent's top
+// edge and zeroes those margins with style overrides, because the parent is
+// placed with them. It returns the number of overrides to pop after the build.
+func (e *engine) addTopMargins(parent *html.Node, floated bool, strut *marginStrut) int {
+	pushed := 0
+
+	e.walkTopMargins(parent, &floated, func(node *html.Node, sty *ResolvedStyle, empty bool) {
+		strut.add(e.scalePt(sty.MarginTop))
+
+		if empty {
+			strut.add(e.scalePt(sty.MarginBottom))
+		}
+
+		if sty.MarginTop == 0 && (!empty || sty.MarginBottom == 0) {
+			return
+		}
+
+		zeroed := *sty
+		zeroed.MarginTop = 0
+
+		if empty {
+			zeroed.MarginBottom = 0
+		}
+
+		e.styleOverrides = append(e.styleOverrides, styleOverride{node: node, style: &zeroed})
+		pushed++
+	})
+
+	return pushed
+}
+
+// absorbChildTopMargin places a block with no top edge on the margin it shares
+// with its first children. It returns that margin and the number of overrides
+// to pop after the build.
+func (e *engine) absorbChildTopMargin(node *html.Node, sty *ResolvedStyle, floats *floatState) (float64, int) {
+	own := e.scalePt(sty.MarginTop)
+	if node.Name == htmlBodyName || node.Name == htmlRootName || !e.topPassesThrough(node, sty) {
+		return own, 0
+	}
+
+	var strut marginStrut
+
+	strut.add(own)
+	pushed := e.addTopMargins(node, floats != nil && (floats.hasLeft || floats.hasRight), &strut)
+
+	return strut.sum(), pushed
+}
+
+// joinedTopMargins is the margin that passes through node's top edge from its
+// descendants, without the override side effects.
+func (e *engine) joinedTopMargins(node *html.Node) float64 {
+	sty := e.stylePtr(node)
+	if node.Name == htmlBodyName || node.Name == htmlRootName || !e.topPassesThrough(node, sty) {
+		return 0
+	}
+
+	var strut marginStrut
+
+	e.popStyleOverrides(e.addTopMargins(node, false, &strut))
+
+	return strut.sum()
+}
+
+// relayoutTopMargins zeroes the margins that pass through node's top edge, as
+// the full layout did, and reports whether their joined size changed. A change
+// moves the box, so only its parent can place it again.
+func (e *engine) relayoutTopMargins(prev *Result, node *html.Node) (int, bool) {
+	fresh := e.joinedTopMargins(node)
+
+	// The style cache must not carry pointers from one map to the other.
+	styles, cache := e.styles, e.styleCache
+	e.styles = prev.styles
+	clear(e.styleCache[:])
+	old := e.joinedTopMargins(node)
+	e.styles, e.styleCache = styles, cache
+
+	if !relayoutNear(old, fresh) {
+		return 0, true
+	}
+
+	if node.Name == htmlBodyName || node.Name == htmlRootName || !e.topPassesThrough(node, e.stylePtr(node)) {
+		return 0, false
+	}
+
+	var strut marginStrut
+
+	return e.addTopMargins(node, false, &strut), false
+}
+
+// selfCollapsedMargin returns the margin an empty block leaves for the next
+// sibling: the margins before it, its own two, and its children's.
+func (e *engine) selfCollapsedMargin(cblock *box, cstate *ResolvedStyle, prevBottom, top float64) float64 {
+	var strut marginStrut
+
+	strut.add(prevBottom)
+	strut.add(top)
+	strut.add(e.scalePt(cstate.MarginBottom))
+	strut.add(cblock.escapeBottom)
+
+	return strut.sum()
 }
 
 // blockHeightStyle returns style unchanged unless an aspect ratio rewrites the

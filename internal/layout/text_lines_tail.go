@@ -341,7 +341,7 @@ func (e *engine) emitFadedTextRuns(
 				textOp.Alpha = alpha
 			}
 
-			e.add(decorateTextOp(textOp, item.style))
+			e.add(decorateTextOp(textOp, item.style).withColorAlpha(item.style))
 		}
 
 		penX += gap + runeW

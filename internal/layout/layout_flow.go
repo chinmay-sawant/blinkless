@@ -648,10 +648,11 @@ func (e *engine) flowOneChild(
 		curY, prevBottom, found = e.layoutInlineRun(parent, sty, run, contentW, contentX, posY, curY, floats, prevBottom)
 		deferred = append(deferred, found...)
 	case isFlowFloat(node, cst):
-		curY = floats.clearFloats(cst.positioning().Clear, posY, curY)
-		attachFlowBox(parent, e.placeFloat(node, cst, floats, contentW, contentX, posY, curY), e)
+		// A float starts below the preceding margin, which still collapses
+		// with whatever follows it. Clearance moves the float alone.
+		floatY := floats.clearFloats(cst.positioning().Clear, posY, curY+prevBottom)
+		attachFlowBox(parent, e.placeFloat(node, cst, floats, contentW, contentX, posY, floatY), e)
 
-		prevBottom = 0
 		idx++
 	case node.Type == html.ElementNode:
 		var cblock *box
@@ -878,20 +879,6 @@ func (e *engine) insetImageMargins(
 	return boxX, boxW
 }
 
-// marginTrimForChild resolves the margin-trimmed style override for a block
-// child at a container edge, or nil when no trim applies. Split from
-// layoutBlockChild so the child assembly stays within the complexity budget;
-// the defer that pops the pushed override stays with the caller.
-func (e *engine) marginTrimForChild(
-	node *html.Node, parentTrim string, isFirst, isLast bool,
-) *ResolvedStyle {
-	if !marginTrimApplies(parentTrim, isFirst, isLast) {
-		return nil
-	}
-
-	return e.marginTrimOverride(node, parentTrim, isFirst, isLast)
-}
-
 // layoutBlockChild builds one block-level child: it clears floats, collapses
 // margins with the previous sibling, applies the BFC float exclusion, and
 // returns the advanced cy, the next margin accumulator, and the built box.
@@ -932,9 +919,16 @@ func (e *engine) layoutBlockChild(
 		clearVal = clearBoth
 	}
 
-	curY = floats.clearFloats(clearVal, posY, curY)
-	marginTop, marginOverrides := e.absorbChildTopMargin(node, cstate, prevBottom)
-	curY += collapseMargins(prevBottom, marginTop)
+	marginTop, marginOverrides := e.absorbChildTopMargin(node, cstate, floats)
+	beforeMargin := curY
+	curY += joinMargins(prevBottom, marginTop)
+	// Clearance replaces the margin when the float reaches further down.
+	cleared := floats.clearFloats(clearVal, posY, beforeMargin)
+	clearance := cleared > beforeMargin && cleared > curY
+	if clearance {
+		curY = cleared
+	}
+
 	// CSS2.1 §9.5: line boxes next to floats are shortened, not the
 	// block box — so normal paragraphs get full content width and
 	// re-query exclusion per line (wiki "Leading roles" reclaim).
@@ -961,6 +955,8 @@ func (e *engine) layoutBlockChild(
 	// element coordinates stay exact.
 	if e.opts.ViewportCull && e.savedBFCFloats == nil {
 		if culledH, ok := e.cullOffscreenBlock(cstate, posY+curY); ok {
+			e.popStyleOverrides(marginOverrides)
+
 			return curY + culledH, e.scalePt(cstate.MarginBottom), nil
 		}
 	}
@@ -977,7 +973,9 @@ func (e *engine) layoutBlockChild(
 		return curY, 0, nil
 	}
 
-	cblock.absorbedTop = marginOverrides > 0
+	if !clearance && !exclusionApplies(cstate) && cblock.height <= marginEpsilon && e.isSelfCollapsing(node, cstate) {
+		return beforeMargin, e.selfCollapsedMargin(cblock, cstate, prevBottom, marginTop), cblock
+	}
 
 	return e.finishBlockChild(cblock, cstate, floats, entryCurY, prevBottom, curY, contentX, contentW, node, posY)
 }
@@ -1059,59 +1057,6 @@ func (e *engine) cullOffscreenBlock(cstate *ResolvedStyle, boxY float64) (float6
 	}
 
 	return 0, false
-}
-
-// marginTrimOverride returns the margin-trimmed style override for a block
-// child at a container edge, or nil when no trim applies.
-func (e *engine) marginTrimOverride(
-	node *html.Node, parentTrim string, isFirst, isLast bool,
-) *ResolvedStyle {
-	if !marginTrimApplies(parentTrim, isFirst, isLast) {
-		return nil
-	}
-
-	orig := e.stylePtr(node)
-
-	cpy := *orig
-	if !applyMarginTrimSides(&cpy, parentTrim, isFirst, isLast) {
-		return nil
-	}
-
-	return &cpy
-}
-
-// marginTrimApplies reports whether margin-trim lite can affect a block
-// child at a container edge.
-func marginTrimApplies(parentTrim string, isFirst, isLast bool) bool {
-	return parentTrim != "" && parentTrim != cssDisplayNone && (isFirst || isLast)
-}
-
-// applyMarginTrimSides zeroes the trimmed margins on cpy. It reports whether
-// any side was trimmed.
-func applyMarginTrimSides(cpy *ResolvedStyle, parentTrim string, isFirst, isLast bool) bool {
-	trimmed := false
-
-	if isFirst && marginTrimTrimsBlockStart(parentTrim) {
-		cpy.MarginTop = 0
-		trimmed = true
-	}
-
-	if isLast && marginTrimTrimsBlockEnd(parentTrim) {
-		cpy.MarginBottom = 0
-		trimmed = true
-	}
-
-	if isFirst && marginTrimTrimsInlineStart(parentTrim) {
-		cpy.MarginLeft = 0
-		trimmed = true
-	}
-
-	if isLast && marginTrimTrimsInlineEnd(parentTrim) {
-		cpy.MarginRight = 0
-		trimmed = true
-	}
-
-	return trimmed
 }
 
 // applyJustifySelfFitContent shrinks and offsets an auto-width in-flow box
@@ -1318,11 +1263,11 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, boxNode *
 
 	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, minW, rtl)
 
-	e.add(Op{
+	e.add((Op{
 		Kind: OpBullet, X: posX, Y: baseline, Text: text, Font: face, Size: size,
 		InkDescent: e.fontDescentFace(face, size),
 		R:          style.Color[0], G: style.Color[1], B: style.Color[2],
-	})
+	}).withColorAlpha(style))
 }
 
 // listMarkerRTL reports whether a list item's marker sits on the right side
