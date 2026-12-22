@@ -120,7 +120,7 @@ type Options struct {
 	// @font-face) in place of the built-in loader so a host can enforce its
 	// own ACL or network transport.
 	Fetch func(ctx context.Context, rawURL string) ([]byte, error)
-	// FontPaths names directories or .ttf/.otf files to index into the base
+	// FontPaths names directories or .ttf/.otf/.woff2 files to index into the base
 	// font registry before @font-face rules are merged.
 	FontPaths []string
 	// PageBoxViewport, when non-nil, resolves inline @page rules into the
