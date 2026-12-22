@@ -547,7 +547,12 @@ func (e *engine) flowMulticolSegment(
 		nCols = 1
 	}
 
+	paginated := e.opts.PaginatedPDF && e.inFlowStrip == 0
 	pageH := e.opts.Height
+	if e.inFlowStrip > 0 {
+		pageH = 0
+	}
+
 	if pageH > 0 {
 		// Record the boundary multicol snapped against so Paint can verify
 		// that its own content height owns the same page geometry.
@@ -565,9 +570,19 @@ func (e *engine) flowMulticolSegment(
 	definiteH := resolveContentHeight(&style, e)
 	padTop := e.scalePt(style.PaddingTop) + e.scalePt(style.borders().BorderTop.Width)
 
+	// Several boxes, images or floats on pages fragment as one block flow.
+	if nCols > 1 && paginated && e.opts.Height > 0 && definiteH < 0 &&
+		style.columns().ColumnHeight < 0 && e.multicolFlows(items) {
+		used, handled := e.placeMulticolFlow(parent, nodes, style, nCols, colW, gap, contentX, yPos, curY, pageH,
+			balance, hasMore, edges)
+		if handled {
+			return curY + used
+		}
+	}
+
 	// A single item of plain text: fragment its line strip across columns.
 	if nCols > 1 && len(items) == 1 && e.multicolSplitsLines(items) {
-		if !e.opts.PaginatedPDF {
+		if !paginated {
 			// Continuous canvases use the viewport height for percentage
 			// layout, not as a page boundary that fragments multicol lines.
 			// Cap only by the container's own definite or column height so a

@@ -795,9 +795,9 @@ type engine struct {
 	// textFillAny is set once a run asks for a gradient or image text fill and
 	// stays set until the outermost block has resolved it; flowDepth counts the
 	// blocks being laid out, so a page without such text skips the scan.
-	textFillAny bool
-	flowDepth   int
-	lineClear   float64 // 1 minus the alpha of the decoration lines being added
+	textFillAny            bool
+	flowDepth, inFlowStrip int     // inFlowStrip: column strips, which have no pages
+	lineClear              float64 // 1 minus the alpha of the decoration lines being added
 
 	opts     Options
 	ctx      context.Context
