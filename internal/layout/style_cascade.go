@@ -513,6 +513,11 @@ func cascadeRawWithInline(
 		applyCascadeWinWithLosers(wins, losers, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
 	}
 
+	// Presentational hints beat the UA sheet and lose to any author rule.
+	for _, d := range tableHintDecls(node) {
+		applyCascadeWinWithLosers(wins, losers, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
+	}
+
 	// author sheets in source order (shared matchedRules walk)
 	for _, hit := range hits {
 		for _, d := range hit.rule.Decls {

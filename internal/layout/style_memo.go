@@ -50,6 +50,7 @@ type styleMemoKey struct {
 	parent        *ResolvedStyle
 	nodeName      string
 	inline        string
+	hints         string // table size attributes
 	remBase       float64
 	linkUnderline bool
 }
@@ -139,6 +140,7 @@ func resolveElementStyleMemo(
 		parent:        parent,
 		nodeName:      node.Name,
 		inline:        node.Attribute("style"),
+		hints:         tableHintKey(node),
 		remBase:       ctx.remBase,
 		linkUnderline: linkUnderlinePolicy(ctx, node),
 	}

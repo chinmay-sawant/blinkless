@@ -59,6 +59,10 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 
 	side := captionSideValue(style, capStyle)
 	gridHint, gridAvail, captionW := e.sideCaptionGridBudget(capNode, capStyle, side, tableHint, availW)
+	if gridHint < 0 {
+		e.autoTableCellWidths(placed, colW, colMin)
+	}
+
 	colW, gridW := sizeTableColumns(tableColumnEnv{
 		colMin: colMin, colW: colW, colPct: colPct, colAbs: colAbs,
 		chrome: chrome, availW: gridAvail, tableW: gridHint,
@@ -392,7 +396,8 @@ func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, [][]*html.No
 	return head, body, foot
 }
 
-// rowCellNodes returns the table-cell children of a <tr>.
+// rowCellNodes returns the table-cell children of a <tr>, or the spacer marker
+// for a row with a height and no cells.
 func rowCellNodes(tr *html.Node, e *engine) []*html.Node {
 	cells := make([]*html.Node, 0, len(tr.Children))
 
@@ -400,6 +405,10 @@ func rowCellNodes(tr *html.Node, e *engine) []*html.Node {
 		if cell.Type == html.ElementNode && e.stylePtr(cell).Display == displayTableCell {
 			cells = append(cells, cell)
 		}
+	}
+
+	if st := e.stylePtr(tr); len(cells) == 0 && st.Height > 0 && st.HeightPercent < 0 {
+		return []*html.Node{tr, nil}
 	}
 
 	return cells
@@ -453,6 +462,11 @@ func placeTableCells(rows [][]*html.Node, footStart int) ([]tcell, int) {
 	var rowCols int
 
 	for rowI, runic := range rows {
+		if isSpacerRow(runic) {
+			// No cells to place, but row spans still pass through it.
+			runic = nil
+		}
+
 		if occupied[rowI] == nil {
 			occupied[rowI] = make([]int, nCols)
 		}
@@ -682,11 +696,9 @@ func (e *engine) measureTableRows(
 	tableBox *box, rows [][]*html.Node, cellData [][]*box, colW []float64,
 	spacingH, spacingV float64, nCols int, posX, posY, padL float64,
 ) ([]float64, []float64, float64) {
-	// rows stays for the layoutTable call contract; ink flags now live on the
-	// cell boxes in cellData (recorded once at build time), so the row loop
-	// below reads flags instead of re-walking each cell's subtree.
-	_ = rows
-
+	// Ink flags live on the cell boxes in cellData (recorded once at build
+	// time), so the row loop reads flags instead of re-walking each cell.
+	// rows names the <tr> of each row for its CSS height.
 	nRows := len(cellData)
 	rowHeights := make([]float64, nRows)
 	rowTops := make([]float64, nRows)
@@ -714,6 +726,8 @@ func (e *engine) measureTableRows(
 			rowH = 0
 		}
 
+		// A CSS height holds even for a row with no ink, as a spacer row.
+		rowH = max(rowH, e.minRowHeight(rows[rowIdx], cells))
 		rowHeights[rowIdx] = rowH
 
 		if rowH > 0 || spacingV > 0 {
@@ -721,7 +735,8 @@ func (e *engine) measureTableRows(
 		}
 	}
 
-	growRowspanRows(tableBox, nRows, rowHeights, spacingV)
+	e.growRowspanRows(tableBox, nRows, rowHeights, spacingV)
+	e.growRowsToTableHeight(tableBox.style, rows, cellData, rowHeights, spacingV)
 
 	// Recompute tops and assign final cell heights after rowspan growth.
 	curY = e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV
@@ -776,7 +791,7 @@ func (e *engine) measureRowCells(
 
 // growRowspanRows enlarges the spanned rows so rowspan cells fit their
 // content across the whole band.
-func growRowspanRows(tableBox *box, nRows int, rowHeights []float64, spacing float64) {
+func (e *engine) growRowspanRows(tableBox *box, nRows int, rowHeights []float64, spacing float64) {
 	for _, cell := range tableBox.children {
 		if cell.kind != boxKindCell {
 			continue
@@ -803,8 +818,8 @@ func growRowspanRows(tableBox *box, nRows int, rowHeights []float64, spacing flo
 			}
 		}
 
-		if cell.contentH > sum {
-			extra := (cell.contentH - sum) / float64(end-start)
+		if need := e.cellRowHeight(cell); need > sum {
+			extra := (need - sum) / float64(end-start)
 			for rowIdx := start; rowIdx < end; rowIdx++ {
 				rowHeights[rowIdx] += extra
 			}
@@ -1225,7 +1240,12 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	// Preserve the caller's noEmit flag. Nested tables call this during an
 	// outer measure pass; restoring false mid-measure leaked ops at wrong
 	// positions (fixture-10 nested table borders/text).
-	boxNode.contentH = e.layoutCell(boxNode.node, *boxNode.style, width)
+	if isVerticalWritingMode(boxNode.style.positioning().WritingMode) {
+		boxNode.contentH = e.layoutVerticalCell(boxNode, width)
+	} else {
+		boxNode.contentH = e.layoutCell(boxNode.node, *boxNode.style, width)
+	}
+
 	e.noEmit = was
 	e.resetBoxes(bmark)
 	e.resetStyles(smark)
@@ -1291,7 +1311,9 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 	}
 
 	enclose := e.pushBFCFloats(sty, curX, contentW)
+	previousCB := e.setCellVerticalLimit(&sty)
 	_ = e.flowChildren(cell, cell.node.Children, sty, contentW, curX, 0, curY)
+	e.flowCB = previousCB
 
 	if enclose && e.bfcFloats != nil {
 		// Cell border box already sized; floats are clipped to the cell BFC.

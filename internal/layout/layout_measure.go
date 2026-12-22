@@ -735,8 +735,18 @@ func (e *engine) maxSoftSegmentWidth(cssS string, sty *ResolvedStyle) float64 {
 func countLeadingTHRows(rows [][]*html.Node) int {
 	node := 0
 
-	for _, row := range rows {
+	for i, row := range rows {
 		if len(row) == 0 {
+			continue
+		}
+
+		// A spacer row neither starts nor ends the header; it goes with the
+		// th rows around it.
+		if isSpacerRow(row) {
+			if node > 0 {
+				node = i + 1
+			}
+
 			continue
 		}
 
@@ -754,7 +764,7 @@ func countLeadingTHRows(rows [][]*html.Node) int {
 			break
 		}
 
-		node++
+		node = i + 1
 	}
 
 	return node
