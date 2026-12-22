@@ -513,9 +513,10 @@ func parseAutoFitDefs(raw string, contentW, gap float64, eng *engine, kidCount i
 // collectGridKids returns the element children that participate in grid
 // layout (display:none is skipped).
 func collectGridKids(eng *engine, node *html.Node) []*html.Node {
-	kids := make([]*html.Node, 0, len(node.Children))
+	children := eng.kids(node)
+	kids := make([]*html.Node, 0, len(children))
 
-	for _, child := range node.Children {
+	for _, child := range children {
 		if child.Type != html.ElementNode {
 			continue
 		}

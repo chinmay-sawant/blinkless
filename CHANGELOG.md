@@ -18,6 +18,31 @@ and are not listed here.
   `css.Options.Log` reports refused and undecodable sources.
 
 ### Fixed
+- **`::before` and `::after` make real boxes.** `display` (block,
+  inline-block, table, flex and the rest), width, height, margin, padding,
+  border, background, `float`, `clear` and absolute positioning now apply.
+  `content: ""` makes a box, so clearfix rules and decorative bars and badges
+  work. A pseudo-element of a flex or grid container is an item of it, and
+  its size counts toward auto table columns and shrink-to-fit boxes. Pages
+  that use these will move; some gain decorations that were invisible. A
+  block with text and block children shows its generated content once instead
+  of once around every run of text. Tests:
+  `internal/layout/pseudo_boxes_test.go`.
+- **Tables, row groups and rows take `::before` and `::after`.** They get
+  anonymous rows and cells, so `tr::before` adds a column. A `table-cell`
+  pseudo-element outside a row shrinks to its content. Tests:
+  `internal/layout/pseudo_table_test.go`.
+- **A block's bottom margin is kept when text follows it** in the same parent.
+  It was dropped, so a header ran into the badge or paragraph below. Many
+  documents will lay out a little taller and may paginate differently.
+- **An absolute or fixed box no longer splits the line it is written in,** at
+  any depth of inline elements. With no offsets it sits where it would have
+  been in the line (a block-level box starts below it), and a
+  `position: relative` inline element is its containing block. Tests:
+  `internal/layout/inline_abs_test.go`.
+- **An absolute or fixed box keeps its margins.** They were dropped when the
+  box was placed, both from `top`/`left`/`right`/`bottom` and from its static
+  position.
 - **A vertical table cell makes its row tall enough.** With `writing-mode:
   vertical-rl` or `vertical-lr` on a `<td>`, the row stayed one line high and
   the text ran over what followed. The row now takes the longest column or the
@@ -62,8 +87,7 @@ and are not listed here.
 - **`list-style: var(--c) inside` keeps the image.** Any keyword beside
   `var()` made the shorthand drop the parts hidden in the variable.
 - **Inline boxes paint `background-image`.** `span` and inline `::before` or
-  `::after` painted only the background color. `display: block` on a
-  pseudo-element is still not supported.
+  `::after` painted only the background color.
 - **`css.Apply` warnings no longer start with `object 0:`.**
 - **A float no longer drops multicol overflow lines.** When a float was
   followed by text in a multi-column box, lines past the last column were

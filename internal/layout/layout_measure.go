@@ -565,7 +565,7 @@ func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS *ResolvedStyle
 	childNowrap := nowrap || childCS.WhiteSpace == cssWhiteSpaceNowrap || childCS.WhiteSpace == cssWhiteSpacePre
 
 	poll := newCtxPoll(m.engine.ctx)
-	for _, child := range nodeN.Children {
+	for _, child := range m.engine.kids(nodeN) {
 		if poll.poll() {
 			m.engine.err = poll.err
 
@@ -911,7 +911,7 @@ func (e *engine) layoutCell(n *html.Node, sty ResolvedStyle, width float64) floa
 	_, contentW := e.contentBox(0, width, &sty)
 	curY := e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
 	enclose := e.pushBFCFloats(sty, 0, contentW)
-	curY = e.flowChildren(nil, n.Children, sty, contentW, 0, 0, curY)
+	curY = e.flowChildren(nil, e.kids(n), sty, contentW, 0, 0, curY)
 
 	if enclose && e.bfcFloats != nil {
 		curY = e.bfcFloats.extentCy(0, curY)

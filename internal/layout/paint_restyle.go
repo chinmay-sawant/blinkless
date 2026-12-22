@@ -195,6 +195,11 @@ func matchKeptElements(boxNode *box, elems []*html.Node, inDOM map[*html.Node]bo
 		return true
 	}
 
+	// A generated box keeps its own style, which a repaint would not refresh.
+	if isPseudoBox(boxNode.node) {
+		return false
+	}
+
 	if boxNode.node != nil && inDOM[boxNode.node] {
 		if *next >= len(elems) || elems[*next] != boxNode.node {
 			return false

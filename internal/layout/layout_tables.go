@@ -367,7 +367,7 @@ func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, [][]*html.No
 
 	var collect func(n *html.Node, dst *[][]*html.Node)
 	collect = func(n *html.Node, dst *[][]*html.Node) {
-		for _, child := range n.Children {
+		for _, child := range e.tableKids(n) {
 			if child.Type != html.ElementNode {
 				continue
 			}
@@ -399,9 +399,10 @@ func (e *engine) collectTableRows(node *html.Node) ([][]*html.Node, [][]*html.No
 // rowCellNodes returns the table-cell children of a <tr>, or the spacer marker
 // for a row with a height and no cells.
 func rowCellNodes(tr *html.Node, e *engine) []*html.Node {
-	cells := make([]*html.Node, 0, len(tr.Children))
+	children := e.tableKids(tr)
+	cells := make([]*html.Node, 0, len(children))
 
-	for _, cell := range tr.Children {
+	for _, cell := range children {
 		if cell.Type == html.ElementNode && e.stylePtr(cell).Display == displayTableCell {
 			cells = append(cells, cell)
 		}
@@ -1224,7 +1225,7 @@ func (e *engine) buildCell(node *html.Node, col, span int) *box {
 	cellBox := e.allocBox(node, cellStyle, boxKindCell, 0, 0)
 	cellBox.col = col
 	cellBox.span = span
-	cellBox.hasInk = nodeHasTableInk(node)
+	cellBox.hasInk = nodeHasTableInk(node) || e.pseudoInk(node)
 	cellBox.contentMin, cellBox.contentW = e.measureCellMinMax(node, cellStyle)
 
 	return cellBox
@@ -1312,7 +1313,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool) {
 
 	enclose := e.pushBFCFloats(sty, curX, contentW)
 	previousCB := e.setCellVerticalLimit(&sty)
-	_ = e.flowChildren(cell, cell.node.Children, sty, contentW, curX, 0, curY)
+	_ = e.flowChildren(cell, e.kids(cell.node), sty, contentW, curX, 0, curY)
 	e.flowCB = previousCB
 
 	if enclose && e.bfcFloats != nil {

@@ -704,6 +704,10 @@ func (e *engine) collectInlineElement(node *html.Node, sty *ResolvedStyle, out *
 		*out = append(*out, inlineItem{forceBreak: true})
 	}
 
+	if e.deferInlineAbs(node, sty, *out) {
+		return
+	}
+
 	start := len(*out)
 
 	e.collectInlineElementInner(node, sty, out)
@@ -911,7 +915,7 @@ func (e *engine) collectInlineBlockItem(node *html.Node, sty *ResolvedStyle, out
 }
 
 // collectInlineSpan flattens a display:inline element (e.g. <a>), applying
-// hrefs, pseudo-content and horizontal margins to the generated items.
+// hrefs and horizontal margins to the generated items.
 func (e *engine) collectInlineSpan(node *html.Node, sty ResolvedStyle, out *[]inlineItem) {
 	e.collectInlineSpanPtr(node, &sty, out)
 }
@@ -930,14 +934,15 @@ func (e *engine) collectInlineSpanPtr(node *html.Node, sty *ResolvedStyle, out *
 	}
 
 	before := len(*out)
+	absBefore := len(e.inlineAbs.found)
 
-	e.appendPseudoItem(node, sty, pseudoBefore, out)
-
-	for _, c := range node.Children {
+	for _, c := range e.kids(node) {
 		e.collectInlineNode(c, out)
 	}
 
-	e.appendPseudoItem(node, sty, pseudoAfter, out)
+	if sty.Position != positionStatic && len(e.inlineAbs.found) > absBefore {
+		markInlineCB(node, (*out)[before:])
+	}
 
 	// Horizontal margins on inline elements (e.g. .co { margin-left: 10px }
 	// after a logo) apply to the first/last generated items.
@@ -955,49 +960,6 @@ func (e *engine) collectInlineSpanPtr(node *html.Node, sty *ResolvedStyle, out *
 	// The element's own unicode-bidi value orders the items it collected,
 	// including text in nested elements that declare no scope of their own.
 	e.applyBidiScope(sty, *out, before)
-}
-
-// appendPseudoItem appends the ::before/::after pseudo content of node: an
-// image item for url() content, otherwise a decorated text item.
-func (e *engine) appendPseudoItem(node *html.Node, sty *ResolvedStyle, pseudo string, out *[]inlineItem) {
-	// No content rule anywhere means neither probe can produce an item.
-	if !e.hasPseudoContent() {
-		return
-	}
-
-	if src := e.pseudoContentURL(node, pseudo); src != "" {
-		if ref := e.resolveImage(src); ref != nil && ref.data != nil {
-			e.appendPseudoImage(node, sty, pseudo, ref, out)
-
-			return
-		}
-	} else if txt := e.pseudoContent(node, pseudo); txt != "" {
-		item := e.textItem(txt, e.pseudoStyle(node, pseudo, *sty))
-		e.enableInlineChrome(&item)
-		*out = append(*out, item)
-	}
-}
-
-// appendPseudoImage appends one url() pseudo-element image at its font-sized
-// fallback dimensions when the image reports no size of its own.
-func (e *engine) appendPseudoImage(
-	node *html.Node, sty *ResolvedStyle, pseudo string, ref *imageRef, out *[]inlineItem,
-) {
-	pstyle := e.pseudoStyle(node, pseudo, *sty)
-	imgW := e.scalePt(pxToPt(float64(ref.w)))
-	imgH := e.scalePt(pxToPt(float64(ref.h)))
-
-	if imgW <= 0 {
-		imgW = e.scalePt(pstyle.FontSize)
-	}
-
-	if imgH <= 0 {
-		imgH = e.scalePt(pstyle.FontSize)
-	}
-
-	*out = append(*out, inlineItem{
-		img: true, imgRef: ref, w: imgW, h: imgH, style: pstyle,
-	})
 }
 
 // inlineBlockAvail returns the containing-block width used to lay out an
@@ -1084,7 +1046,7 @@ func (e *engine) nestedBlockHChrome(node *html.Node) float64 {
 
 	var sum float64
 
-	for _, child := range node.Children {
+	for _, child := range e.kids(node) {
 		if child.Type != html.ElementNode {
 			continue
 		}
@@ -1237,6 +1199,11 @@ func squeezeInlineSpaces(items []inlineItem) []inlineItem {
 
 	for i := range items {
 		if dropSpaceItem(items, i, items[:writeIdx]) {
+			if marks := items[i].marks; marks != nil && writeIdx > 0 {
+				prev := items[writeIdx-1].mark()
+				prev.after = append(prev.after, marks.after...)
+			}
+
 			continue // drop space before "," / ")" / "]" …
 		}
 
@@ -1448,7 +1415,7 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 	for i := range line {
 		cur := line[i]
 		mergeable := prev != nil &&
-			!cur.img && !prev.img && !cur.forceBreak &&
+			!cur.img && !prev.img && !cur.forceBreak && cur.marks == nil && prev.marks == nil &&
 			cur.href == prev.href &&
 			cur.chrome == prev.chrome &&
 			!(cur.sliceChrome && prev.sliceChrome && cur.decorID != prev.decorID) &&

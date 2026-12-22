@@ -52,9 +52,10 @@ func (e *engine) flexChildren(node *html.Node, parentStyle *ResolvedStyle) []*ht
 }
 
 func (e *engine) flexChildrenPooled(node *html.Node, parentStyle *ResolvedStyle) ([]*html.Node, *[]*html.Node) {
+	children := e.kids(node)
 	allElements := true
 
-	for _, child := range node.Children {
+	for _, child := range children {
 		if child.Type != html.ElementNode {
 			allElements = false
 
@@ -69,14 +70,14 @@ func (e *engine) flexChildrenPooled(node *html.Node, parentStyle *ResolvedStyle)
 	}
 
 	if allElements {
-		return node.Children, nil
+		return children, nil
 	}
 
-	kidPoolBuf := getFlexKids(len(node.Children))
+	kidPoolBuf := getFlexKids(len(children))
 	kids := *kidPoolBuf
 
-	for idx := 0; idx < len(node.Children); idx++ {
-		child := node.Children[idx]
+	for idx := 0; idx < len(children); idx++ {
+		child := children[idx]
 		if child.Type == html.ElementNode {
 			if cs := e.stylePtr(child); cs.Display != cssDisplayNone {
 				kids = append(kids, child)
@@ -91,10 +92,10 @@ func (e *engine) flexChildrenPooled(node *html.Node, parentStyle *ResolvedStyle)
 
 		textNodes := []*html.Node{child}
 
-		for idx+1 < len(node.Children) && node.Children[idx+1].Type == html.TextNode {
+		for idx+1 < len(children) && children[idx+1].Type == html.TextNode {
 			idx++
-			if !isAllWhitespace(node.Children[idx].Text) {
-				textNodes = append(textNodes, node.Children[idx])
+			if !isAllWhitespace(children[idx].Text) {
+				textNodes = append(textNodes, children[idx])
 			}
 		}
 
