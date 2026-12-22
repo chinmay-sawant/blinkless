@@ -859,8 +859,12 @@ func (e *engine) placeMulticolAnonColumns(
 	for i := range colMinY {
 		colMinY[i] = math.Inf(1)
 	}
+	// A one-line box has nothing to move to another column, and its
+	// underline sits below the band.
+	oneLine := len(floats) == 0 && len(stripLineBaselinesInto(e.ops, opStart, opEnd+1, nil)) == 1
+
 	for k := opStart; k <= opEnd && k < len(e.ops); k++ {
-		if inFloatOps(floats, k) {
+		if oneLine || inFloatOps(floats, k) {
 			assigns = append(assigns, multicolColAssign{idx: k, col: 0})
 
 			continue

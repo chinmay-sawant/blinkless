@@ -153,3 +153,18 @@ func TestMulticolInlineRunKeepsBr(t *testing.T) {
 
 	t.Fatal("no text d")
 }
+
+// A one-line box keeps its link underline in the column of its text.
+func TestMulticolOneLineUnderlineStaysInItsColumn(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<html><body style="margin:0">`+
+		`<div style="column-count:2;width:400px;font-size:8pt">alpha <a href="http://x.test">link</a> span</div>`+
+		`</body></html>`, sheet(t, ""))
+
+	for _, op := range res.Ops {
+		if op.X > 150 {
+			t.Errorf("op %v %q at x=%v, want column 1", op.Kind, op.Text, op.X)
+		}
+	}
+}
