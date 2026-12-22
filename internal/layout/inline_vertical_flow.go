@@ -352,12 +352,14 @@ func (e *engine) layoutVerticalColumns(
 }
 
 // emitVerticalColumn paints one column's runs along the inline axis: from top
-// down to foot, or from foot up for sideways-lr.
+// down to foot, or from foot up for sideways-lr. The runs share the column's
+// baseline.
 func (e *engine) emitVerticalColumn(
 	boxNode *box, col *verticalColumn, origStyle map[*ResolvedStyle]*ResolvedStyle, colX, top, foot float64,
 ) {
 	upward := boxNode.style.positioning().WritingMode == writingModeSidewaysLR
-	posY := 0.0
+	posY := top
+	baseX := rotatedBaselineX(boxNode.style, colX, col.width, col.baseline)
 
 	for i := range col.items {
 		item := col.items[i]
@@ -380,15 +382,6 @@ func (e *engine) emitVerticalColumn(
 		ascent, descent, _ := e.inlineFontMetricsWithPrimary(item.text, item.style, primary)
 
 		if i == 0 {
-			// The column starts where a rotated run has always started: one
-			// ascent above the line's baseline.
-			posY = top + col.baseline - ascent
-			// Glyph tops point left in sideways-lr, so the baseline is that
-			// far from the column's left edge.
-			if upward {
-				colX += col.baseline - ascent
-			}
-
 			if boxNode.firstBaseline == 0 {
 				boxNode.firstBaseline = top + col.baseline
 			}
@@ -409,7 +402,7 @@ func (e *engine) emitVerticalColumn(
 					runTop = foot - (posY - top) - run.w
 				}
 
-				e.emitVerticalRun(&item, run, colX, runTop, size, ascent, descent)
+				e.emitVerticalRun(&item, run, baseX, runTop, size, ascent, descent)
 			}
 
 			posY += run.w
@@ -418,34 +411,20 @@ func (e *engine) emitVerticalColumn(
 }
 
 // emitVerticalRun paints one rotated run at the top of its span, with its
-// link rectangle and decoration lines turned to run along the column. colX is
-// the column's left edge, plus the baseline offset for sideways-lr.
+// link rectangle and decoration lines turned to run along the column. baseX is
+// the run's baseline.
 func (e *engine) emitVerticalRun(
-	item *inlineItem, run faceRun, colX, posY, size, ascent, descent float64,
+	item *inlineItem, run faceRun, baseX, posY, size, ascent, descent float64,
 ) {
-	e.emitVerticalBackground(item.style, colX-descent, posY, ascent+descent, run.w)
-
-	start := len(e.ops)
-	e.emitInlineTextRun(item, run, colX, posY, size, ascent, descent)
-
 	style := item.style
-	// glyphTops is the x direction of the glyph tops; emitInlineTextRun put an
-	// upward run's baseline one ascent in from colX.
-	glyphTops, baseX := 1.0, colX
+	// glyphTops is the x direction of the glyph tops.
+	glyphTops, stripX := 1.0, baseX-descent
 	if style.positioning().WritingMode == writingModeSidewaysLR {
-		glyphTops, baseX = -1, colX+ascent
+		glyphTops, stripX = -1, baseX-ascent
 	}
 
-	linkX := baseX - descent
-	if glyphTops < 0 {
-		linkX = baseX - ascent
-	}
-
-	for i := start; i < len(e.ops); i++ {
-		if op := &e.ops[i]; op.Kind == OpLinkURI {
-			op.X, op.Y, op.W, op.H = linkX, posY, ascent+descent, run.w
-		}
-	}
+	e.emitVerticalBackground(style, stripX, posY, ascent+descent, run.w)
+	e.emitInlineTextRun(item, run, baseX, posY, size, ascent, descent)
 
 	color, restore := e.decorationPaint(style, style.Color)
 	defer restore()

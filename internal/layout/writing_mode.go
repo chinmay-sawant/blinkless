@@ -104,11 +104,11 @@ func isGlyphOrientationVerticalUpright(sty *ResolvedStyle) bool {
 	}
 }
 
-// placeUpwardRun moves a bottom-to-top run from the top left of its span to its
-// origin: the baseline lies one ascent in and the first glyph at the foot.
-func placeUpwardRun(op Op, ascent float64) Op {
+// A quarter-turned run is emitted with X on its baseline and Y at the top of
+// its span. placeUpwardRun moves a bottom-to-top run to its origin, where its
+// first glyph is: the foot of the span.
+func placeUpwardRun(op Op) Op {
 	if op.RotateDeg > 0 {
-		op.X += ascent
 		op.Y += op.W
 	}
 
