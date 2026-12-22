@@ -79,26 +79,16 @@ func isTextSpacingTrimLeadingRune(r rune) bool {
 	return isFullwidthOpenPunct(r) || r == '\u3000'
 }
 
-// lineBreakAdjustChunk moves a split point earlier when the bounded
-// line-break table forbids a break at node in runes. It runs only for
+// lineBreakAdjustChunk moves a split point earlier when the kinsoku classes
+// (inline_cjk_break.go) forbid a break at node in runes. It runs only for
 // overflow splits (the caller excludes the word-break:break-all /
 // line-break:anywhere grapheme path), so anywhere stays unconditional.
-//
-// The table is a lite subset of UAX 14 pair rules keyed by the existing
-// rune classes, not the full Line_Break property table (roughly forty
-// classes over thousands of ranges) and not rules LB9-LB31. Tiers:
-// strict forbids breaks before closing punctuation, nonstarters, and
-// the stricter Japanese set (prolonged sound mark, iteration marks,
-// small squared forms); normal and auto forbid before closing
-// punctuation and nonstarters; loose forbids only before closing
-// punctuation. Every non-anywhere tier forbids a break right after
-// opening punctuation.
 func lineBreakAdjustChunk(style *ResolvedStyle, runes []rune, node int) int {
 	if style == nil || node <= 1 || node >= len(runes) {
 		return node
 	}
 
-	mode := strings.ToLower(strings.TrimSpace(style.inlineText().LineBreak))
+	mode := lineBreakMode(style)
 	if mode == overflowWrapAnywhere || mode == "unconditional" {
 		return node
 	}
@@ -109,78 +99,6 @@ func lineBreakAdjustChunk(style *ResolvedStyle, runes []rune, node int) int {
 	}
 
 	return node
-}
-
-func lineBreakForbidsBefore(mode string, runeVal rune) bool {
-	if isLineBreakClosePunct(runeVal) {
-		return true
-	}
-
-	if mode == "loose" {
-		return false
-	}
-
-	if isLineBreakNonstarterPunct(runeVal) {
-		return true
-	}
-
-	if mode == containValueStrict && isLineBreakStrictExtraPunct(runeVal) {
-		return true
-	}
-
-	return false
-}
-
-// isLineBreakClosePunct is the bounded CL/CP/EX/IS set: East Asian
-// closing punctuation plus the ASCII closing and terminal marks.
-func isLineBreakClosePunct(r rune) bool {
-	switch r {
-	case '。', '、', '！', '？', '：', '；', '）', '］', '｝', '｣', '」', '』',
-		'〉', '》', '】', '〕',
-		')', ']', '}', '.', ',', '!', '?', ':', ';', '%':
-		return true
-	default:
-		return false
-	}
-}
-
-// isLineBreakNonstarterPunct is the small-kana nonstarter set.
-func isLineBreakNonstarterPunct(r rune) bool {
-	switch r {
-	case 'ぁ', 'ぃ', 'ぅ', 'ぇ', 'ぉ', 'っ', 'ゃ', 'ゅ', 'ょ', 'ゎ', 'ゕ', 'ゖ',
-		'ァ', 'ィ', 'ゥ', 'ェ', 'ォ', 'ッ', 'ャ', 'ュ', 'ョ', 'ヮ', 'ヵ', 'ヶ',
-		'ㇰ', '㇭', '㇮', '㇯', 'ㇵ', 'ㇶ', 'ㇷ', 'ㇸ', 'ㇹ', 'ㇺ', 'ㇻ', 'ㇼ',
-		'ㇽ', 'ㇾ', 'ㇿ':
-		return true
-	default:
-		return false
-	}
-}
-
-// isLineBreakStrictExtraPunct adds the marks only the strict tier keeps
-// off a line start: prolonged sound mark, iteration marks, middle dot.
-func isLineBreakStrictExtraPunct(r rune) bool {
-	switch r {
-	case 'ー', '々', 'ゝ', 'ゞ', 'ヽ', 'ヾ', '・':
-		return true
-	default:
-		return false
-	}
-}
-
-// isLineBreakOpenPunct is the bounded OP set: a break must not land
-// right after one of these.
-func isLineBreakOpenPunct(r rune) bool {
-	if isFullwidthOpenPunct(r) {
-		return true
-	}
-
-	switch r {
-	case '(', '[', '{', '‘', '“', '‹', '«':
-		return true
-	default:
-		return false
-	}
 }
 
 // textOverflowFadeKeyword is the fade form of text-overflow. Upstream

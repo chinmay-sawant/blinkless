@@ -696,7 +696,12 @@ func (e *engine) minContentWidth(cssSheet string, sty *ResolvedStyle, full float
 		return 0
 	}
 
-	switch wordBreakOf(sty) {
+	pol := wordBreakOf(sty)
+	if (pol == breakNormal || pol == breakKeepAll || pol == breakWord) && hasCJKBreakRune(cssSheet) {
+		return e.cjkMinContentWidth(cssSheet, sty)
+	}
+
+	switch pol {
 	case breakNever:
 		return full
 	case breakAll:

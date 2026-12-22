@@ -59,6 +59,13 @@ func (s *inlineStream) replaceFront(parts []inlineItem) {
 	s.splits++
 }
 
+// unread puts items back so they are read next, in order.
+func (s *inlineStream) unread(items []inlineItem) {
+	for i := len(items) - 1; i >= 0; i-- {
+		s.pending = append(s.pending, items[i])
+	}
+}
+
 // tailFits reports whether the remaining advance up to the next hard break is
 // at most limit, bailing early once partial sum minus negBound exceeds limit.
 func (s *inlineStream) tailFits(limit, negBound float64) bool {
@@ -246,6 +253,14 @@ func (e *engine) packInlineLineStream(
 
 						continue
 					}
+				}
+			}
+
+			if len(line) > 0 && cjkBoundaryForbidden(&line[len(line)-1], item) {
+				if rewound, ok := e.rewindCJKBreak(stream, line); ok {
+					line = rewound
+
+					break
 				}
 			}
 
