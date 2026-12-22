@@ -926,7 +926,8 @@ func (e *engine) layoutBlockChild(
 	curY += joinMargins(prevBottom, marginTop)
 	// Clearance replaces the margin when the float reaches further down.
 	cleared := floats.clearFloats(clearVal, posY, beforeMargin)
-	clearance := cleared > beforeMargin && cleared > curY
+	clearance := cleared > beforeMargin &&
+		(cleared > curY || cstate.positioning().Clear != "" && e.floatAdjoins(node))
 	if clearance {
 		curY = cleared
 	}

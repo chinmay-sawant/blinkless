@@ -289,3 +289,27 @@ func TestEmptyInlineMakesNoLine(t *testing.T) {
 		},
 	})
 }
+
+// A cleared box after an adjoining float sits at the float's bottom even when
+// its margin reaches further, and the margin does not move the parent.
+func TestClearanceAfterAdjoiningFloat(t *testing.T) {
+	t.Parallel()
+
+	const (
+		float = `<div style="float:left;width:10px;height:10px"></div>`
+		clear = `<div id=a style="margin-top:30px;clear:left;height:20px"></div>`
+		next  = `<p id=b>b</p>`
+	)
+
+	at := func(y float64) map[string][4]float64 { return map[string][4]float64{"a": {0, y, 600, 20}} }
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"inCollapsingParent": {float + `<div id=w>` + clear + `</div>` + next, map[string][4]float64{
+			"w": {0, 0, 600, 30}, "a": {0, 10, 600, 20}, "b": {0, 30, 600, 20},
+		}},
+		"floatInParent": {`<div>` + float + clear + `</div>` + next, at(10)},
+		"sibling":       {float + clear + next, at(10)},
+		"paddedParent":  {`<div style="padding-top:1px">` + float + clear + `</div>`, at(31)},
+		"afterContent":  {`<p>a</p>` + float + clear, at(50)},
+	})
+}
