@@ -17,6 +17,21 @@ and are not listed here.
   body rowspan stops before it (`internal/layout/layout_tables.go`). Header
   group rows are now laid out first as well. The footer is not repeated on each
   page. Tests: `internal/layout/table_footer_group_test.go`.
+- **Multicol no longer drops overflow content.** Text past the last column was
+  switched off. It now goes to overflow columns beside the box when the column
+  height is constrained (`column-fill: auto` with a height, or `column-height`
+  with `column-wrap: nowrap`), and to further rows otherwise
+  (`column-height` with `column-wrap: auto` or `wrap`, or a page-high strip).
+  Block children follow the same rule (`internal/layout/multicol.go`,
+  `internal/layout/multicol_overflow.go`). An authored `column-height` is now
+  the row height even near a page boundary, and table cells are sized for the
+  extra rows. Tests:
+  `internal/layout/multicol_overflow_test.go`.
+- **CSS tables built from other elements get table layout.** A `display: table`
+  box whose content is only rows or row groups of cells was laid out as a plain
+  block. A box with any other content still is, so nothing is skipped
+  (`internal/layout/table_display.go`). Tests:
+  `internal/layout/table_css_display_test.go`.
 
 ## 0.2.0 (2026-12-14)
 

@@ -222,8 +222,7 @@ func applyColumnFillSpanProps(style *ResolvedStyle, prop, value string) bool {
 //
 // Multicol-2:
 //   - wrap: always open further rows
-//   - nowrap: one row only (overflow columns in the inline direction are not
-//     shipped; leftover items are not packed into a second block-direction row)
+//   - nowrap: one row only; the rest goes to overflow columns inline
 //   - auto: wrap when column-height is definite, otherwise nowrap
 func columnWrapCreatesRows(style ResolvedStyle) bool {
 	switch style.columns().ColumnWrap {

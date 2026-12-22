@@ -573,11 +573,12 @@ func (e *engine) flowMulticolSegment(
 			// row near the viewport bottom keeps its full balanced text.
 			maxColH := e.multicolContinuousCap(style, balance, definiteH, curY, padTop)
 			lineTop := yPos + curY
+			inline := e.multicolOverflowsInline(style, balance, definiteH, maxColH, curY, padTop)
 			lineH, occupied, _ := e.placeMulticolAnonColumns(
-				parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, false,
+				parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, false, inline,
 			)
 			lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
-			e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore, edges)
+			e.emitColumnRules(style, contentX, colW, gap, len(occupied), lineTop, lineH, occupied, hasMore, edges)
 
 			return curY + lineH
 		}
@@ -597,9 +598,18 @@ func (e *engine) flowMulticolSegment(
 			pageTop := float64(pageIdx) * pageH
 			pageLimited := style.columns().ColumnHeight < 0 && (balance || definiteH < 0)
 			canPageSnap := pageLimited && absTop > pageTop+1e-6
+			// An authored column-height is the row height wherever the box
+			// starts. Clamping it to the page remainder would wrap differently
+			// here than in a table cell's measure pass.
+			if style.columns().ColumnHeight >= 0 {
+				if authored := e.multicolContinuousCap(style, balance, definiteH, curY, padTop); authored <= pageH {
+					maxColH = authored
+				}
+			}
 			lineTop := absTop
+			inline := e.multicolOverflowsInline(style, balance, definiteH, maxColH, curY, padTop)
 			lineH, occupied, needSnap := e.placeMulticolAnonColumns(
-				parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, canPageSnap,
+				parent, items[0], style, nCols, colW, gap, contentX, yPos, curY, maxColH, balance, canPageSnap, inline,
 			)
 			if needSnap {
 				nextCy := snapMulticolToPage(curY, absTop, pageTop+pageH, pageH)
@@ -611,7 +621,7 @@ func (e *engine) flowMulticolSegment(
 				}
 			}
 			lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
-			e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied, hasMore, edges)
+			e.emitColumnRules(style, contentX, colW, gap, len(occupied), lineTop, lineH, occupied, hasMore, edges)
 
 			return curY + lineH
 		}
@@ -645,7 +655,13 @@ func (e *engine) flowMulticolSegment(
 		snappedIdle = false
 
 		startIdx := idx
-		batch, nextIdx, totalH := collectMulticolBatch(items, idx, maxColH, maxColH*float64(nCols))
+		lineCols, lineBalance, capacity := nCols, balance, maxColH*float64(nCols)
+		// Overflow columns: one row that grows sideways, filled in order.
+		if e.multicolOverflowsInline(style, balance, definiteH, maxColH, curY, padTop) &&
+			(!balance || multicolColumnsNeeded(items[idx:], maxColH) > nCols) {
+			lineCols, lineBalance, capacity = max(nCols, len(items)-idx), false, math.Inf(1)
+		}
+		batch, nextIdx, totalH := collectMulticolBatch(items, idx, maxColH, capacity)
 		idx = nextIdx
 
 		if len(batch) == 0 {
@@ -654,7 +670,7 @@ func (e *engine) flowMulticolSegment(
 
 		lineTop := yPos + curY
 		lineH, placed, occupied := e.placeMulticolLine(
-			parent, batch, style, nCols, colW, gap, contentX, yPos, curY, maxColH, definiteH, balance, totalH,
+			parent, batch, style, lineCols, colW, gap, contentX, yPos, curY, maxColH, definiteH, lineBalance, totalH,
 		)
 		lineH = e.finalizeMulticolLineHeight(style, lineH, maxColH)
 		lineEdges := columnRuleLineEdges{}
@@ -666,19 +682,13 @@ func (e *engine) flowMulticolSegment(
 			lineEdges.bottomJunction = edges.bottomJunction
 			lineEdges.bottomCrossSize = edges.bottomCrossSize
 		}
-		e.emitColumnRules(style, contentX, colW, gap, nCols, lineTop, lineH, occupied,
+		e.emitColumnRules(style, contentX, colW, gap, lineCols, lineTop, lineH, occupied,
 			hasMore || idx < len(items) || placed < len(batch), lineEdges)
 		curY += lineH
 
 		if placed < len(batch) {
 			// Items that did not fit this line continue on the next page.
 			idx = startIdx + placed
-		}
-
-		// column-wrap:nowrap: one row only; remaining items are not packed
-		// into further block-direction rows (overflow columns unsupported).
-		if idx < len(items) && !columnWrapCreatesRows(style) && style.columns().ColumnHeight >= 0 {
-			break
 		}
 	}
 
@@ -736,7 +746,7 @@ func (e *engine) multicolContinuousCap(
 // the whole line to the next page instead of clipping lines below maxColH.
 func (e *engine) placeMulticolAnonColumns(
 	parent *box, item multicolItem, style ResolvedStyle,
-	nCols int, colW, gap, contentX, yPos, curY, maxColH float64, balance, canPageSnap bool,
+	nCols int, colW, gap, contentX, yPos, curY, maxColH float64, balance, canPageSnap, inline bool,
 ) (float64, []bool, bool) {
 	if nCols < 1 {
 		nCols = 1
@@ -745,7 +755,23 @@ func (e *engine) placeMulticolAnonColumns(
 	bmark := e.markBoxes()
 	smark := e.markStyles()
 	opsStart := len(e.ops)
+	// Counting overflow lines needs the text ops, so a measure pass emits a
+	// plain text strip too and drops the ops again below.
+	measuring := e.noEmit && maxColH > 0 && item.n.Name == "span"
+	if measuring {
+		e.noEmit = false
+	}
 	cblock := e.build(item.n, colW, contentX, yPos+curY)
+	var measured multicolOverflow
+	if measuring {
+		e.noEmit = true
+		e.baselineScratch = stripLineBaselinesInto(e.ops, opsStart, len(e.ops), e.baselineScratch)
+		measured = newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
+		e.ops = e.ops[:opsStart]
+		if cblock != nil {
+			cblock.opStart, cblock.opEnd = opsStart, opsStart-1
+		}
+	}
 	if cblock == nil {
 		e.resetBoxes(bmark)
 		e.resetStyles(smark)
@@ -824,6 +850,29 @@ func (e *engine) placeMulticolAnonColumns(
 		}
 	}
 
+	// Lines that do not fit nCols columns of maxColH continue in further
+	// columns (inline) or further rows of columns; none are dropped.
+	var over multicolOverflow
+	if minFloatBandH <= 0 {
+		over = newMulticolOverflow(e.baselineScratch, nCols, maxColH, inline)
+		if measuring {
+			over = measured
+		}
+	}
+	if over.cols > 0 {
+		if canPageSnap {
+			// The box is already attached; detach it with the rollback.
+			if parent != nil {
+				parent.children = parent.children[:len(parent.children)-1]
+			}
+			e.rollbackMulticolAnonBuild(opsStart, bmark, smark)
+
+			return 0, nil, true
+		}
+		bandH = over.bandH
+	}
+	totalCols := max(nCols, over.cols)
+
 	// Use the box op range: prependChrome may insert before len-at-build-start.
 	opStart, opEnd := cblock.opStart, cblock.opEnd
 	assigns := getMulticolAssigns(opEnd - opStart + 1)
@@ -831,7 +880,7 @@ func (e *engine) placeMulticolAnonColumns(
 	// Track ink (text/bullet) tops only. Border/background ops sit at the
 	// box top and must not become the alignment anchor, or column 2+ gets
 	// pulled through the padding into the border.
-	colMinY := rentFloats(nCols)
+	colMinY := rentFloats(totalCols)
 	defer returnFloats(colMinY)
 	for i := range colMinY {
 		colMinY[i] = math.Inf(1)
@@ -845,14 +894,19 @@ func (e *engine) placeMulticolAnonColumns(
 		if col < 0 {
 			col = 0
 		}
-		if col >= nCols {
-			// Past the last column band: mark for clip (no shift).
-			assigns = append(assigns, multicolColAssign{idx: k, col: -1})
-			continue
+		if col >= totalCols {
+			if over.cols == 0 {
+				// Past the last column band: mark for clip (no shift).
+				assigns = append(assigns, multicolColAssign{idx: k, col: -1})
+
+				continue
+			}
+			col = totalCols - 1
 		}
 		if col > 0 {
-			shiftOpX(&e.ops[k], float64(col)*(colW+gap))
-			shiftOpY(&e.ops[k], -float64(col)*bandH)
+			slot, row := over.position(col, nCols)
+			shiftOpX(&e.ops[k], float64(slot)*(colW+gap))
+			shiftOpY(&e.ops[k], float64(row)*maxColH-float64(col)*bandH)
 		}
 		if (e.ops[k].Kind == OpText || e.ops[k].Kind == OpBullet) && e.ops[k].Y < colMinY[col] {
 			colMinY[col] = e.ops[k].Y
@@ -871,7 +925,8 @@ func (e *engine) placeMulticolAnonColumns(
 		if a.col < 1 || math.IsInf(colMinY[a.col], 1) {
 			continue
 		}
-		shiftOpY(&e.ops[a.idx], -(colMinY[a.col] - anchor))
+		_, row := over.position(a.col, nCols)
+		shiftOpY(&e.ops[a.idx], -(colMinY[a.col] - anchor - float64(row)*maxColH))
 	}
 
 	used := bandH
@@ -884,6 +939,9 @@ func (e *engine) placeMulticolAnonColumns(
 	if maxColH > 0 && used > maxColH {
 		used = maxColH
 	}
+	if over.cols > 0 {
+		used = over.height(nCols, maxColH, style.columns().ColumnHeight >= 0)
+	}
 	// Drop ink that still sits below the used column height so definite-height
 	// demos (fixture-61 #23/#32) do not spill into the next table row.
 	// Never blank OpLine/OpStrokeRect here: zeroing with Op{} would turn them
@@ -894,6 +952,9 @@ func (e *engine) placeMulticolAnonColumns(
 		op := &e.ops[a.idx]
 		if op.Kind == OpLine || op.Kind == OpStrokeRect || op.Kind == OpGridRun {
 			continue
+		}
+		if over.cols > 0 && (op.Kind == OpText || op.Kind == OpBullet) {
+			continue // every line has a column
 		}
 		if a.col < 0 || op.Y >= limit-0.01 {
 			DeactivateOp(op)
@@ -910,9 +971,16 @@ func (e *engine) placeMulticolAnonColumns(
 	// walk children and would otherwise reserve blank pages.
 	cblock.height = used
 
-	occupied := make([]bool, nCols)
+	rules := nCols
+	if over.inline {
+		rules = totalCols
+	}
+	occupied := make([]bool, rules)
 	for i := range colMinY {
-		occupied[i] = !math.IsInf(colMinY[i], 1)
+		if !math.IsInf(colMinY[i], 1) {
+			slot, _ := over.position(i, nCols)
+			occupied[slot] = true
+		}
 	}
 
 	return used, occupied, false
