@@ -682,7 +682,7 @@ func (e *engine) layoutInlineRun(
 	parent *box, _ *ResolvedStyle, run []*html.Node, contentW, contentX, posY, curY float64,
 	floats *floatState, prevBottom float64,
 ) (float64, float64, []*html.Node) {
-	if onlyCollapsibleWS(run) {
+	if e.makesNoLine(run) {
 		return curY, prevBottom, nil
 	}
 

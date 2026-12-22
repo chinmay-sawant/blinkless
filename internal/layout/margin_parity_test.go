@@ -267,3 +267,25 @@ func TestOverflowClipMarginsPassThrough(t *testing.T) {
 		"yOnly":  {wrap("overflow-y:hidden", top), at(0, 50)},
 	})
 }
+
+// Empty inline elements and the white space around them make no line box.
+func TestEmptyInlineMakesNoLine(t *testing.T) {
+	t.Parallel()
+
+	const next = `<p id=b>b</p>`
+
+	checkMarginParity(t, map[string]marginParityCase{
+		"spaces": {
+			`<div id=w> <span></span> </div>` + next,
+			map[string][4]float64{"w": {0, 0, 600, 0}, "b": {0, 0, 600, 20}},
+		},
+		"nested": {
+			`<div id=w> <span> <b></b> </span> </div>` + next,
+			map[string][4]float64{"w": {0, 0, 600, 0}, "b": {0, 0, 600, 20}},
+		},
+		"selfCollapsing": {
+			`<p>a</p><div style="margin:30px 0"> <span></span> </div><p id=c style="margin-top:10px">c</p>`,
+			map[string][4]float64{"c": {0, 50, 600, 20}},
+		},
+	})
+}

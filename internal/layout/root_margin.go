@@ -64,6 +64,10 @@ func (e *engine) inFlowBlockChild(child *html.Node) (*html.Node, bool) {
 	}
 
 	if e.isInlineChild(child) {
+		if e.isEmptyInline(child) {
+			return nil, true
+		}
+
 		return nil, false
 	}
 
