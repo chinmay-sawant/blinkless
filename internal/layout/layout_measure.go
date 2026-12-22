@@ -166,6 +166,9 @@ type cellMeasure struct {
 	longestWord    float64
 	lineOnlyNowrap bool
 	lineHasInk     bool
+	// space is the collapsed space a text left at the end of the line. It
+	// counts only if more text follows.
+	space float64
 }
 
 // flushLine folds the current line into maxW and resets the line state.
@@ -190,6 +193,7 @@ func (m *cellMeasure) flushLine() {
 	m.lineW = 0
 	m.lineOnlyNowrap = true
 	m.lineHasInk = false
+	m.space = 0
 }
 
 // walk measures one node's contribution to the current line.
@@ -240,6 +244,10 @@ func (m *cellMeasure) measureText(text string, cstate *ResolvedStyle, nowrap boo
 		// Walk words without strings.Fields: no []string or word copies.
 		// Matching white-space:normal - runs of HTML space collapse to one gap.
 		if !hasNonHTMLSpace(text) {
+			if text != "" && m.lineHasInk {
+				m.space = m.engine.measureTextFace(" ", cstate)
+			}
+
 			return
 		}
 
@@ -250,9 +258,18 @@ func (m *cellMeasure) measureText(text string, cstate *ResolvedStyle, nowrap boo
 
 		spaceW := m.engine.measureTextFace(" ", cstate)
 
-		// Leading space if original had leading WS and line already started.
-		if m.lineW > 0 && len(text) > 0 && isHTMLSpace(text[0]) {
-			m.lineW += spaceW
+		// One space if the line has started and either side had white space.
+		if m.lineW > 0 {
+			if isHTMLSpace(text[0]) {
+				m.lineW += max(spaceW, m.space)
+			} else {
+				m.lineW += m.space
+			}
+		}
+
+		m.space = 0
+		if isHTMLSpace(text[len(text)-1]) {
+			m.space = spaceW
 		}
 
 		wStart := 0
@@ -291,7 +308,8 @@ func (m *cellMeasure) measureText(text string, cstate *ResolvedStyle, nowrap boo
 
 	full := eng.measureTextFace(transformInlineText(text, cstate.inlineText().TextTransform), cstate) +
 		inlineMeasurementChromeWidth(eng, cstate)
-	m.lineW += full
+	m.lineW += full + m.space
+	m.space = 0
 	m.noteWord(eng.minContentWidth(text, cstate, full))
 
 	if hasNonHTMLSpace(text) {
