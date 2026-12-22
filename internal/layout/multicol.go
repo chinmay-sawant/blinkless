@@ -607,6 +607,20 @@ func (e *engine) flowMulticolSegment(
 					maxColH = authored
 				}
 			}
+			// Text that does not fit this page's columns continues on the next.
+			if pageLimited && definiteH < 0 && e.opts.Height > 0 {
+				used, handled, needSnap := e.fragmentMulticolStrip(parent, items[0], style, nCols, colW, gap,
+					contentX, yPos, curY, maxColH, pageH, balance, canPageSnap, hasMore, edges)
+				if needSnap {
+					if nextCy := snapMulticolToPage(curY, absTop, pageTop+pageH, pageH); nextCy > curY {
+						curY = nextCy
+
+						continue
+					}
+				} else if handled {
+					return curY + used
+				}
+			}
 			lineTop := absTop
 			inline := e.multicolOverflowsInline(style, balance, definiteH, maxColH, curY, padTop)
 			lineH, occupied, needSnap := e.placeMulticolAnonColumns(
