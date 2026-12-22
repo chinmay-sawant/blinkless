@@ -88,10 +88,10 @@ and are not listed here.
 - **`overflow` on a multi-column container** no longer hides every column after
   the first.
 - **The `line-clamp` ellipsis** fits inside the line.
-
 - **Vertical punctuation forms.** Upright vertical text draws the font's
   `vert` glyphs (brackets, comma, full stop, long vowel mark, small kana), and
   brackets with a form stand in a 1em cell instead of turning.
+
 ### Changed
 - **Table cells are vertically centred by default**, as in browsers: `tbody`,
   `thead` and `tfoot` are `middle`, and `tr`, `td` and `th` inherit it. Text in
