@@ -250,7 +250,7 @@ func (e *engine) emitInlineFaceRuns(
 		return leftX, runSpan
 	}
 
-	for _, run := range e.splitTextByFace(item.text, item.style) {
+	for _, run := range e.joinedRunWidths(e.splitTextByFace(item.text, item.style), item.style) {
 		e.emitInlineTextRun(item, run, leftX, textBaseline, size, ascent, descent)
 		leftX += run.w
 		runSpan += run.w
@@ -1742,7 +1742,7 @@ func (e *engine) measurePlainTextWidth(cssSheet string, sty *ResolvedStyle, prim
 	lstyle := sty.inlineText().LetterSpacing * e.scale
 	wstyle := sty.inlineText().WordSpacing * e.scale
 
-	total, runeCount, spaceCount := e.accumulateTextFaceWidth(cssSheet, sty, primary, size)
+	total, runeCount, spaceCount := e.accumulateTextFaceWidth(e.joinedForm(cssSheet, sty, primary), sty, primary, size)
 
 	if lstyle != 0 && runeCount > 0 {
 		total += lstyle * float64(runeCount)

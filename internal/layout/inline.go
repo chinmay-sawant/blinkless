@@ -1094,8 +1094,7 @@ func (e *engine) emitLine(
 		line = e.coalesceTextItems(line)
 	}
 
-	trimStart, trimEnd := textBoxTrimFlags(blockStyle,
-		firstLine && !e.inlineAbs.edges.hasBefore, lastLine && !e.inlineAbs.edges.hasAfter)
+	trimStart, trimEnd := e.lineTrimFlags(blockStyle, firstLine, lastLine)
 	lineH, baseline := e.lineMetrics(line, lineY, blockStyle, trimStart, trimEnd)
 
 	totalW := 0.0

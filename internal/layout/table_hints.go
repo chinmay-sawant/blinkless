@@ -33,6 +33,9 @@ func tableHintDecls(node *html.Node) []css.Declaration {
 	}
 
 	switch node.Name {
+	case "bdo":
+		// The HTML rendering rules make bdo an override; dir above picks its side.
+		decls = append(decls, css.Declaration{Prop: propUnicodeBidi, Value: unicodeBidiIsolateOverride})
 	case "table":
 		add("width")
 		add("height")
