@@ -74,6 +74,13 @@ Second half of the layout parity work: right-to-left text, form controls, vertic
 
 ## Diff stat by extension
 
-DIFFSTAT
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 109 | 4596 | 337 |
+| `.md` | 4 | 114 | 6 |
+| `.mod` | 1 | 1 | 1 |
+| `.txt` | 1 | 1 | 1 |
+| No extension | 1 | 1 | 0 |
+| **Total** | **116** | **4713** | **345** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
