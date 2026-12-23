@@ -53,6 +53,10 @@ Fixes for right-to-left content, hr and missing characters.
 
 ## Diff stat by extension
 
-DIFF
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 17 | 306 | 47 |
+| `.md` | 1 | 58 | 0 |
+| **Total** | **18** | **364** | **47** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
