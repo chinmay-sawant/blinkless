@@ -31,6 +31,26 @@ func (e *engine) joinedForm(text string, sty *ResolvedStyle, primary *pdf.Font) 
 
 func isArabicRune(r rune) bool { return unicode.Is(unicode.Arabic, r) }
 
+// joinedAwareRunWidth is primaryRunWidth for paint, except that Arabic is
+// measured joined, as layout measured it, not letter by letter.
+func (e *engine) joinedAwareRunWidth(primary *pdf.Font, text string, sty *ResolvedStyle, size float64) float64 {
+	if strings.ContainsFunc(text, isArabicRune) {
+		return e.measurePlainTextWidth(text, sty, primary, size)
+	}
+
+	return e.primaryRunWidth(primary, text, sty, size)
+}
+
+// letterSpacingFor returns the letter-spacing a run takes. Arabic is cursive,
+// so spacing would break its joins and Chrome leaves it out.
+func (e *engine) letterSpacingFor(text string, sty *ResolvedStyle) float64 {
+	if strings.ContainsFunc(text, isArabicRune) {
+		return 0
+	}
+
+	return sty.inlineText().LetterSpacing * e.scale
+}
+
 // joinedRunWidths gives the Arabic runs of a face split their joined widths;
 // the split itself adds up isolated letters.
 func (e *engine) joinedRunWidths(runs []faceRun, sty *ResolvedStyle) []faceRun {

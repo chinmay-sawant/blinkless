@@ -178,6 +178,8 @@ func (e *engine) applyBidiScope(sty *ResolvedStyle, items []inlineItem, start in
 	for idx := start; idx < len(items); idx++ {
 		items[idx].bidiScoped = true
 	}
+
+	markIsolate(mode, items, start)
 }
 
 // bidiScopeReverses reports whether this engine's run-level model displays
@@ -530,7 +532,8 @@ func (e *engine) appendWhitespaceSeparator(node *html.Node, sty *ResolvedStyle, 
 		return
 	}
 
-	if len(*out) > 0 && (*out)[len(*out)-1].img && (*out)[len(*out)-1].blockBox == nil {
+	// A space right after a <br> starts a line, where it collapses away.
+	if last := len(*out) - 1; last >= 0 && ((*out)[last].tagBreak || (*out)[last].img && (*out)[last].blockBox == nil) {
 		return
 	}
 
@@ -790,7 +793,7 @@ func (e *engine) collectInlineElementInner(node *html.Node, sty *ResolvedStyle, 
 func (e *engine) collectInlineAtomic(node *html.Node, sty *ResolvedStyle, out *[]inlineItem) bool {
 	switch node.Name {
 	case cssTagBR:
-		*out = append(*out, inlineItem{forceBreak: true})
+		*out = append(*out, inlineItem{forceBreak: true, tagBreak: true})
 	case wordSpaceTagWBR:
 		e.collectWbr(node, sty, out)
 	case cssTagImg:

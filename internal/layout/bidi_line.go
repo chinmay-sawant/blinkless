@@ -19,6 +19,8 @@ const (
 type bidiUnit struct {
 	item  inlineItem
 	level int
+	// group holds the units an isolate placeholder stands for.
+	group []bidiUnit
 }
 
 func isOverrideBidi(mode string) bool {
@@ -29,12 +31,12 @@ func isOverrideBidi(mode string) bool {
 // so a paragraph breaks in logical order and each line reorders on its own.
 // Lines without right-to-left letters, and vertical text, are returned as is.
 func (e *engine) reorderBidiLine(line []inlineItem, blockStyle *ResolvedStyle) []inlineItem {
-	if !slices.ContainsFunc(line, hasRTLLetter) ||
+	rtl := blockStyle != nil && blockStyle.positioning().Direction == cssDirectionRTL
+	if !slices.ContainsFunc(line, hasRTLLetter) && !(rtl && hasIsolate(line)) ||
 		blockStyle != nil && isVerticalWritingMode(blockStyle.positioning().WritingMode) {
 		return line
 	}
 
-	rtl := blockStyle != nil && blockStyle.positioning().Direction == cssDirectionRTL
 	mark := bidiMarkLTR
 
 	switch {
@@ -44,14 +46,14 @@ func (e *engine) reorderBidiLine(line []inlineItem, blockStyle *ResolvedStyle) [
 		mark = bidiMarkRTL
 	}
 
-	units := e.splitBidiUnits(line)
+	units := foldIsolates(e.splitBidiUnits(line))
 	if !resolveBidiLevels(units, mark, rtl) {
 		return line
 	}
 
 	reorderBidiUnits(units)
 
-	return joinBidiUnits(units)
+	return joinBidiUnits(unfoldIsolates(units))
 }
 
 func hasRTLLetter(item inlineItem) bool {

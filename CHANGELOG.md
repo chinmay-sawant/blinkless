@@ -10,6 +10,7 @@ and are not listed here.
 ## Unreleased
 
 ### Fixed
+- Each `<br>` on an empty line leaves a blank line, an isolate such as `<bdo>` is neutral to the text around it in right-to-left lines, Arabic words paint as wide as they are measured, and `letter-spacing` no longer splits Arabic joins.
 - `<bdo dir>` overrides direction, and `text-box` trimming reaches into nested first and last child blocks.
 - Image output joins and reorders Hebrew and Arabic as PDF output does, and Arabic words take their joined width, so no gaps open between them.
 - `text-box` trims only a block's first and last lines when `<br>` splits it, an `ltr` `bidi-override` keeps Hebrew and Arabic in logical order, padded right-to-left spans keep their spacing, and `PrintBox` carries the right border width.

@@ -352,7 +352,7 @@ func (e *engine) emitInlineTextRun(
 		e.emitTextShadowRuns(item, run, textX, paintBaseline, textWidth, paintSize, ascent, descent)
 	}
 
-	letterSpacing := item.style.inlineText().LetterSpacing * e.scale
+	letterSpacing := e.letterSpacingFor(item.text, item.style)
 	rotateDeg := e.noteRotatedRun(item, run, textWidth)
 	if widthScale != 1 && rotateDeg != 0 {
 		letterSpacing *= widthScale
@@ -432,7 +432,7 @@ func (e *engine) emitInlineSmallCapsRun(
 	}
 
 	widthScale := fontWidthScale(item.style)
-	letterSpacing := item.style.inlineText().LetterSpacing * e.scale
+	letterSpacing := e.letterSpacingFor(item.text, item.style)
 	rotateDeg := e.noteRotatedRun(item, run, totalWidth)
 	if widthScale != 1 && rotateDeg != 0 {
 		letterSpacing *= widthScale
@@ -488,7 +488,7 @@ func (e *engine) emitTextShadowRuns(
 			Kind: OpText, X: textX + shadow.x, Y: baseline + shadow.y, W: textWidth, H: item.h,
 			Text: run.text, Font: run.face, Size: size,
 			InkDescent:    descent,
-			LetterSpacing: item.style.inlineText().LetterSpacing * e.scale,
+			LetterSpacing: e.letterSpacingFor(item.text, item.style),
 			Bold:          item.style.FontWeight >= fontWeightBoldValue,
 			R:             shadow.color[0], G: shadow.color[1], B: shadow.color[2],
 			RotateDeg: runRotation(item, run.text),
@@ -1739,7 +1739,7 @@ func (e *engine) measureTextFaceUncached(cssSheet string, sty *ResolvedStyle, pr
 // measurePlainTextWidth measures text at size without applying synthetic
 // small-caps again. Callers pass already-transformed segment text.
 func (e *engine) measurePlainTextWidth(cssSheet string, sty *ResolvedStyle, primary *pdf.Font, size float64) float64 {
-	lstyle := sty.inlineText().LetterSpacing * e.scale
+	lstyle := e.letterSpacingFor(cssSheet, sty)
 	wstyle := sty.inlineText().WordSpacing * e.scale
 
 	total, runeCount, spaceCount := e.accumulateTextFaceWidth(e.joinedForm(cssSheet, sty, primary), sty, primary, size)

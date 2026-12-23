@@ -1831,9 +1831,6 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "border", Value: "1px solid #767676"},
 		{Prop: "background-color", Value: "#ffffff"},
 	},
-	"br": {
-		{Prop: "display", Value: "block"},
-	},
 }
 
 // uaRules returns the user-agent declarations for an element name.

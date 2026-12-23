@@ -99,6 +99,8 @@ type inlineItem struct {
 	alt        string
 	href       string
 	forceBreak bool
+	tagBreak   bool         // the break is a <br>, so an empty line keeps its height
+	isolate    int32        // nonzero inside a unicode-bidi isolate (bidi_isolate.go)
 	marks      *inlineMarks // out-of-flow positions to record (inline_abs.go)
 	// block-in-inline: a laid-out block box whose ops live in
 	// e.ops[opStart:opEnd] and need relocating when placed on a line.
@@ -185,7 +187,7 @@ func (e *engine) applyWhiteSpaceTrim(items []inlineItem, blockStyle *ResolvedSty
 func trimInlineLeading(items []inlineItem, eng *engine) []inlineItem {
 	for len(items) > 0 {
 		first := &items[0]
-		if first.forceBreak {
+		if first.forceBreak && !first.tagBreak {
 			items = items[1:]
 
 			continue
@@ -485,10 +487,19 @@ func (e *engine) layoutInlineFloatsGeneric(
 		}
 
 		afterForceBreak = false
+		tagBreak := false
 
 		if stream.more() && stream.peek().forceBreak {
-			prevAvoidInside = stream.pop().avoidInside // consume br
+			br := stream.pop() // consume br
+			prevAvoidInside, tagBreak = br.avoidInside, br.tagBreak
 			afterForceBreak = true
+		}
+
+		if len(line) == 0 && tagBreak && blockStyle != nil {
+			leftY += e.lineHeightOf(blockStyle)
+			isFirstItem = false
+
+			continue
 		}
 
 		if len(line) == 0 {
