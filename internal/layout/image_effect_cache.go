@@ -26,6 +26,8 @@ type imageFilterCacheKey struct {
 type clipPathMaskCacheKey struct {
 	imgHash  [sha256.Size]byte
 	imgLen   int
+	dstW     int
+	dstH     int
 	relX     uint64
 	relY     uint64
 	drawnW   uint64
@@ -227,9 +229,20 @@ func makeClipPathMaskCacheKey(
 	data []byte, shape clipPathShape,
 	drawnX, drawnY, drawnW, drawnH, refX, refY, refW, refH float64,
 ) clipPathMaskCacheKey {
+	return makeClipPathMaskCacheKeyScaled(
+		data, 0, 0, shape, drawnX, drawnY, drawnW, drawnH, refX, refY, refW, refH,
+	)
+}
+
+func makeClipPathMaskCacheKeyScaled(
+	data []byte, dstW, dstH int, shape clipPathShape,
+	drawnX, drawnY, drawnW, drawnH, refX, refY, refW, refH float64,
+) clipPathMaskCacheKey {
 	return clipPathMaskCacheKey{
 		imgHash:  sha256.Sum256(data),
 		imgLen:   len(data),
+		dstW:     dstW,
+		dstH:     dstH,
 		relX:     canonicalFloat64Bits(drawnX - refX),
 		relY:     canonicalFloat64Bits(drawnY - refY),
 		drawnW:   canonicalFloat64Bits(drawnW),

@@ -593,8 +593,12 @@ func maskImageWithClipPath(
 	scaleX := drawnW / float64(w)
 	scaleY := drawnH / float64(h)
 
-	if shape.kind == clipPathInset && !shape.rounded {
-		maskNRGBAWithInset(nrgba, w, h, shape, relX, relY, scaleX, scaleY, refW, refH)
+	if shape.kind == clipPathInset {
+		if shape.rounded {
+			maskNRGBAWithRoundedInset(nrgba, w, h, shape, relX, relY, scaleX, scaleY, refW, refH)
+		} else {
+			maskNRGBAWithInset(nrgba, w, h, shape, relX, relY, scaleX, scaleY, refW, refH)
+		}
 	} else {
 		maskNRGBAWithShape(nrgba, w, h, shape, relX, relY, scaleX, scaleY, refW, refH)
 	}
@@ -663,6 +667,188 @@ func maskNRGBAWithInset(
 			}
 
 			nrgba.Pix[alphaIdx] = uint8(float64(alpha) * float64(coverage) / 4)
+		}
+	}
+}
+
+type roundedInsetGeometry struct {
+	left, right, top, bottom float64
+	rx, ry                   [4]float64
+	cx, cy                   [4]float64
+}
+
+func resolveRoundedInset(shape clipPathShape, refW, refH float64) roundedInsetGeometry {
+	left := shape.left.resolve(refW)
+	right := refW - shape.right.resolve(refW)
+	top := shape.top.resolve(refH)
+	bottom := refH - shape.bottom.resolve(refH)
+	boxW, boxH := right-left, bottom-top
+
+	var rx, ry [4]float64
+	for i := range rx {
+		rx[i], ry[i] = shape.cornerX[i].resolve(refW), shape.cornerY[i].resolve(refH)
+	}
+
+	scale := 1.0
+	for _, sum := range [4][2]float64{
+		{rx[0] + rx[1], boxW}, {rx[3] + rx[2], boxW}, {ry[0] + ry[3], boxH}, {ry[1] + ry[2], boxH},
+	} {
+		if sum[0] > sum[1] && sum[0] > 0 {
+			scale = math.Min(scale, sum[1]/sum[0])
+		}
+	}
+
+	geom := roundedInsetGeometry{left: left, right: right, top: top, bottom: bottom}
+	corners := [4][2]float64{{left, top}, {right, top}, {right, bottom}, {left, bottom}}
+
+	for i, corner := range corners {
+		radX, radY := rx[i]*scale, ry[i]*scale
+		geom.rx[i], geom.ry[i] = radX, radY
+
+		if i == 0 || i == 3 {
+			geom.cx[i] = corner[0] + radX
+		} else {
+			geom.cx[i] = corner[0] - radX
+		}
+
+		if i < 2 {
+			geom.cy[i] = corner[1] + radY
+		} else {
+			geom.cy[i] = corner[1] - radY
+		}
+	}
+
+	return geom
+}
+
+func (g *roundedInsetGeometry) contains(x, y float64) bool {
+	if x < g.left || x > g.right || y < g.top || y > g.bottom {
+		return false
+	}
+
+	if g.rx[0] > 0 && g.ry[0] > 0 && x < g.cx[0] && y < g.cy[0] {
+		dx, dy := (x-g.cx[0])/g.rx[0], (y-g.cy[0])/g.ry[0]
+		return dx*dx+dy*dy <= 1
+	}
+
+	if g.rx[1] > 0 && g.ry[1] > 0 && x > g.cx[1] && y < g.cy[1] {
+		dx, dy := (x-g.cx[1])/g.rx[1], (y-g.cy[1])/g.ry[1]
+		return dx*dx+dy*dy <= 1
+	}
+
+	if g.rx[2] > 0 && g.ry[2] > 0 && x > g.cx[2] && y > g.cy[2] {
+		dx, dy := (x-g.cx[2])/g.rx[2], (y-g.cy[2])/g.ry[2]
+		return dx*dx+dy*dy <= 1
+	}
+
+	if g.rx[3] > 0 && g.ry[3] > 0 && x < g.cx[3] && y > g.cy[3] {
+		dx, dy := (x-g.cx[3])/g.rx[3], (y-g.cy[3])/g.ry[3]
+		return dx*dx+dy*dy <= 1
+	}
+
+	return true
+}
+
+func (g *roundedInsetGeometry) maskPixel(
+	pix []byte, rowOff, x int, relX, scaleX, py0, py1 float64,
+) {
+	alphaIdx := rowOff + x*4 + 3
+	alpha := pix[alphaIdx]
+	if alpha == 0 {
+		return
+	}
+
+	px0 := relX + (float64(x)+0.25)*scaleX
+	px1 := relX + (float64(x)+0.75)*scaleX
+
+	coverage := 0
+	if g.contains(px0, py0) {
+		coverage++
+	}
+	if g.contains(px1, py0) {
+		coverage++
+	}
+	if g.contains(px0, py1) {
+		coverage++
+	}
+	if g.contains(px1, py1) {
+		coverage++
+	}
+
+	if coverage == 4 {
+		return
+	}
+
+	pix[alphaIdx] = uint8(float64(alpha) * float64(coverage) / 4)
+}
+
+func maskNRGBAWithRoundedInset(
+	nrgba *image.NRGBA, w, h int, shape clipPathShape,
+	relX, relY, scaleX, scaleY, refW, refH float64,
+) {
+	geom := resolveRoundedInset(shape, refW, refH)
+
+	for y := range h {
+		rowOff := y * nrgba.Stride
+		py0 := relY + (float64(y)+0.25)*scaleY
+		py1 := relY + (float64(y)+0.75)*scaleY
+
+		if py1 < geom.top || py0 > geom.bottom {
+			for x := range w {
+				nrgba.Pix[rowOff+x*4+3] = 0
+			}
+
+			continue
+		}
+
+		if py0 < geom.top || py1 > geom.bottom {
+			for x := range w {
+				geom.maskPixel(nrgba.Pix, rowOff, x, relX, scaleX, py0, py1)
+			}
+
+			continue
+		}
+
+		safeLeft := geom.left
+		if geom.rx[0] > 0 && geom.ry[0] > 0 && py0 < geom.cy[0] && geom.cx[0] > safeLeft {
+			safeLeft = geom.cx[0]
+		}
+		if geom.rx[3] > 0 && geom.ry[3] > 0 && py1 > geom.cy[3] && geom.cx[3] > safeLeft {
+			safeLeft = geom.cx[3]
+		}
+
+		safeRight := geom.right
+		if geom.rx[1] > 0 && geom.ry[1] > 0 && py0 < geom.cy[1] && geom.cx[1] < safeRight {
+			safeRight = geom.cx[1]
+		}
+		if geom.rx[2] > 0 && geom.ry[2] > 0 && py1 > geom.cy[2] && geom.cx[2] < safeRight {
+			safeRight = geom.cx[2]
+		}
+
+		// Add a 1-pixel safety margin around the interior skip range so float
+		// rounding at corner boundaries always goes through the exact check.
+		safeX0 := int(math.Ceil((safeLeft-relX)/scaleX-0.25)) + 1
+		safeX1 := int(math.Floor((safeRight-relX)/scaleX - 0.75))
+
+		if safeX0 < 0 {
+			safeX0 = 0
+		}
+		if safeX0 > w {
+			safeX0 = w
+		}
+		if safeX1 < safeX0 {
+			safeX1 = safeX0
+		}
+		if safeX1 > w {
+			safeX1 = w
+		}
+
+		for x := range safeX0 {
+			geom.maskPixel(nrgba.Pix, rowOff, x, relX, scaleX, py0, py1)
+		}
+
+		for x := safeX1; x < w; x++ {
+			geom.maskPixel(nrgba.Pix, rowOff, x, relX, scaleX, py0, py1)
 		}
 	}
 }
