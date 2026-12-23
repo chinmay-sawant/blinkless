@@ -581,34 +581,6 @@ func (e *engine) isGridOrFlexItem(n *html.Node) bool {
 	}
 }
 
-func (e *engine) buildHR(n *html.Node, sty ResolvedStyle, availW, posX, posY float64) *box {
-	boxNode := e.allocBox(n, e.stylePtr(n), boxKindReplaced, posX, posY)
-	boxNode.w = availW
-
-	if sty.Width >= 0 {
-		boxNode.w = e.scalePt(sty.Width)
-	}
-
-	boxNode.height = e.scalePt(sty.borders().BorderTop.Width) + e.scalePt(sty.borders().BorderBottom.Width)
-	if boxNode.height <= 0 {
-		boxNode.height = 1
-	}
-
-	child, side := [3]float64{0, 0, 0}, sty.borders().BorderTop
-	if side.Style != cssDisplayNone {
-		child = side.Color
-	}
-
-	if boxNode.height > 0 {
-		e.add(Op{
-			Kind: OpFillRect, X: posX, Y: posY, W: boxNode.w, H: boxNode.height,
-			R: child[0], G: child[1], B: child[2],
-		}.withBorderAlpha(side))
-	}
-
-	return boxNode
-}
-
 const (
 	maxImageDimPixels = 16384
 	maxImagePixels    = 16 * 1024 * 1024

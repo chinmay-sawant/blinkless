@@ -389,7 +389,7 @@ func parseBorder(value string, fsize float64, current [3]float64) (border, bool)
 		}
 
 		switch face {
-		case solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble:
+		case solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble, ruleStyleInset, ruleStyleOutset:
 			boxNode.Style = face
 		case cssDisplayNone, overflowHidden:
 			boxNode.Style = cssDisplayNone
@@ -1662,25 +1662,25 @@ var uaDecls = map[string][]css.Declaration{
 	"ul": {
 		{Prop: "display", Value: "block"},
 		{Prop: "margin", Value: "1em 0"},
-		{Prop: "padding-left", Value: "40px"},
+		{Prop: propPaddingInlineStart, Value: "40px"},
 		{Prop: "list-style-type", Value: "disc"},
 	},
 	"menu": {
 		{Prop: "display", Value: "block"},
 		{Prop: "margin", Value: "1em 0"},
-		{Prop: "padding-left", Value: "40px"},
+		{Prop: propPaddingInlineStart, Value: "40px"},
 		{Prop: "list-style-type", Value: "disc"},
 	},
 	"ol": {
 		{Prop: "display", Value: "block"},
 		{Prop: "margin", Value: "1em 0"},
-		{Prop: "padding-left", Value: "40px"},
+		{Prop: propPaddingInlineStart, Value: "40px"},
 		{Prop: "list-style-type", Value: "decimal"},
 	},
 	"dir": {
 		{Prop: "display", Value: "block"},
 		{Prop: "margin", Value: "1em 0"},
-		{Prop: "padding-left", Value: "40px"},
+		{Prop: propPaddingInlineStart, Value: "40px"},
 		{Prop: "list-style-type", Value: "disc"},
 	},
 	"li": {
@@ -1751,6 +1751,7 @@ var uaDecls = map[string][]css.Declaration{
 	},
 	"hr": {
 		{Prop: "display", Value: "block"},
+		{Prop: "color", Value: "gray"},
 		{Prop: "border", Value: "1px inset"},
 		{Prop: "margin", Value: "0.5em auto"},
 	},

@@ -139,7 +139,7 @@ type ResolvedStyle struct {
 	LineHeightUnitless float64 // multiplier when line-height was unitless; 0 otherwise
 	TextAlign          string  // floatLeft | floatRight | "center" | "justify"
 	WhiteSpace         string  // "normal" | "nowrap" | "pre" | "pre-wrap" | "pre-line"
-	IsReplaced         bool    // img, hr
+	IsReplaced         bool    // img
 	Opacity            float64 // 0..1; initial 1; also from filter:opacity()
 	// CustomProps holds resolved CSS custom properties (--*) for this element
 	// (inherited). Shared with the parent map when the element declares none.

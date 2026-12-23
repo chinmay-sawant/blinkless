@@ -22,6 +22,62 @@ func (b *border) copyColor(src border) {
 	b.Color, b.Transparent, b.Clear, b.Explicit = src.Color, src.Transparent, src.Clear, src.Explicit
 }
 
+// borderStylePaints reports whether a border-style keyword paints a line.
+func borderStylePaints(style string) bool {
+	switch style {
+	case solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble, ruleStyleInset, ruleStyleOutset:
+		return true
+	}
+
+	return false
+}
+
+// shadedBorderBase is the color Chrome shades for an inset or outset side that
+// has no color of its own.
+const shadedBorderBase = float64(0xee) / 0xff
+
+// settleShadedBorders turns inset and outset sides into solid ones of the color
+// Chrome paints: inset darkens top and left, outset bottom and right. It runs
+// after currentColor has settled.
+func settleShadedBorders(sty *ResolvedStyle) {
+	shaded := func(side border) bool { return side.Style == ruleStyleInset || side.Style == ruleStyleOutset }
+
+	read := sty.borders()
+	if !shaded(read.BorderTop) && !shaded(read.BorderRight) && !shaded(read.BorderBottom) && !shaded(read.BorderLeft) {
+		return
+	}
+
+	edit := sty.editBorders()
+	for idx, side := range [4]*border{&edit.BorderTop, &edit.BorderRight, &edit.BorderBottom, &edit.BorderLeft} {
+		if !shaded(*side) {
+			continue
+		}
+
+		if !side.Explicit {
+			side.Color = [3]float64{shadedBorderBase, shadedBorderBase, shadedBorderBase}
+		}
+
+		topOrLeft := idx == 0 || idx == 3
+		if topOrLeft == (side.Style == ruleStyleInset) {
+			side.Color = darkenBorderColor(side.Color)
+		}
+
+		side.Style, side.Explicit = solidKeyword, true
+	}
+}
+
+// darkenBorderColor is Chrome's Color::Dark: the HSV value drops by 0.33.
+func darkenBorderColor(color [3]float64) [3]float64 {
+	value := max(color[0], color[1], color[2])
+	if value <= 0 {
+		return color
+	}
+
+	scale := max(0, value-0.33) / value
+
+	return [3]float64{color[0] * scale, color[1] * scale, color[2] * scale}
+}
+
 // resolveBorderCurrentColor gives every painting side without a color the
 // element's color and its alpha. It writes only on change, so elements keep
 // the shared border group.
@@ -34,6 +90,7 @@ func resolveBorderCurrentColor(sty *ResolvedStyle) {
 		return !side.Explicit && side.Width > 0 &&
 			(side.Color != want.Color || side.Clear != want.Clear || side.Transparent != want.Transparent)
 	}
+	defer settleShadedBorders(sty)
 
 	read := sty.borders()
 	if !stale(read.BorderTop) && !stale(read.BorderRight) && !stale(read.BorderBottom) && !stale(read.BorderLeft) {

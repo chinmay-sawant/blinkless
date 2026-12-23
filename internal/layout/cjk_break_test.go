@@ -132,7 +132,10 @@ func TestCJKMinContentWidth(t *testing.T) {
 	reg := pdf.ScanFontDirs([]string{filepath.Join("..", "..", "testdata", "fonts")})
 	cssSheet := sheet(t, `body{margin:0;font-family:"Noto Sans KR";font-size:20px}`+
 		`table{border-spacing:0}td{padding:0}`)
-	src := `<html><body><div style="width:101px"><table><tr><td>一二三四五六七八</td></tr></table></div></body></html>`
+	// The Hangul subset has no ideographs, so each one measures as the '?'
+	// the PDF writer paints. The box fits five of them.
+	mark := reg.Lookup([]string{"Noto Sans KR"}, 400, false).AdvanceInPoints('?', 20)
+	src := fmt.Sprintf(`<html><body><div style="width:%gpx"><table><tr><td>一二三四五六七八</td></tr></table></div></body></html>`, 5*mark+1)
 
 	want := []string{"一二三四五", "六七八"}
 	if got := opLines(layoutHTMLRegistry(t, src, reg, cssSheet)); !slices.Equal(got, want) {
