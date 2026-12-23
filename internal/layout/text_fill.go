@@ -683,6 +683,14 @@ func textFragments(ops []Op, members []int, layer textPaintLayer) []textFragment
 		left, right := op.X, op.X+op.W
 		top, bottom := op.Y-pend.asc, op.Y+pend.desc
 
+		// An upright run is a column: X is its baseline, Y its top and W its
+		// length, and its glyphs are not turned, so neither is the gradient.
+		if op.UprightText() {
+			left, right = op.X-pend.desc, op.X+pend.asc
+			top, bottom = op.Y, op.Y+op.W
+			key = int64(math.Round(op.X * 100))
+		}
+
 		found := -1
 
 		for idx := range fragments {
