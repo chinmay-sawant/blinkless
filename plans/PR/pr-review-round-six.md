@@ -53,6 +53,10 @@ Right-to-left block position and number markers, and borders inside the box for 
 
 ## Diff stat by extension
 
-DIFF
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 14 | 271 | 35 |
+| `.md` | 1 | 58 | 0 |
+| **Total** | **15** | **329** | **35** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
