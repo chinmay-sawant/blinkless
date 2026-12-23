@@ -221,6 +221,11 @@ type Options struct {
 	// left unfiltered. Leave it off for a painter that ignores groups.
 	HostFilters bool
 
+	// ProjectImages keeps the 3D projection on image operations of a
+	// paginated result, for a painter that maps them itself. Other operations
+	// get the affine flatten either way.
+	ProjectImages bool
+
 	// NoBackground suppresses background color and background image paint
 	// operations when true. The zero value (false) paints backgrounds.
 	NoBackground bool
