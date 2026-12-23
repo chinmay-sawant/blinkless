@@ -12,22 +12,13 @@ import (
 // (https://drafts.csswg.org/css-gcpm-3/#footnotes). Chrome implements no
 // footnote area, so the spec is the reference here, not a Chrome version.
 //
-// Observable subset in this file for footnote-display and footnote-policy:
-//   - An element with float: footnote is collected as a footnote, numbered in
-//     document order through the footnote counter, honoring counter-reset and
-//     counter-increment on the footnote name.
-//   - footnote-display parses to its used value (block, inline, compact) and
-//     is reported per footnote. There is no footnote area yet, so the used
-//     value does not move any box.
-//   - footnote-policy parses to its used value (auto, line, block) and feeds
-//     GroupFootnotesByPolicy. The engine has no page splitter, so a policy
-//     cannot force a break; grouping is the feasible subset.
+// This file collects and numbers the footnotes and reads their
+// footnote-display and footnote-policy values. footnote_flow.go leaves the
+// call in the flow and lays out each body. A paginating backend puts the
+// bodies on their pages; without pages they sit at the foot of the document.
 //
-// Placement fallback, stated explicitly: footnote content stays in normal flow
-// at its DOM position. FootnoteFallbackArea reports the document-end strip
-// below the last laid-out box, which is where a footnote area would go. The
-// follow-up seam is a per-page footnote area pass (@footnote rule, separator
-// line, per-page counter reset) hooked into layout and paint.
+// Not covered: the @footnote rule and author ::footnote-call and
+// ::footnote-marker rules.
 
 const (
 	footnotePropFloat   = "float"

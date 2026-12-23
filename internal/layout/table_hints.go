@@ -28,7 +28,14 @@ func tableHintDecls(node *html.Node) []css.Declaration {
 		}
 	}
 
+	if dir := strings.ToLower(node.Attribute("dir")); dir == cssDirectionLTR || dir == cssDirectionRTL {
+		decls = append(decls, css.Declaration{Prop: "direction", Value: dir})
+	}
+
 	switch node.Name {
+	case "bdo":
+		// The HTML rendering rules make bdo an override; dir above picks its side.
+		decls = append(decls, css.Declaration{Prop: propUnicodeBidi, Value: unicodeBidiIsolateOverride})
 	case "table":
 		add("width")
 		add("height")
@@ -41,6 +48,10 @@ func tableHintDecls(node *html.Node) []css.Declaration {
 		valign()
 	case "thead", "tbody", "tfoot":
 		valign()
+	case "ol", "ul", "li":
+		if typ := listTypeHint(node); typ != "" {
+			decls = append(decls, css.Declaration{Prop: listStyleTypeProperty, Value: typ})
+		}
 	}
 
 	return decls

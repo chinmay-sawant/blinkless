@@ -23,16 +23,11 @@ func (e *engine) collectInline(nodes []*html.Node, out *[]inlineItem, blockStyle
 	// Block-container unicode-bidi scope: a block's own value orders the
 	// items it directly contributes (nested inline elements with their own
 	// scope already ordered and marked themselves during collection).
-	if blockStyle != nil && isScopedBidi(blockStyle.inlineText().UnicodeBidi) {
+	// Items stay in logical order for line breaking; emitLine reorders each
+	// finished line (bidi_line.go). Only a block-level override, which also
+	// reverses Latin text, marks the collected run here.
+	if blockStyle != nil && isOverrideBidi(blockStyle.inlineText().UnicodeBidi) {
 		e.applyBidiScope(blockStyle, *out, start)
-	}
-
-	// Lite RTL: only mirror when a run contains strong RTL letters (Arabic /
-	// Hebrew). Latin/digit content under direction:rtl stays in logical order
-	// and is right-aligned via text-align in emitLine (Chrome match for
-	// direction:rtl with "ABC 123"). Full Unicode bidi is out of scope.
-	if len(*out)-start > 1 && hasStrongRTLText(*out, start) {
-		reverseInlineRange(*out, start)
 	}
 }
 
@@ -155,7 +150,7 @@ func isScopedBidi(mode string) bool {
 }
 
 // applyBidiScope orders and marks one unicode-bidi scope. bidi-override and
-// isolate-override reverse when the used direction is rtl. embed and isolate
+// isolate-override force their text right to left under rtl. embed and isolate
 // reverse their own strong-RTL runs under direction:rtl; plaintext ignores
 // direction and uses the strong-RTL content heuristic (first-strong subset).
 // All scoped items are marked so the document heuristic leaves them alone.
@@ -164,56 +159,27 @@ func (e *engine) applyBidiScope(sty *ResolvedStyle, items []inlineItem, start in
 		return
 	}
 
-	if bidiScopeReverses(sty, items, start) {
-		reverseInlineRange(items, start)
+	mode := sty.inlineText().UnicodeBidi
+	reverses := bidiScopeReverses(sty, items, start)
 
-		mode := sty.inlineText().UnicodeBidi
-		if mode == unicodeBidiOverride || mode == unicodeBidiIsolateOverride {
-			for idx := start; idx < len(items); idx++ {
-				e.reverseOverrideItemWords(&items[idx])
-			}
+	// A right-to-left override only marks its text here; reorderBidiLine
+	// reverses each finished line, so lines still break in logical order.
+	switch {
+	case reverses && isOverrideBidi(mode):
+		for idx := start; idx < len(items); idx++ {
+			items[idx].bidiForced = items[idx].bidiForced || !items[idx].bidiScoped
 		}
+	case reverses:
+		reverseInlineRange(items, start)
+	case isOverrideBidi(mode):
+		e.forceLTRItems(sty, items[start:])
 	}
 
 	for idx := start; idx < len(items); idx++ {
 		items[idx].bidiScoped = true
 	}
-}
 
-// reverseOverrideItemWords reverses space-separated words inside a single
-// unscoped text item (such as a white-space:nowrap run under bidi-override).
-func (e *engine) reverseOverrideItemWords(item *inlineItem) {
-	if item.img || item.forceBreak || item.blockBox != nil || item.bidiScoped {
-		return
-	}
-
-	leadLen := len(item.text) - len(strings.TrimLeft(item.text, " \t"))
-	trailLen := len(item.text) - len(strings.TrimRight(item.text, " \t"))
-	if leadLen+trailLen >= len(item.text) {
-		return
-	}
-
-	lead := item.text[:leadLen]
-	trail := item.text[len(item.text)-trailLen:]
-	core := item.text[leadLen : len(item.text)-trailLen]
-
-	if !strings.ContainsAny(core, " \t") {
-		return
-	}
-
-	words := strings.Fields(core)
-	if len(words) <= 1 {
-		return
-	}
-
-	for lo, hi := 0, len(words)-1; lo < hi; lo, hi = lo+1, hi-1 {
-		words[lo], words[hi] = words[hi], words[lo]
-	}
-
-	item.text = lead + strings.Join(words, " ") + trail
-	if item.style != nil {
-		item.w = e.inlineTextWidth(item.text, item.style, item.chrome)
-	}
+	markIsolate(mode, items, start)
 }
 
 // bidiScopeReverses reports whether this engine's run-level model displays
@@ -566,7 +532,8 @@ func (e *engine) appendWhitespaceSeparator(node *html.Node, sty *ResolvedStyle, 
 		return
 	}
 
-	if len(*out) > 0 && (*out)[len(*out)-1].img && (*out)[len(*out)-1].blockBox == nil {
+	// A space right after a <br> starts a line, where it collapses away.
+	if last := len(*out) - 1; last >= 0 && ((*out)[last].tagBreak || (*out)[last].img && (*out)[last].blockBox == nil) {
 		return
 	}
 
@@ -704,6 +671,14 @@ func (e *engine) collectInlineElement(node *html.Node, sty *ResolvedStyle, out *
 		return
 	}
 
+	// The footnote's own box, built apart from the flow, collects its
+	// children, not itself, so reaching it here means its call site.
+	if e.isFootnoteElement(node) {
+		e.collectFootnoteCall(node, out)
+
+		return
+	}
+
 	start := len(*out)
 
 	e.collectInlineElementInner(node, sty, out)
@@ -794,7 +769,7 @@ func (e *engine) collectInlineElementInner(node *html.Node, sty *ResolvedStyle, 
 	}
 
 	if sty.Display == cssDisplayInlineBlock || sty.Display == displayInlineFlex ||
-		sty.Display == displayInlineGrid {
+		sty.Display == displayInlineGrid || node.Name == htmlSelect {
 		e.collectInlineBlockItem(node, sty, out)
 
 		return
@@ -826,7 +801,7 @@ func (e *engine) collectInlineElementInner(node *html.Node, sty *ResolvedStyle, 
 func (e *engine) collectInlineAtomic(node *html.Node, sty *ResolvedStyle, out *[]inlineItem) bool {
 	switch node.Name {
 	case cssTagBR:
-		*out = append(*out, inlineItem{forceBreak: true})
+		*out = append(*out, inlineItem{forceBreak: true, tagBreak: true})
 	case wordSpaceTagWBR:
 		e.collectWbr(node, sty, out)
 	case cssTagImg:
@@ -888,7 +863,8 @@ func (e *engine) collectInlineBlockItem(node *html.Node, sty *ResolvedStyle, out
 		// the bottom margin edge (Chrome 143: case 13's vertical-lr/rl
 		// containers).
 		marginBaseline := cblock.firstBaseline == 0 && len(cblock.children) == 0
-		if sty.Overflow != "" && sty.Overflow != visibleKeyword {
+		// Chrome sits a textarea on its bottom margin edge whatever it holds.
+		if (sty.Overflow != "" && sty.Overflow != visibleKeyword) || node.Name == htmlTextarea {
 			marginBaseline = true
 		}
 
@@ -1261,7 +1237,8 @@ func noBreakBefore(prev, cur inlineItem) bool {
 		return true
 	}
 
-	if isReplacedContent(prev) || isReplacedContent(cur) {
+	// Nothing glues a combined cell, or the run after it, past the line end.
+	if isReplacedContent(prev) || isReplacedContent(cur) || prev.combine || cur.combine {
 		return false
 	}
 	// Keep nowrap runs together (wiki .reference / .IPA pieces).
@@ -1380,7 +1357,9 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 			cur.href == prev.href &&
 			cur.chrome == prev.chrome &&
 			!(cur.sliceChrome && prev.sliceChrome && cur.decorID != prev.decorID) &&
-			!cur.rubyAnnot && !prev.rubyAnnot &&
+			!cur.visualRTL && !prev.visualRTL &&
+			!cur.rubyAnnot && !prev.rubyAnnot && !cur.combine && !prev.combine &&
+			cur.ruby == nil && prev.ruby == nil &&
 			sameInlineStyle(prev.style, cur.style)
 
 		if mergeable {

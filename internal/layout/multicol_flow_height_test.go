@@ -106,9 +106,8 @@ func TestMulticolFlowDefiniteHeightAcrossPages(t *testing.T) {
 
 	got, _ := heightCols(t, 100, "height: 150pt", flowParas(20, 30), true)
 	checkColumnCounts(t, got, map[string]int{
-		// Paint needs room past the last baseline, so nine lines end the page.
-		"0/0": 9, "0/1": 9,
-		"1/0": 5, "1/1": 5, "1/2": 5, "1/3": 5, "1/4": 5, "1/5": 5, "1/6": 2,
+		"0/0": 10, "0/1": 10,
+		"1/0": 5, "1/1": 5, "1/2": 5, "1/3": 5, "1/4": 5, "1/5": 5,
 	})
 
 	_, res := heightCols(t, 0, "height: 120pt; column-rule: 1pt solid red", flowParas(3, 3), true)
@@ -256,5 +255,19 @@ func TestMulticolFlowBalanceRelaxesWidows(t *testing.T) {
 			got, _ := heightCols(t, 0, "height: 100pt", body, false)
 			checkColumnCounts(t, got, tc.want)
 		})
+	}
+}
+
+// A line whose line box fits the page stays in the column on that page, as in
+// Chrome, though its baseline plus line height passes the page edge.
+func TestColumnKeepsLineBoxAtPageFoot(t *testing.T) {
+	t.Parallel()
+
+	rows := int(fragPageH / 10)
+	body := strings.Repeat("<p>x</p>", rows*4)
+	got, _ := heightCols(t, 0, fmt.Sprintf("height: %dpt; column-fill: auto", rows*20), body, true)
+
+	if n := len(got["0/0"]); n != rows {
+		t.Fatalf("first column holds %d lines on page 1, want %d", n, rows)
 	}
 }

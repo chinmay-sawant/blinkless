@@ -150,7 +150,8 @@ func memoStyleFor(styleCtx *styleContext, node *html.Node, parent *ResolvedStyle
 		parent:        parent,
 		nodeName:      node.Name,
 		inline:        node.Attribute("style"),
-		hints:         tableHintKey(node),
+		hints:         memoHintKey(node),
+		listNesting:   uaListNesting(node),
 		remBase:       styleCtx.remBase,
 		linkUnderline: linkUnderlinePolicy(styleCtx, node),
 	}

@@ -218,8 +218,9 @@ runs `make test`, `make test-race`, `make claim-scan`, `make catalog-check`,
   `RELEASE.md` says not to run them. The old lesson stands: when two
   validators disagree, both are suspect until explained.
 - **Dependency allowlist is mechanically enforced.** Direct third-party
-  modules may only be `github.com/go-text/typesetting` (OpenType shaping) and
-  `github.com/tdewolff/canvas` (SVG rasterization), checked by
+  modules may only be `github.com/go-text/typesetting` (OpenType shaping),
+  `github.com/tdewolff/canvas` (SVG rasterization) and `golang.org/x/text`
+  (Unicode bidi), checked by
   `TestDirectModuleAllowlist`. Everything else stays `// indirect`.
 - **Version discipline.** `VERSION` is not used: there is no `VERSION` file
   and no `internal/cli` package. There is no tag-vs-source version gate:
@@ -302,8 +303,9 @@ PR bodies live in `plans/PR/`. Phase checklist format comes from
 
 ## Dependency policy
 
-Exactly two direct dependencies are allowed (`go-text/typesetting` for text
-shaping, `tdewolff/canvas` for SVG rasterization), and the allowlist is
+Exactly three direct dependencies are allowed (`go-text/typesetting` for text
+shaping, `tdewolff/canvas` for SVG rasterization, `golang.org/x/text` for
+Unicode bidi), and the allowlist is
 enforced by a test. Any dependency addition is a project-policy change:
 announce its purpose, amend the Makefile allowlist, update the affected
 plan, and get explicit user sign-off. No silent additions.

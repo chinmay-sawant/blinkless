@@ -50,7 +50,8 @@ type styleMemoKey struct {
 	parent        *ResolvedStyle
 	nodeName      string
 	inline        string
-	hints         string // table size attributes
+	hints         string // table size attributes, control face
+	listNesting   uint8  // UA rules for lists inside lists
 	remBase       float64
 	linkUnderline bool
 }
@@ -140,7 +141,8 @@ func resolveElementStyleMemo(
 		parent:        parent,
 		nodeName:      node.Name,
 		inline:        node.Attribute("style"),
-		hints:         tableHintKey(node),
+		hints:         memoHintKey(node),
+		listNesting:   uaListNesting(node),
 		remBase:       ctx.remBase,
 		linkUnderline: linkUnderlinePolicy(ctx, node),
 	}

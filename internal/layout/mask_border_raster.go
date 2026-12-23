@@ -330,6 +330,7 @@ func tileRounded(dst draw.Image, src image.Image, srcRect, dstRect image.Rectang
 
 // tileSpaced tiles the source slice with equal gaps between tiles, so the
 // first and last tiles sit at the destination edges. One tile centers itself.
+// A tile keeps its source length along the edge and spans the frame thickness.
 // Vertical edges tile along Y; horizontal edges tile along X.
 func tileSpaced(dst draw.Image, src image.Image, srcRect, dstRect image.Rectangle, vertical bool) {
 	if srcRect.Empty() || dstRect.Empty() {
@@ -348,7 +349,7 @@ func tileSpaced(dst draw.Image, src image.Image, srcRect, dstRect image.Rectangl
 		if count <= 1 {
 			offset := dstRect.Min.Y + room/maskBorderSpacedCentering
 			tile := image.Rect(dstRect.Min.X, offset, dstRect.Max.X, offset+srcRect.Dy()).Intersect(dstRect)
-			copyTile(dst, src, srcRect, tile)
+			copyScaled(dst, src, srcRect, tile)
 
 			return
 		}
@@ -358,7 +359,7 @@ func tileSpaced(dst draw.Image, src image.Image, srcRect, dstRect image.Rectangl
 		for idx := range count {
 			y0 := dstRect.Min.Y + int(math.Round(float64(idx)*gap))
 			tile := image.Rect(dstRect.Min.X, y0, dstRect.Max.X, y0+srcRect.Dy()).Intersect(dstRect)
-			copyTile(dst, src, srcRect, tile)
+			copyScaled(dst, src, srcRect, tile)
 		}
 
 		return
@@ -375,7 +376,7 @@ func tileSpaced(dst draw.Image, src image.Image, srcRect, dstRect image.Rectangl
 	if count <= 1 {
 		offset := dstRect.Min.X + room/maskBorderSpacedCentering
 		tile := image.Rect(offset, dstRect.Min.Y, offset+srcRect.Dx(), dstRect.Max.Y).Intersect(dstRect)
-		copyTile(dst, src, srcRect, tile)
+		copyScaled(dst, src, srcRect, tile)
 
 		return
 	}
@@ -385,7 +386,7 @@ func tileSpaced(dst draw.Image, src image.Image, srcRect, dstRect image.Rectangl
 	for idx := range count {
 		x0 := dstRect.Min.X + int(math.Round(float64(idx)*gap))
 		tile := image.Rect(x0, dstRect.Min.Y, x0+srcRect.Dx(), dstRect.Max.Y).Intersect(dstRect)
-		copyTile(dst, src, srcRect, tile)
+		copyScaled(dst, src, srcRect, tile)
 	}
 }
 
@@ -414,7 +415,7 @@ func copyTile(dst draw.Image, src image.Image, srcRect, dstTile image.Rectangle)
 }
 
 // copyScaled copies one source slice into dstTile, scaling it to the tile
-// size. The tile never exceeds the source slice size.
+// size.
 func copyScaled(dst draw.Image, src image.Image, srcRect, dstTile image.Rectangle) {
 	if srcRect.Empty() || dstTile.Empty() {
 		return

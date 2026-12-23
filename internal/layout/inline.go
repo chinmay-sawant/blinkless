@@ -71,6 +71,8 @@ type inlineItem struct {
 	noLeft, noRight, edgesCut     bool
 	noSplit                       bool // vertical writing-mode run must remain one rotated line
 	standing                      bool // column run whose glyphs stand upright
+	combine                       bool // text-combine-upright cell of a column
+	ruby                          *verticalRuby
 	// Wrap-break flags (css-text-4 lite, wrap_break.go): the first/last item
 	// of an element with wrap-before/after: avoid carry the boundary flags,
 	// and every item of a wrap-inside: avoid group that fits one line carries
@@ -82,7 +84,14 @@ type inlineItem struct {
 	// override, plaintext). The run-order heuristic and reverseInlineRange
 	// leave scoped runs alone; the scope owner already ordered them.
 	bidiScoped bool
-	imgRef     *imageRef
+	// bidiForced marks text under a right-to-left override: it stays in
+	// logical order until its line is reordered.
+	bidiForced bool
+	// visualRTL marks a piece already in its final form for the shaper: a
+	// right-to-left piece placed in visual order, or text turned for a
+	// left-to-right override. It must not merge with a neighbor.
+	visualRTL bool
+	imgRef    *imageRef
 	// svgBox is the retained box of an inline-level <svg>. The line that
 	// paints the item attributes its raster op to this box, so boxForID finds
 	// the element and RestyleSVGPaint can replace the payload.
@@ -90,6 +99,8 @@ type inlineItem struct {
 	alt        string
 	href       string
 	forceBreak bool
+	tagBreak   bool         // the break is a <br>, so an empty line keeps its height
+	isolate    int32        // nonzero inside a unicode-bidi isolate (bidi_isolate.go)
 	marks      *inlineMarks // out-of-flow positions to record (inline_abs.go)
 	// block-in-inline: a laid-out block box whose ops live in
 	// e.ops[opStart:opEnd] and need relocating when placed on a line.
@@ -176,7 +187,7 @@ func (e *engine) applyWhiteSpaceTrim(items []inlineItem, blockStyle *ResolvedSty
 func trimInlineLeading(items []inlineItem, eng *engine) []inlineItem {
 	for len(items) > 0 {
 		first := &items[0]
-		if first.forceBreak {
+		if first.forceBreak && !first.tagBreak {
 			items = items[1:]
 
 			continue
@@ -476,10 +487,19 @@ func (e *engine) layoutInlineFloatsGeneric(
 		}
 
 		afterForceBreak = false
+		tagBreak := false
 
 		if stream.more() && stream.peek().forceBreak {
-			prevAvoidInside = stream.pop().avoidInside // consume br
+			br := stream.pop() // consume br
+			prevAvoidInside, tagBreak = br.avoidInside, br.tagBreak
 			afterForceBreak = true
+		}
+
+		if len(line) == 0 && tagBreak && blockStyle != nil {
+			leftY += e.lineHeightOf(blockStyle)
+			isFirstItem = false
+
+			continue
 		}
 
 		if len(line) == 0 {
@@ -1053,6 +1073,8 @@ func (e *engine) emitLine(
 		textAlign = blockStyle.inlineText().TextAlignLast
 	}
 
+	textAlign = physicalAlign(blockStyle, textAlign)
+
 	// text-justify:none disables justification even when text-align asks for
 	// it (Chrome 143 justifies nothing and start-aligns the line).
 	if textAlign == cssTextAlignJustify && textJustifyMode(blockStyle) == textJustifyNone {
@@ -1071,6 +1093,8 @@ func (e *engine) emitLine(
 		textAlign = floatRight
 	}
 
+	line = e.reorderBidiLine(line, blockStyle)
+
 	e.cutSliceEdges(line)
 
 	// Coalesce adjacent same-style text runs into one op so text and image
@@ -1081,7 +1105,7 @@ func (e *engine) emitLine(
 		line = e.coalesceTextItems(line)
 	}
 
-	trimStart, trimEnd := textBoxTrimFlags(blockStyle, firstLine, lastLine)
+	trimStart, trimEnd := e.lineTrimFlags(blockStyle, firstLine, lastLine)
 	lineH, baseline := e.lineMetrics(line, lineY, blockStyle, trimStart, trimEnd)
 
 	totalW := 0.0
@@ -1124,6 +1148,7 @@ func (e *engine) emitLine(
 
 	leftX, justifyGap := e.lineOriginAndGap(textAlign, startX, availW, alignW, line, lastLine, blockStyle)
 	leftX -= hang + trimLead
+	leftX += rtlLastLineShift(textAlign, availW-alignW, lastLine, line, blockStyle)
 
 	e.emitLineItems(boxNode, line, leftX, baseline, lineH, lineY, justifyGap)
 
@@ -1200,6 +1225,8 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 		if item.blockBox == nil {
 			e.shiftInlineRelative(item.style, opsBefore, item.img)
 		}
+
+		e.tagFootnoteCall(item, opsBefore, lineY)
 
 		if pushedBlend {
 			e.popInlineBlend(&blendScope)

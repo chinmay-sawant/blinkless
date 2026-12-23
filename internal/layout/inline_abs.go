@@ -9,14 +9,16 @@ import "github.com/chinmay-sawant/blinkless/internal/html"
 
 // inlineMarks is what painting one inline item has to record.
 type inlineMarks struct {
-	after []*html.Node // out-of-flow boxes that sit right after the item
-	cbs   []*html.Node // positioned inline ancestors that cover the item
+	after    []*html.Node // out-of-flow boxes that sit right after the item
+	cbs      []*html.Node // positioned inline ancestors that cover the item
+	footnote int          // number of the footnote this item is the call of
 }
 
 // inlineAbsState is the engine's bookkeeping for out-of-flow boxes met in
 // inline content.
 type inlineAbsState struct {
 	depth   int          // inline runs being laid out
+	edges   runEdges     // where the current run sits in its block
 	found   []*html.Node // out-of-flow boxes of those runs, in document order
 	statics map[*html.Node]inlinePoint
 	rects   map[*html.Node]clipRect   // fragments of positioned inline boxes

@@ -175,8 +175,8 @@ func textGroupAlignShift(block *ResolvedStyle, contentW, maxLineW float64) float
 	}
 
 	// Only apply when text-align left the lines start-aligned (left/start/"").
-	textAlign := block.TextAlign
-	if textAlign != "" && textAlign != floatLeft && textAlign != fxStart {
+	textAlign := physicalAlign(block, block.TextAlign)
+	if textAlign != "" && textAlign != floatLeft {
 		return 0
 	}
 

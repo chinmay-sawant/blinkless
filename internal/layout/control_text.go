@@ -59,12 +59,20 @@ func (e *engine) paintTextInputWidget(
 		return
 	}
 
-	face := e.faceFor(&style)
+	textStyle := style
+	textStyle.FontSize = formControlFontSizePt
+	alpha := 1.0
+
+	if node.Attribute("value") == "" {
+		textStyle, alpha = e.placeholderStyle(node, textStyle)
+	}
+
+	face := e.faceFor(&textStyle)
 	if face == nil {
 		return
 	}
 
-	size := e.scalePt(formControlFontSizePt)
+	size := e.scalePt(textStyle.FontSize)
 	if size <= 0 {
 		return
 	}
@@ -84,9 +92,6 @@ func (e *engine) paintTextInputWidget(
 		return
 	}
 
-	textStyle := style
-	textStyle.FontSize = formControlFontSizePt
-
 	text = e.truncateForEllipsis(text, contentW, &textStyle)
 	if text == "" {
 		return
@@ -96,13 +101,20 @@ func (e *engine) paintTextInputWidget(
 	ascent := e.fontAscentFace(face, size)
 	descent := e.fontDescentFace(face, size)
 
-	e.add((Op{
+	color := textStyle.Color
+	op := (Op{
 		Kind: OpText, X: contentX,
 		Y: contentY + (contentH+ascent-descent)/two, W: textW, H: ascent + descent,
 		Text: text, Font: face, Size: size, InkDescent: descent,
-		R: style.Color[0], G: style.Color[1], B: style.Color[2],
-		Bold: style.FontWeight >= fontWeightBoldValue,
-	}).withColorAlpha(&style))
+		R: color[0], G: color[1], B: color[2],
+		Bold: textStyle.FontWeight >= fontWeightBoldValue,
+	}).withColorAlpha(&textStyle)
+
+	if alpha < 1 {
+		op = op.withTextAlpha(alpha)
+	}
+
+	e.add(op)
 }
 
 // textInputUADecls gives text-like <input> elements a Chrome-like default face:
@@ -127,6 +139,14 @@ var buttonInputUADecls = []css.Declaration{
 	{Prop: "background-color", Value: "#efefef"},
 }
 
+// listBoxUADecls is the face of a select with multiple or size above 1.
+var listBoxUADecls = []css.Declaration{
+	{Prop: "display", Value: "inline-block"},
+	{Prop: "border", Value: "1px solid #767676"},
+	{Prop: "background-color", Value: "#ffffff"},
+	{Prop: "box-sizing", Value: "border-box"},
+}
+
 var rangeInputUADecls = []css.Declaration{
 	{Prop: "display", Value: "inline-block"},
 	{Prop: "vertical-align", Value: "middle"},
@@ -143,7 +163,9 @@ func uaRulesForNode(node *html.Node) []css.Declaration {
 		return buttonInputUADecls
 	case isInputRange(node):
 		return rangeInputUADecls
+	case node.Name == htmlSelect && listBoxRows(node) > 0:
+		return listBoxUADecls
 	}
 
-	return uaRules(node.Name)
+	return uaListRules(node)
 }

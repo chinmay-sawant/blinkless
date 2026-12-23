@@ -93,31 +93,30 @@ func TestMulticolFragmentsAcrossPages(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// 100pt left on page 1, 200pt on page 2, the rest balanced.
-			// A page holds one line fewer than its line boxes allow: paint
-			// moves a line whose baseline plus line height crosses the edge.
-			checkFragments(t, fragWords(t, 100, 75, "", wrap[0], wrap[1]), 9, 9, 19, 19, 10, 9)
+			// The counts are Chrome's: a page holds every line box that fits.
+			checkFragments(t, fragWords(t, 100, 75, "", wrap[0], wrap[1]), 10, 10, 20, 20, 8, 7)
 		})
 	}
 
 	t.Run("auto", func(t *testing.T) {
 		t.Parallel()
-		checkFragments(t, fragWords(t, 100, 75, "column-fill: auto", "", ""), 9, 9, 19, 19, 19, 0)
+		checkFragments(t, fragWords(t, 100, 75, "column-fill: auto", "", ""), 10, 10, 20, 20, 15, 0)
 	})
 
 	t.Run("page top balances last page", func(t *testing.T) {
 		t.Parallel()
-		checkFragments(t, fragWords(t, 0, 50, "", "", ""), 19, 19, 6, 6)
+		checkFragments(t, fragWords(t, 0, 50, "", "", ""), 20, 20, 5, 5)
 	})
 
 	t.Run("offset inside a line", func(t *testing.T) {
 		t.Parallel()
-		checkFragments(t, fragWords(t, 105, 40, "", "", ""), 8, 8, 12, 12)
+		checkFragments(t, fragWords(t, 105, 40, "", "", ""), 9, 9, 11, 11)
 	})
 
 	t.Run("widows", func(t *testing.T) {
 		t.Parallel()
 		// Greedy columns leave one line for the last page; widows: 3 wants three.
-		checkFragments(t, fragWords(t, 100, 57, "widows: 3; column-fill: auto", "", ""), 9, 9, 19, 17, 3, 0)
+		checkFragments(t, fragWords(t, 100, 57, "widows: 3; column-fill: auto", "", ""), 10, 10, 20, 17)
 	})
 
 	t.Run("orphans push to next page", func(t *testing.T) {

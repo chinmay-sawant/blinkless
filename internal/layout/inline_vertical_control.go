@@ -2,16 +2,16 @@ package layout
 
 import "github.com/chinmay-sawant/blinkless/internal/html"
 
-// Native controls in a vertical column. Buttons, selects and textareas lay
-// their own text out vertically. The controls painted from their value alone
-// (text fields, range, progress, meter, input buttons) are laid out
+// Native controls in a vertical column. Buttons and textareas lay their own
+// text out vertically. The controls painted from their value alone
+// (text fields, selects, range, progress, meter, input buttons) are laid out
 // horizontally and then turned a quarter the way their column reads, as Chrome
 // draws them. Checkboxes and radios stay upright.
 
 // turnedControl reports a control that is painted turned.
 func turnedControl(node *html.Node) bool {
 	return isTextInput(node) || isInputRange(node) || isInputButton(node) ||
-		node.Name == htmlMeter || node.Name == "progress"
+		node.Name == htmlSelect || node.Name == htmlMeter || node.Name == "progress"
 }
 
 // turnedControlStyle is the horizontal style a turned control is laid out

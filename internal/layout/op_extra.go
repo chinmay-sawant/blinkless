@@ -9,6 +9,9 @@ var emptyExtra = &opExtra{}
 // ops). Embedding it keeps field names (op.URI, op.Image) while the hot Op
 // record stays at 256 bytes.
 type opExtra struct {
+	// FootnoteCall and FootnoteRise mark a footnote call (footnote_flow.go).
+	FootnoteCall  int
+	FootnoteRise  float64
 	URI           string
 	Image         []byte
 	ImgW, ImgH    int

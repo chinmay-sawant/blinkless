@@ -1485,12 +1485,8 @@ func setTextTransformValue(style *ResolvedStyle, value string) {
 
 func setTextAlignValue(style *ResolvedStyle, value string) {
 	switch value {
-	case floatLeft, fxCenter, cssTextAlignJustify:
+	case floatLeft, floatRight, fxCenter, cssTextAlignJustify, fxStart, fxEnd:
 		style.TextAlign = value
-	case floatRight, fxEnd:
-		style.TextAlign = floatRight
-	case fxStart:
-		style.TextAlign = floatLeft
 	}
 }
 

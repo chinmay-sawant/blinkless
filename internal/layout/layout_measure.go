@@ -359,6 +359,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		return
 	}
 
+	if number := m.engine.footnotes.numbers[nodeN]; number > 0 && nodeN != m.root {
+		m.measureText(strconv.Itoa(number), childCS, nowrap)
+
+		return
+	}
+
 	// Size containment (contain: size/strict, or content-visibility: hidden)
 	// replaces the descendant-derived intrinsic width with contain-intrinsic
 	// inline size (else 0) plus box chrome, exactly like the measureCellMinMax
@@ -1255,11 +1261,18 @@ func maxF(a, b float64) float64 {
 	return max(a, b)
 }
 
-// distributeColumnExtra spreads a surplus evenly across all columns.
+// distributeColumnExtra spreads a surplus across the columns in proportion to
+// their max-content widths, as Chrome does; evenly when none has content.
 func distributeColumnExtra(colW []float64, tableW, sumMax float64, nCols int) {
-	extra := (tableW - sumMax) / float64(nCols)
+	extra := tableW - sumMax
+	content := sumColWidths(colW)
+
 	for i := range colW {
-		colW[i] += extra
+		if content > 0 {
+			colW[i] += extra * colW[i] / content
+		} else {
+			colW[i] += extra / float64(nCols)
+		}
 	}
 }
 

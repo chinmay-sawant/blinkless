@@ -1576,21 +1576,25 @@ var uaDecls = map[string][]css.Declaration{
 	},
 	"figure": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 40px"},
 	},
 	"figcaption": {
 		{Prop: "display", Value: "block"},
 	},
 	"blockquote": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 40px"},
 	},
 	"address": {
 		{Prop: "display", Value: "block"},
 	},
 	"dl": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 0"},
 	},
 	"dd": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin-left", Value: "40px"},
 	},
 	"details": {
 		{Prop: "display", Value: "block"},
@@ -1673,6 +1677,12 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "padding-left", Value: "40px"},
 		{Prop: "list-style-type", Value: "decimal"},
 	},
+	"dir": {
+		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 0"},
+		{Prop: "padding-left", Value: "40px"},
+		{Prop: "list-style-type", Value: "disc"},
+	},
 	"li": {
 		{Prop: "display", Value: "list-item"},
 	},
@@ -1727,6 +1737,7 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "padding", Value: "1px 2px"},
 		{Prop: "border", Value: "1px solid #767676"},
 		{Prop: "background-color", Value: "#efefef"},
+		{Prop: "box-sizing", Value: "border-box"},
 	},
 	"meter": {
 		{Prop: "display", Value: "inline-block"},
@@ -1819,9 +1830,6 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "padding", Value: "2px"},
 		{Prop: "border", Value: "1px solid #767676"},
 		{Prop: "background-color", Value: "#ffffff"},
-	},
-	"br": {
-		{Prop: "display", Value: "block"},
 	},
 }
 

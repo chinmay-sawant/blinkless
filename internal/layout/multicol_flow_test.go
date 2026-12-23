@@ -78,20 +78,20 @@ func TestMulticolFlowSplitsParagraphs(t *testing.T) {
 	t.Run("mid page, several pages", func(t *testing.T) {
 		t.Parallel()
 		got, _ := flowCols(t, 100, "", flowParas(25, 25, 25))
-		checkFragments(t, got, 9, 9, 19, 19, 10, 9)
+		checkFragments(t, got, 10, 10, 20, 20, 8, 7)
 	})
 
 	t.Run("auto", func(t *testing.T) {
 		t.Parallel()
 		got, _ := flowCols(t, 100, ".mc { column-fill: auto }", flowParas(12, 20))
-		checkFragments(t, got, 9, 9, 14, 0)
+		checkFragments(t, got, 10, 10, 12, 0)
 	})
 
 	t.Run("orphans and widows", func(t *testing.T) {
 		t.Parallel()
 		// Ten lines a column: the second paragraph may not leave one line.
 		got, _ := flowCols(t, 100, ".mc { column-fill: auto }", flowParas(8, 6, 4))
-		checkFragments(t, got, 8, 8, 2, 0)
+		checkFragments(t, got, 10, 8)
 	})
 
 	t.Run("break-inside avoid", func(t *testing.T) {
@@ -132,7 +132,7 @@ func TestMulticolFlowSplitsParagraphs(t *testing.T) {
 		}
 		list.WriteString("</ul>")
 		got, _ := flowCols(t, 100, "ul { margin: 0; padding: 0; list-style: none }", list.String())
-		checkFragments(t, got, 9, 9, 6, 6)
+		checkFragments(t, got, 10, 10, 5, 5)
 	})
 }
 

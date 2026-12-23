@@ -410,7 +410,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 	// resulting paths and text basis, leaving consumers with drawing geometry.
 	if options.IncludePagination {
 		// Print backends take the baked affine flatten, not the projective quad.
-		ilayout.DropProjectiveTransforms(res.Ops)
+		ilayout.DropProjectiveTransforms(res.Ops, options.ProjectImages)
 	}
 
 	if err := ilayout.FinalizeDisplayOps(res.Ops); err != nil {
@@ -898,6 +898,7 @@ func displayLayoutOptions(
 		Background:            !options.NoBackground,
 		NormalLineHeightRatio: options.NormalLineHeightRatio,
 		PaginatedPDF:          options.IncludePagination,
+		HostFilters:           options.HostFilters,
 	}
 }
 

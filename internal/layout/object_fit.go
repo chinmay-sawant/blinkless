@@ -96,8 +96,8 @@ func (e *engine) objectFitPaintForImage(
 	ref *imageRef, data []byte, isJPEG bool, sty ResolvedStyle,
 	boxX, boxY, boxW, boxH, clipX, clipY, clipW, clipH float64,
 ) ([]byte, bool, int, int, float64, float64, float64, float64) {
-	if sty.effects().Filter != "" {
-		filters := parseFilterList(sty.effects().Filter, sty.Color, sty.FontSize)
+	if filter := e.bakedFilter(&sty); filter != "" {
+		filters := parseFilterList(filter, sty.Color, sty.FontSize)
 		data = applyImageFilterToImageWithInterp(data, filters, sty.svg().ColorInterpolationFilters)
 		isJPEG = false
 	}

@@ -117,7 +117,7 @@ func flowRows(ops []Op, owners []*box) []flowRow {
 			lineH = op.Size * textLineHeightFactor
 		}
 
-		rows = append(rows, flowRow{owner: owners[i], base: op.Y, lineH: lineH, size: op.Size, reach: op.Y + lineH})
+		rows = append(rows, flowRow{owner: owners[i], base: op.Y, lineH: lineH, size: op.Size, reach: op.Y + lineBoxBelow(op)})
 	}
 
 	slices.SortStableFunc(rows, func(a, b flowRow) int {
@@ -256,4 +256,23 @@ func (e *engine) applyBreakRules(units []flowUnit, boxes []*box) {
 			}
 		}
 	}
+}
+
+// lineBoxBelow is how far a line reaches under its baseline: the line box
+// bottom (half the leading under the descent), and never less than the glyph
+// descent. A line fits a page when this much fits, as in Chrome. Paint in
+// gowkhtmltopdf uses the same rule.
+func lineBoxBelow(op *Op) float64 {
+	lineH := op.H
+	if lineH <= 0 {
+		lineH = op.Size * textLineHeightFactor
+	}
+
+	if op.Font == nil || op.Font.UnitsPerEm() <= 0 || op.InkDescent <= 0 || op.RotateDeg != 0 {
+		return lineH
+	}
+
+	ascent := float64(op.Font.Ascent()) * op.Size / float64(op.Font.UnitsPerEm())
+
+	return max(op.InkDescent, (lineH-ascent+op.InkDescent)/2)
 }

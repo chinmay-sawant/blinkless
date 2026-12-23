@@ -9,7 +9,23 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Each `<br>` on an empty line leaves a blank line, an isolate such as `<bdo>` is neutral to the text around it in right-to-left lines, Arabic words paint as wide as they are measured, and `letter-spacing` no longer splits Arabic joins.
+- `<bdo dir>` overrides direction, and `text-box` trimming reaches into nested first and last child blocks.
+- Image output joins and reorders Hebrew and Arabic as PDF output does, and Arabic words take their joined width, so no gaps open between them.
+- `text-box` trims only a block's first and last lines when `<br>` splits it, an `ltr` `bidi-override` keeps Hebrew and Arabic in logical order, padded right-to-left spans keep their spacing, and `PrintBox` carries the right border width.
+- `text-align: start` and `end` follow `direction`, `text-justify: inter-character` works along vertical columns, and an explicit cell width in a collapsed table no longer counts both full borders.
+- Brackets are mirrored in right-to-left text. `unicode-bidi: bidi-override`
+  under `direction: rtl` now breaks lines in logical order and reverses the
+  characters of each line, as Chrome does.
+- Multi-line Hebrew and Arabic paragraphs keep logical word order: lines break
+  first and each line is then reordered (UAX #9). The `dir` attribute now sets
+  `direction`. `golang.org/x/text` is now a direct dependency.
+
 ### Added
+- **Vertical text:** `text-combine-upright` cells (squeezed to 1em), ruby
+  beside its base, and `direction: rtl` text without Hebrew or Arabic letters
+  now flow into columns.
 - **Vertical text:** floats follow `shape-outside`, upright Latin
   (`text-orientation: upright`) breaks into columns, vertical punctuation forms
   follow `lang` and `font-language-override`, and
@@ -24,6 +40,17 @@ and are not listed here.
   text.
 
 ### Fixed
+- **Tables:** collapsed rows share their borders, as in Chrome, instead of counting both, and columns inside a table cell no longer break at page edges.
+- **Nested lists match Chrome:** a `ul`, `ol`, `menu`, `dir` or `dl` inside
+  another has no block margins, nested bullets are circle then square, `dir` is
+  styled as a list, `dl` has `1em` block margins and `dd` is indented 40px.
+- **Line breaking:** the last word's space no longer counts against a
+  `wrap-inside: avoid` group, and right-to-left lines no longer count the space
+  that starts them.
+- **Form controls:** a closed `<select>` shows the selected option and an arrow,
+  `multiple` and `size` show a list box, textarea placeholders paint, and
+  placeholders are grey.
+- Multi-column boxes crossing pages keep every line box that fits the page, as Chrome does, instead of one line fewer.
 - **Column boxes:** `max-height` alone sends content into extra columns,
   `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
   no longer balances a lone paragraph in image output, and it splits a

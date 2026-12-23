@@ -22,11 +22,23 @@ const (
 // generated boxes of its ::before and ::after, with stray table cells inside
 // their anonymous table.
 func (e *engine) kids(node *html.Node) []*html.Node {
-	return e.withPseudoBoxes(node, node.Children)
+	return e.withFootnoteMarker(node, e.withPseudoBoxes(node, node.Children))
 }
 
 // withPseudoBoxes wraps children with the pseudo-element boxes of host.
 func (e *engine) withPseudoBoxes(host *html.Node, children []*html.Node) []*html.Node {
+	// A select paints its options itself, and an empty textarea flows its
+	// placeholder as its text.
+	if host != nil && host.Name == htmlSelect {
+		return nil
+	}
+
+	if host != nil && host.Name == htmlTextarea {
+		if text := e.textareaPlaceholder(host); text != nil {
+			return []*html.Node{text}
+		}
+	}
+
 	if !e.hasPseudoContent() || !e.canHostPseudo(host) {
 		return e.tableCellRuns(host, children)
 	}
@@ -271,4 +283,20 @@ func (e *engine) cellPseudoInk(cell *html.Node) bool {
 	}
 
 	return e.pseudoInk(cell)
+}
+
+// setSyntheticStyle records the used style of an engine-generated anonymous
+// node (flex/multicol item wrappers). Synthetic styles live beside the
+// immutable cascade map so every reader observes them through stylePtr.
+func (e *engine) setSyntheticStyle(node *html.Node, style *ResolvedStyle) {
+	if e.syntheticStyles == nil {
+		e.syntheticStyles = make(map[*html.Node]*ResolvedStyle)
+	}
+
+	e.syntheticStyles[node] = style
+	for i := range e.styleCache {
+		if e.styleCache[i].node == node {
+			e.styleCache[i].style = style
+		}
+	}
 }

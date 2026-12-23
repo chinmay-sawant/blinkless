@@ -28,7 +28,7 @@ func ShapeText(str string) string {
 }
 
 // stripOrphanMark drops leading combining marks (best-effort stand-in for
-// full NFC, which needs golang.org/x/text and is forbidden here). Marks
+// full NFC; golang.org/x/text is used for bidi only). Marks
 // after a base character are kept as-is, without reordering.
 func stripOrphanMark(s string) string {
 	if !hasCombining(s) {

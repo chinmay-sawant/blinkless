@@ -11,6 +11,7 @@ type inlineStream struct {
 	srcIdx  int
 	pending []inlineItem
 	splits  int
+	wrapped bool // a line has been packed, so later ones are continuations
 }
 
 func newInlineStream(items []inlineItem) inlineStream {
@@ -99,25 +100,28 @@ func (s *inlineStream) tailFits(limit, negBound float64) bool {
 }
 
 // wrapInsideGroupWidth returns the total advance of the consecutive run of
-// avoidInside items starting at the front of the stream.
-func (s *inlineStream) wrapInsideGroupWidth() float64 {
-	total := 0.0
+// avoidInside items starting at the front of the stream. The spaces that end
+// the group hang like those of any other word, so hang is taken off the last.
+func (s *inlineStream) wrapInsideGroupWidth(hang itemHang) float64 {
+	total, tail := 0.0, 0.0
 
 	for i := len(s.pending) - 1; i >= 0; i-- {
 		item := s.pending[i]
 		if !item.avoidInside {
-			return total
+			return total - tail
 		}
 
 		total += item.marginL + item.w + item.marginR
+		tail = hang(&item)
 	}
 
 	for j := s.srcIdx; j < len(s.src) && s.src[j].avoidInside; j++ {
 		item := s.src[j]
 		total += item.marginL + item.w + item.marginR
+		tail = hang(&item)
 	}
 
-	return total
+	return total - tail
 }
 
 // segmentFrom returns a contiguous slice covering prefix followed by all unread
@@ -167,7 +171,7 @@ func (e *engine) packInlineLineStream(
 		}
 
 		if lineAdv > 0 && item.avoidInside && !prevAvoid {
-			groupW := stream.wrapInsideGroupWidth()
+			groupW := stream.wrapInsideGroupWidth(e.hangingSpaceWidth)
 			if groupW <= contentW+inlineFitEpsilon && groupW > remain+inlineFitEpsilon {
 				break
 			}
@@ -192,6 +196,12 @@ func (e *engine) packInlineLineStream(
 			if stream.tailFits(nextW+1e-6, 0) {
 				canHyphen = false
 			}
+		}
+
+		// emitLine drops the spaces that start a wrapped line, so they take no
+		// room. Right-to-left runs carry the word separator there.
+		if lineAdv == 0 && stream.wrapped {
+			e.trimLineStartSpace(item)
 		}
 
 		if canHyphen {
@@ -287,6 +297,8 @@ func (e *engine) packInlineLineStream(
 		lineAdv += adv
 	}
 
+	stream.wrapped = stream.wrapped || len(line) > 0
+
 	return line, lineX, lineW, leftY
 }
 
@@ -308,6 +320,35 @@ func (e *engine) hangingSpaceWidth(item *inlineItem) float64 {
 	}
 
 	return float64(spaces) * e.measureRuneFace(' ', item.style)
+}
+
+// lineStartSpaceWidth is the advance of the collapsible spaces that start a
+// text item, which take no room when the item starts a line.
+func (e *engine) lineStartSpaceWidth(item *inlineItem) float64 {
+	if item.img || item.blockBox != nil || item.style == nil {
+		return 0
+	}
+
+	switch item.style.WhiteSpace {
+	case cssWhiteSpacePre, cssWhiteSpacePreWrap, "break-spaces":
+		return 0
+	}
+
+	// A space-only item is already counted whole by hangingSpaceWidth.
+	rest := strings.TrimLeft(item.text, " ")
+	if rest == "" || rest == item.text {
+		return 0
+	}
+
+	return float64(len(item.text)-len(rest)) * e.measureRuneFace(' ', item.style)
+}
+
+// trimLineStartSpace drops the spaces lineStartSpaceWidth measures.
+func (e *engine) trimLineStartSpace(item *inlineItem) {
+	if width := e.lineStartSpaceWidth(item); width > 0 {
+		item.text = strings.TrimLeft(item.text, " ")
+		item.w -= width
+	}
 }
 
 // isHangingSpace reports a text item that is only collapsible spaces.

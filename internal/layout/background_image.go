@@ -154,8 +154,8 @@ func (e *engine) appendBackgroundImageWithin(
 		}).withImage(ref.data, ref.w, ref.h, "").withImageRendering(sty.images().ImageRendering).withBlendMode(
 			backgroundBlendModeForLayer(sty.background().BackgroundBlendMode, i),
 		)
-		if sty.effects().Filter != "" {
-			filters := parseFilterList(sty.effects().Filter, sty.Color, sty.FontSize)
+		if filter := e.bakedFilter(sty); filter != "" {
+			filters := parseFilterList(filter, sty.Color, sty.FontSize)
 			filtered := applyImageFilterToImageWithInterp(baseOp.Image, filters, sty.svg().ColorInterpolationFilters)
 			baseOp.setImage(filtered, ref.w, ref.h, "")
 		}
@@ -231,8 +231,8 @@ func (e *engine) appendGradientLayer(
 	if blendMode != "" && blendMode != blendNormal {
 		baseOp = baseOp.withBlendMode(blendMode)
 	}
-	if sty.effects().Filter != "" {
-		filters := parseFilterList(sty.effects().Filter, sty.Color, sty.FontSize)
+	if filter := e.bakedFilter(sty); filter != "" {
+		filters := parseFilterList(filter, sty.Color, sty.FontSize)
 		filtered := applyImageFilterToImageWithInterp(baseOp.Image, filters, sty.svg().ColorInterpolationFilters)
 		baseOp.setImage(filtered, imgW, imgH, "")
 	}

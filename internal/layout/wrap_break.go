@@ -135,6 +135,9 @@ func (e *engine) wrapInsideGroupFits(items []inlineItem, start int) bool {
 		total += items[idx].marginL + items[idx].w + items[idx].marginR
 	}
 
+	// The spaces at both ends of the group take no room on its own line.
+	total -= e.lineStartSpaceWidth(&items[start]) + e.hangingSpaceWidth(&items[len(items)-1])
+
 	return total <= width+inlineFitEpsilon
 }
 

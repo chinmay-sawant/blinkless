@@ -65,6 +65,7 @@ type PrintBox struct {
 	// Content-box insets and sizing, in points, for copy-into placement.
 	PaddingLeft, PaddingTop             float64
 	BorderLeft, BorderTop, BorderBottom float64
+	BorderRight                         float64
 	BorderBoxSizing                     bool
 	// WritingMode is the computed CSS writing-mode. A paginating backend
 	// keeps a vertical box whole.
@@ -198,6 +199,7 @@ func ExtractPaginationMeta(res *Result, visit PaginationVisitor) *PaginationMeta
 			pb.BorderLeft = borderLayoutWidth(node.style, bdr.BorderLeft)
 			pb.BorderTop = borderLayoutWidth(node.style, bdr.BorderTop)
 			pb.BorderBottom = borderLayoutWidth(node.style, bdr.BorderBottom)
+			pb.BorderRight = borderLayoutWidth(node.style, bdr.BorderRight)
 			pb.BorderBoxSizing = node.style.geometry().BoxSizing == "border-box"
 
 			if declared := node.style.Declared; declared != nil {

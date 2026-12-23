@@ -68,6 +68,7 @@ func TestApplyTextSupportPropsTextCombineUpright(t *testing.T) {
 	}
 
 	for val, want := range map[string]string{
+		"digits":    "digits 2",
 		"digits 1":  "digits 1",
 		"digits 4":  "digits 4",
 		"digits 04": "digits 4",
@@ -78,7 +79,7 @@ func TestApplyTextSupportPropsTextCombineUpright(t *testing.T) {
 		}
 	}
 
-	for _, val := range []string{"digits", "digits 0", "digits -1", "digits two", "digits 2 3", "combine"} {
+	for _, val := range []string{"digits 0", "digits -1", "digits two", "digits 2 3", "combine"} {
 		sty, _ := applySupportProp("text-combine-upright", val, 12)
 		if sty.inlineText().TextCombineUpright != "none" {
 			t.Fatalf("malformed text-combine-upright %q left %q, want initial none", val, sty.inlineText().TextCombineUpright)

@@ -121,6 +121,7 @@ type Options struct {
 	// backface-visibility:hidden faces under print media too (Chrome print
 	// keeps them) and hides anchor-valid boxes whose named anchor is missing.
 	PaginatedPDF bool
+	HostFilters  bool // the painter applies BlendGroup.Filter; see bakedFilter
 	DebugBoxes   bool // outline every box for test/golden output
 	// NormalLineHeightRatio, when positive, makes line-height:normal resolve
 	// to ratio * font-size instead of the face's rounded hhea metrics. Zero
@@ -936,6 +937,7 @@ type engine struct {
 	// absStatic* is the static position (the parent's content origin) for the
 	// next out-of-flow build; buildOutOfFlow consumes it when offsets are auto.
 	absStaticX, absStaticY float64
+	footnotes              footnoteState
 	inlineAbs              inlineAbsState
 	absStaticSet           bool
 	// zItemOK marks the next pushZ box as a flex or grid item, so z-index
@@ -1546,22 +1548,6 @@ func (e *engine) hasStyle(node *html.Node) bool {
 	return e.stylePtr(node) != &zeroResolvedStyle
 }
 
-// setSyntheticStyle records the used style of an engine-generated anonymous
-// node (flex/multicol item wrappers). Synthetic styles live beside the
-// immutable cascade map so every reader observes them through stylePtr.
-func (e *engine) setSyntheticStyle(node *html.Node, style *ResolvedStyle) {
-	if e.syntheticStyles == nil {
-		e.syntheticStyles = make(map[*html.Node]*ResolvedStyle)
-	}
-
-	e.syntheticStyles[node] = style
-	for i := range e.styleCache {
-		if e.styleCache[i].node == node {
-			e.styleCache[i].style = style
-		}
-	}
-}
-
 // styleVal returns a by-value ResolvedStyle for APIs that still take values.
 // Prefer field access on stylePtr to avoid the copy when possible.
 func (e *engine) styleVal(node *html.Node) ResolvedStyle {
@@ -1808,41 +1794,6 @@ func (e *engine) measureBlockIntrinsicHeightUncached(node *html.Node, width floa
 	return measured.height
 }
 
-// minOpCapacity floors the preallocated op display list.
-const minOpCapacity = 64
-
-func estimateOpCapacity(root *html.Node) int {
-	if root == nil {
-		return 0
-	}
-
-	nodes := 0
-
-	root.Walk(func(n *html.Node) {
-		if n.Type == html.ElementNode {
-			nodes++
-		}
-	})
-
-	return estimateOpCapacityFromCount(nodes)
-}
-
-func estimateOpCapacityFromCount(nodes int) int {
-	const initialOpPadding = 16
-
-	capacity := nodes + nodes/4 + initialOpPadding
-	if capacity < minOpCapacity {
-		capacity = minOpCapacity
-	}
-
-	const maxCapacity = 1 << 20
-	if capacity > maxCapacity {
-		capacity = maxCapacity
-	}
-
-	return capacity
-}
-
 // box is one laid-out box.
 type box struct {
 	node *html.Node
@@ -1938,10 +1889,17 @@ type box struct {
 	// h covers the full span (background/borders) while rowBoxH is what
 	// rowsIntact uses so bottom-edge paint ops do not make the first row
 	// look multi-page.
-	rowBoxH    float64
-	contentW   float64 // max-content border-box (preferred column contribution)
-	contentMin float64 // min-content border-box (shrink floor)
-	contentH   float64
+	rowBoxH float64
+	// borderShift moves a collapsed-table cell's content to start under its
+	// half of the shared top border; zero for every other box.
+	borderShift float64
+	// borderShiftX and borderExtraX do the same sideways: the content moves by
+	// the first and the border-box chrome changes by the second. On a table box
+	// borderShiftX is the inner half of its left outer edge.
+	borderShiftX, borderExtraX float64
+	contentW                   float64 // max-content border-box (preferred column contribution)
+	contentMin                 float64 // min-content border-box (shrink floor)
+	contentH                   float64
 	// rows[i] holds the cell boxes of table row i, in document order. The
 	// row's op range is from rows[i][0].opStart to rows[i][len-1].opEnd.
 	rows [][]*box
@@ -2126,7 +2084,7 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 	widget := node.Name == htmlMeter || node.Name == "progress"
 	chkWidget := isInputCheckbox(node)
 	children := blockFlowChildren(node, widget || chkWidget)
-	children = e.withPseudoBoxes(node, children)
+	children = e.withFootnoteMarker(node, e.withPseudoBoxes(node, children))
 
 	if chkWidget {
 		curY = applyCheckboxAutoSize(e, *style, boxNode, curY)

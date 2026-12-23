@@ -37,7 +37,9 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	tableBox.children = make([]*box, 0, len(placed)+1)
 
 	fixedTable := style.fragmentation().TableLayout == positionFixed
-	colW, colMin, colPct, colAbs, cellData := e.measureTableColumns(placed, nCols, fixedTable)
+	sides := e.collapsedColumnEdges(tableBox, placed, len(rows), nCols)
+	tableBox.borderShiftX = sides.outerLeft
+	colW, colMin, colPct, colAbs, cellData := e.measureTableColumns(placed, nCols, fixedTable, sides)
 	if e.checkContext() {
 		return tableBox
 	}
@@ -60,7 +62,8 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 
 	chrome := spacingH*float64(nCols+1) +
 		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width) +
-		e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight)
+		e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
+		sides.outerLeft + sides.outerRight
 
 	tableHint := e.tableWidthHint(style, availW)
 	margL, margR := e.scalePt(style.MarginLeft), e.scalePt(style.MarginRight)
@@ -86,7 +89,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	case nCols == 0:
 		gridHint = chrome
 	default:
-		e.autoTableWidths(placed, cellData, colW, colMin, gridAvail-chrome)
+		e.autoTableWidths(cellData, colW, colMin, gridAvail-chrome)
 	}
 
 	colW, gridW := sizeTableColumns(tableColumnEnv{
@@ -127,7 +130,7 @@ func (e *engine) layoutTableGrid(
 	tableBox *box, style ResolvedStyle, rows [][]*html.Node, cellData [][]*box,
 	colW []float64, spacingH, spacingV float64, nCols int, posX, tableY float64,
 ) {
-	padL := e.scalePt(style.PaddingLeft) + e.scalePt(style.borders().BorderLeft.Width)
+	padL := e.scalePt(style.PaddingLeft) + e.scalePt(style.borders().BorderLeft.Width) + tableBox.borderShiftX
 	rowHeights, rowTops, curY := e.measureTableRows(
 		tableBox, rows, cellData, colW, spacingH, spacingV, nCols, posX, tableY, padL,
 	)
@@ -602,7 +605,7 @@ func markRowspanCoverage(occupied [][]int, rowI, cidx, cstate, rowS, nRows int) 
 // cells contribute their content width evenly across the spanned columns
 // (min floor per col). Returns column hints and the per-row cell boxes.
 func (e *engine) measureTableColumns(
-	placed []tcell, nCols int, fixedTable bool,
+	placed []tcell, nCols int, fixedTable bool, sides colEdges,
 ) ([]float64, []float64, []float64, []float64, [][]*box) {
 	colW := make([]float64, nCols)   // preferred = max-content
 	colMin := make([]float64, nCols) // shrink floor = min-content
@@ -641,6 +644,7 @@ func (e *engine) measureTableColumns(
 
 		cell := e.buildCell(page.node, page.col, page.cSpan)
 		cell.row, cell.rowSpan = page.row, page.rSpan
+		e.shareCellSideBorders(cell, sides)
 		cellData[page.row] = append(cellData[page.row], cell)
 		cstate := e.styleVal(page.node)
 		allowHint := !fixedTable || page.row == 0
@@ -731,7 +735,9 @@ func (e *engine) measureTableRows(
 	nRows := len(cellData)
 	rowHeights := make([]float64, nRows)
 	rowTops := make([]float64, nRows)
-	curY := e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV
+	edges := e.collapsedRowEdges(tableBox, cellData, nRows, len(colW))
+	curY := e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV +
+		edges.outerTop
 	// Measure each cell at its final column width; row height from single-row
 	// cells first. Rowspan cells enlarge the spanned rows afterward.
 	// Rows with no local cells (rowspan holes) or only ink-less cells stay at
@@ -745,7 +751,7 @@ func (e *engine) measureTableRows(
 		}
 
 		rowTops[rowIdx] = posY + curY
-		rowH := e.measureRowCells(tableBox, cells, rowIdx, colW, spacingH, nCols, posX, padL, rowTops)
+		rowH := e.measureRowCells(tableBox, cells, rowIdx, colW, spacingH, nCols, posX, padL, rowTops, edges)
 		// Collapse rows whose cells have no ink (only padding/borders of empty
 		// th/td). Keep a hairline only when the row has cells that paint
 		// borders in separate-border mode and measured some chrome — pure
@@ -768,7 +774,8 @@ func (e *engine) measureTableRows(
 	e.growRowsToTableHeight(tableBox.style, rows, cellData, rowHeights, spacingV)
 
 	// Recompute tops and assign final cell heights after rowspan growth.
-	curY = e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV
+	curY = e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV +
+		edges.outerTop
 	for rowIdx := range rowHeights {
 		rowTops[rowIdx] = posY + curY
 		curY += rowHeights[rowIdx] + spacingV
@@ -776,14 +783,14 @@ func (e *engine) measureTableRows(
 
 	assignFinalCellHeights(tableBox, nRows, rowHeights, rowTops, spacingV)
 
-	return rowHeights, rowTops, curY
+	return rowHeights, rowTops, curY + edges.outerBottom
 }
 
 // measureRowCells sizes and measures the cells of one row at their final
 // column widths, returning the row height (single-row cells only).
 func (e *engine) measureRowCells(
 	tableBox *box, cells []*box, rowIdx int, colW []float64,
-	spacing float64, nCols int, posX, padL float64, rowTops []float64,
+	spacing float64, nCols int, posX, padL float64, rowTops []float64, edges rowEdges,
 ) float64 {
 	rowH := 0.0
 
@@ -807,6 +814,7 @@ func (e *engine) measureRowCells(
 
 		cell.y = rowTops[rowIdx]
 		e.measureCellHeight(cell, cellW)
+		e.shareCellBorders(cell, edges)
 
 		if cell.rowSpan == 1 && cell.contentH > rowH {
 			rowH = cell.contentH
@@ -1269,9 +1277,9 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	// outer measure pass; restoring false mid-measure leaked ops at wrong
 	// positions (fixture-10 nested table borders/text).
 	if isVerticalWritingMode(boxNode.style.positioning().WritingMode) {
-		boxNode.contentH = e.layoutVerticalCell(boxNode, width)
+		boxNode.contentH = e.layoutVerticalCell(boxNode, width-boxNode.borderExtraX)
 	} else {
-		boxNode.contentH = e.layoutCell(boxNode.node, boxNode.style, width)
+		boxNode.contentH = e.layoutCell(boxNode.node, boxNode.style, width-boxNode.borderExtraX)
 	}
 
 	e.noEmit = was
@@ -1299,7 +1307,8 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 
 	contentStart := len(e.ops)
 	curX, contentW := e.contentBox(cell.x, cell.w, &sty)
-	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
+	curX, contentW = curX+cell.borderShiftX, contentW-cell.borderExtraX
+	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width) + cell.borderShift
 	curY = cellVerticalAlignOffset(cell, curY)
 	// flowChildren advances cy; cell content is rooted at absolute canvas y
 	// (pass y=0, contentX=cx, cy=content top) so floats pack inside the cell
@@ -1312,7 +1321,16 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 
 	enclose := e.pushBFCFloats(sty, curX, contentW)
 	previousCB := e.setCellVerticalLimit(&sty)
+	// A row that fits a page moves to the next page whole, so columns inside it
+	// must not also break at the page edges of the unpaginated canvas.
+	wholeRow := cell.height <= e.opts.Height
+	if wholeRow {
+		e.inFlowStrip++
+	}
 	_ = e.flowChildren(cell, e.kids(cell.node), sty, contentW, curX, 0, curY)
+	if wholeRow {
+		e.inFlowStrip--
+	}
 	e.flowCB = previousCB
 
 	if enclose && e.bfcFloats != nil {

@@ -33,7 +33,7 @@ func (e *engine) buildPrimaryFaceRun(cssSheet string, sty *ResolvedStyle, primar
 		return primaryFaceRunValue(cssSheet, primary, width, painted)
 	}
 
-	width := e.primaryRunWidth(primary, paintText, sty, size)
+	width := e.joinedAwareRunWidth(primary, paintText, sty, size)
 
 	// The loop width equals the cached measure semantics only when the reuse
 	// gate holds; then the fallback result is worth storing for the next

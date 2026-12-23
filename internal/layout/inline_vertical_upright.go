@@ -374,8 +374,23 @@ func ExpandUprightOp(op Op) []Op {
 		part.opExtra.UprightText, part.opExtra.TextTransform = false, ""
 		part.RotateDeg, part.LetterSpacing = 0, 0
 		part.Text, part.X, part.Y, part.W = glyph.Text, glyph.X, glyph.Y, glyph.W
+		// Gradient rectangles are relative to the run, so they keep their
+		// place on the page when the glyph moves.
+		part.opExtra.TextFill = part.opExtra.TextFill.movedBy(op.X-glyph.X, op.Y-glyph.Y)
+		part.opExtra.TextStrokeFill = part.opExtra.TextStrokeFill.movedBy(op.X-glyph.X, op.Y-glyph.Y)
 		out[i] = part
 	}
 
 	return out
+}
+
+func (fill *TextFill) movedBy(dx, dy float64) *TextFill {
+	if fill == nil {
+		return nil
+	}
+
+	moved := *fill
+	moved.X, moved.Y = moved.X+dx, moved.Y+dy
+
+	return &moved
 }

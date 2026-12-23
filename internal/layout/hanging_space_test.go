@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,5 +32,54 @@ func TestTrailingSpaceDoesNotWrapAWord(t *testing.T) {
 				t.Fatalf("words per line = %v, want [6 6]", counts)
 			}
 		})
+	}
+}
+
+func lineWordCounts(res *Result) []int {
+	var counts []int
+
+	for _, op := range res.Ops {
+		if op.Kind == OpText {
+			counts = append(counts, len(strings.Fields(op.Text)))
+		}
+	}
+
+	return counts
+}
+
+// Right-to-left words paint one op each, so words are counted per baseline.
+// Chrome 143 sets six of these words in 164px of DejaVu Sans 14px (161.59px
+// with five spaces, 166.04px with six).
+func TestRightToLeftLineStartSpaceDoesNotWrapAWord(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<body style="margin:0;font:14px 'DejaVu Sans'">`+
+		`<div style="direction:rtl;width:164px">`+strings.Repeat("אבג ", 11)+`אבג</div>`)
+
+	lines := map[float64]int{}
+
+	for _, op := range res.Ops {
+		if op.Kind == OpText {
+			lines[op.Y] += len(strings.Fields(op.Text))
+		}
+	}
+
+	if got := slices.Collect(maps.Values(lines)); !slices.Equal(got, []int{6, 6}) {
+		t.Fatalf("words per line = %v, want [6 6]", got)
+	}
+}
+
+// The last word's space does not count against a wrap-inside: avoid group
+// either: six words (182.47px, 186.92px with the space) move to the next line
+// whole, as Chrome 143 moves a white-space:nowrap span of them.
+func TestTrailingSpaceDoesNotSplitAvoidGroup(t *testing.T) {
+	t.Parallel()
+
+	res := layoutHTML(t, `<body style="margin:0;font:14px 'DejaVu Sans'">`+
+		`<div style="width:186px">b00 <span style="wrap-inside:avoid">`+strings.Repeat("b00 ", 6)+
+		`</span>b00</div>`)
+
+	if got := lineWordCounts(res); len(got) != 3 || got[0] != 1 || got[1] != 6 || got[2] != 1 {
+		t.Fatalf("words per line = %v, want [1 6 1]", got)
 	}
 }

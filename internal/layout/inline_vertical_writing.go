@@ -103,6 +103,10 @@ func rotatedBaselineX(style *ResolvedStyle, left, width, fromOver float64) float
 // runRotation is the quarter turn of a run's op. An upright column run keeps
 // the turn of its column, whatever text-orientation says about its glyphs.
 func runRotation(item *inlineItem, text string) float32 {
+	if item.combine {
+		return 0
+	}
+
 	if item.standing {
 		return float32(writingModeRotate(writingModeVerticalRL))
 	}
