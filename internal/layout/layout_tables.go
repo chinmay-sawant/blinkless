@@ -27,6 +27,13 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	}
 
 	placed, nCols := placeTableCells(rows, footStart)
+	// A right-to-left table starts its columns at the right. Mirroring the grid
+	// positions here keeps widths, spans and collapsed borders in visual order.
+	if style.positioning().Direction == cssDirectionRTL {
+		for i := range placed {
+			placed[i].col = nCols - placed[i].col - placed[i].cSpan
+		}
+	}
 	// A table of spacer rows alone has no columns but still has their height.
 	if nCols == 0 && !slices.ContainsFunc(rows, isSpacerRow) {
 		return tableBox

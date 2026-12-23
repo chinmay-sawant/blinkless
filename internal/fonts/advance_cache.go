@@ -68,6 +68,13 @@ func (f *Font) advanceUnitsUncached(runeValue rune) float64 {
 	}
 
 	g := f.GlyphID(runeValue)
+	if g == 0 && runeValue > maxLatin1Code {
+		// The PDF writer shows '?' for a character no face covers, so
+		// measure what it paints: .notdef is narrower and lines would
+		// overrun their box.
+		g = f.GlyphID('?')
+	}
+
 	if int(g) >= len(f.advance) {
 		return float64(f.advance[0])
 	}

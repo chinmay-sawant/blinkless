@@ -393,7 +393,12 @@ func (e *engine) layoutInlineFloatsGeneric(
 			}
 
 			if indent != 0 {
-				lineX += indent
+				// The indent is on the start side, which is the right in a
+				// right-to-left block.
+				if boxNode.style.positioning().Direction != cssDirectionRTL {
+					lineX += indent
+				}
+
 				lineW -= indent
 
 				if lineW < 0 {

@@ -1095,7 +1095,7 @@ func borderShorthandValueAccepted(value string) bool {
 
 func borderTokenRecognized(token string) bool {
 	switch token {
-	case solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble, cssDisplayNone, overflowHidden,
+	case solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble, ruleStyleInset, ruleStyleOutset, cssDisplayNone, overflowHidden,
 		thinKeyword, mediumKeyword, thickKeyword:
 		return true
 	}
@@ -1130,7 +1130,7 @@ func borderWidthValueAccepted(value string) bool {
 // and hidden (hidden degrades to none).
 func borderStyleValueAccepted(value string) bool {
 	return keywordIn(strings.ToLower(strings.TrimSpace(value)),
-		solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble, cssDisplayNone, overflowHidden)
+		solidKeyword, borderStyleDashed, borderStyleDotted, borderStyleDouble, ruleStyleInset, ruleStyleOutset, cssDisplayNone, overflowHidden)
 }
 
 // outlineStyleValueAccepted mirrors parseOutlineStyle.

@@ -891,13 +891,14 @@ func TestHRElement(t *testing.T) {
 
 	res := layoutHTML(t, `<html><body><p>a</p><hr><p>b</p></body></html>`)
 
-	fills := opsOfKind(res, OpFillRect)
-	if len(fills) != 1 {
-		t.Fatalf("hr fills = %+v", fills)
+	// The rule is an empty block's four borders; the first is its top edge.
+	lines := opsOfKind(res, OpLine)
+	if len(lines) != 4 {
+		t.Fatalf("hr lines = %+v", lines)
 	}
 
-	if !near(fills[0].W, testViewport-12) {
-		t.Errorf("hr width = %v, want %v (viewport minus body margins)", fills[0].W, testViewport-12)
+	if !near(lines[0].W, testViewport-12) {
+		t.Errorf("hr width = %v, want %v (viewport minus body margins)", lines[0].W, testViewport-12)
 	}
 }
 
