@@ -109,17 +109,25 @@ func (e *engine) splitBidiUnits(line []inlineItem) []bidiUnit {
 	return units
 }
 
-// bidiParts cuts a text item into leading punctuation, word, trailing
-// punctuation and trailing space. Items that paint a box stay whole.
+// bidiParts cuts a text item into leading space, leading punctuation, word,
+// trailing punctuation and trailing space. Items that paint a box stay whole.
 func bidiParts(item *inlineItem) []string {
 	if staysWhole(item) {
 		return nil
 	}
 
 	body := strings.TrimRight(item.text, " \t")
-	core := strings.TrimLeftFunc(body, unicode.IsPunct)
+	text := body
+	// Forced text is reversed here, which moves its spaces on its own.
+	if !item.bidiForced {
+		text = strings.TrimLeft(body, " \t")
+	}
+
+	core := strings.TrimLeftFunc(text, unicode.IsPunct)
 	word := strings.TrimRightFunc(core, unicode.IsPunct)
-	parts := []string{body[:len(body)-len(core)], word, core[len(word):], item.text[len(body):]}
+	parts := []string{
+		body[:len(body)-len(text)], text[:len(text)-len(core)], word, core[len(word):], item.text[len(body):],
+	}
 
 	return slices.DeleteFunc(parts, func(part string) bool { return part == "" })
 }
@@ -148,6 +156,11 @@ func resolveBidiLevels(units []bidiUnit, mark rune, rtl bool) bool {
 
 	for i := range units {
 		piece := units[i].item.text
+		// Only a left-to-right override has placed text before this point.
+		if units[i].item.visualRTL {
+			piece = strings.Repeat("a", utf8.RuneCountInString(piece))
+		}
+
 		if units[i].item.bidiForced {
 			// An override makes every character strong right-to-left.
 			piece = strings.Repeat("\u05d0", utf8.RuneCountInString(piece))
@@ -251,12 +264,12 @@ func joinBidiUnits(units []bidiUnit) []inlineItem {
 
 	for i := range units {
 		item := units[i].item
-		item.visualRTL = units[i].level%2 == 1
-		if item.visualRTL {
+		if units[i].level%2 == 1 {
+			item.visualRTL = true
 			mirrorRTLPiece(&item)
 		}
 
-		if last := len(out) - 1; last >= 0 && isSpacePiece(&item) && out[last].text != "" && !out[last].img {
+		if last := len(out) - 1; last >= 0 && isSpacePiece(&item) && out[last].text != "" && !out[last].img && !paintsBox(&out[last]) {
 			out[last].text += item.text
 			out[last].w += item.w
 			out[last].marginR += item.marginL + item.marginR
@@ -278,6 +291,12 @@ var mirroredSymbols = strings.NewReplacer("<", ">", ">", "<", "\u00ab", "\u00bb"
 // brackets (UAX #9 rule L4). Text with Hebrew or Arabic letters is left to the
 // shaper, which does both. Latin letters and digits only turn under an override.
 func mirrorRTLPiece(item *inlineItem) {
+	if item.chrome && !item.bidiForced {
+		// A boxed item stays whole, so its space moves to the other side here.
+		body := strings.TrimRight(item.text, " \t")
+		item.text = item.text[len(body):] + body
+	}
+
 	if item.img || item.bidiScoped && !item.bidiForced || strings.ContainsFunc(item.text, isStrongRTLLetter) {
 		return
 	}
@@ -291,6 +310,19 @@ func mirrorRTLPiece(item *inlineItem) {
 
 func isLetterOrDigit(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// paintsBox reports an inline item with a visible box, which must not swallow a
+// neighboring space.
+func paintsBox(item *inlineItem) bool {
+	if !item.chrome || item.style == nil {
+		return false
+	}
+
+	borders := item.style.borders()
+
+	return item.style.PaddingLeft+item.style.PaddingRight+borders.BorderLeft.Width+borders.BorderRight.Width > 0 ||
+		item.style.BGColor[3] > 0 || item.style.background().BackgroundImage != ""
 }
 
 func isSpacePiece(item *inlineItem) bool {

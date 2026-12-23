@@ -10,6 +10,7 @@ and are not listed here.
 ## Unreleased
 
 ### Fixed
+- `text-box` trims only a block's first and last lines when `<br>` splits it, an `ltr` `bidi-override` keeps Hebrew and Arabic in logical order, padded right-to-left spans keep their spacing, and `PrintBox` carries the right border width.
 - `text-align: start` and `end` follow `direction`, `text-justify: inter-character` works along vertical columns, and an explicit cell width in a collapsed table no longer counts both full borders.
 - Brackets are mirrored in right-to-left text. `unicode-bidi: bidi-override`
   under `direction: rtl` now breaks lines in logical order and reverses the

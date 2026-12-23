@@ -27,7 +27,7 @@ func (e *engine) collectInline(nodes []*html.Node, out *[]inlineItem, blockStyle
 	// finished line (bidi_line.go). Only a block-level override, which also
 	// reverses Latin text, marks the collected run here.
 	if blockStyle != nil && isOverrideBidi(blockStyle.inlineText().UnicodeBidi) {
-		applyBidiScope(blockStyle, *out, start)
+		e.applyBidiScope(blockStyle, *out, start)
 	}
 }
 
@@ -154,7 +154,7 @@ func isScopedBidi(mode string) bool {
 // reverse their own strong-RTL runs under direction:rtl; plaintext ignores
 // direction and uses the strong-RTL content heuristic (first-strong subset).
 // All scoped items are marked so the document heuristic leaves them alone.
-func applyBidiScope(sty *ResolvedStyle, items []inlineItem, start int) {
+func (e *engine) applyBidiScope(sty *ResolvedStyle, items []inlineItem, start int) {
 	if sty == nil || !isScopedBidi(sty.inlineText().UnicodeBidi) || start >= len(items) {
 		return
 	}
@@ -164,12 +164,15 @@ func applyBidiScope(sty *ResolvedStyle, items []inlineItem, start int) {
 
 	// A right-to-left override only marks its text here; reorderBidiLine
 	// reverses each finished line, so lines still break in logical order.
-	if reverses && isOverrideBidi(mode) {
+	switch {
+	case reverses && isOverrideBidi(mode):
 		for idx := start; idx < len(items); idx++ {
 			items[idx].bidiForced = items[idx].bidiForced || !items[idx].bidiScoped
 		}
-	} else if reverses {
+	case reverses:
 		reverseInlineRange(items, start)
+	case isOverrideBidi(mode):
+		e.forceLTRItems(sty, items[start:])
 	}
 
 	for idx := start; idx < len(items); idx++ {
@@ -917,7 +920,7 @@ func (e *engine) collectInlineSpanPtr(node *html.Node, sty *ResolvedStyle, out *
 
 	// The element's own unicode-bidi value orders the items it collected,
 	// including text in nested elements that declare no scope of their own.
-	applyBidiScope(sty, *out, before)
+	e.applyBidiScope(sty, *out, before)
 }
 
 // inlineBlockAvail returns the containing-block width used to lay out an

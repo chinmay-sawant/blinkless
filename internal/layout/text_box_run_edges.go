@@ -1,0 +1,45 @@
+package layout
+
+import (
+	"slices"
+
+	"github.com/chinmay-sawant/blinkless/internal/html"
+)
+
+// runEdges reports whether a block has other content before or after one of its
+// inline runs. <br> is a block in the UA sheet, so it splits a block's lines
+// into several runs, and text-box-trim must only touch the block's own first
+// and last lines. The zero value is a run that is the whole block.
+type runEdges struct {
+	hasBefore, hasAfter bool
+}
+
+func (e *engine) inlineRunEdges(parent *box, run []*html.Node) runEdges {
+	if parent == nil || parent.node == nil || len(run) == 0 {
+		return runEdges{}
+	}
+
+	children := parent.node.Children
+	first := slices.Index(children, run[0])
+	last := slices.Index(children, run[len(run)-1])
+
+	if first < 0 || last < 0 {
+		return runEdges{}
+	}
+
+	return runEdges{
+		hasBefore: slices.ContainsFunc(children[:first], e.makesBlockContent),
+		hasAfter:  slices.ContainsFunc(children[last+1:], e.makesBlockContent),
+	}
+}
+
+// makesBlockContent reports whether node puts in-flow content in its block. A
+// bare <br> only ends a line, so it does not count.
+func (e *engine) makesBlockContent(node *html.Node) bool {
+	style := e.stylePtr(node)
+	if node.Name == cssTagBR || isSkippableFlowNode(node, style) {
+		return false
+	}
+
+	return !isOutOfFlowNode(node, style) && !isFlowFloat(node, style)
+}

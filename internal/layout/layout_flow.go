@@ -705,7 +705,10 @@ func (e *engine) layoutInlineRun(
 		lineY := posY + curY + prevBottom.sum()
 		mark := len(e.inlineAbs.found)
 		e.inlineAbs.depth++
+		outer := e.inlineAbs.edges
+		e.inlineAbs.edges = e.inlineRunEdges(parent, run)
 		h := e.layoutInlineFloats(parent, run, contentW, contentX, lineY, floats)
+		e.inlineAbs.edges = outer
 		e.inlineAbs.depth--
 
 		runY := posY + curY

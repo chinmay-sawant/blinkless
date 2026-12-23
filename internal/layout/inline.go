@@ -87,8 +87,9 @@ type inlineItem struct {
 	// bidiForced marks text under a right-to-left override: it stays in
 	// logical order until its line is reordered.
 	bidiForced bool
-	// visualRTL marks a right-to-left piece already placed in visual order.
-	// Its text stays logical for shaping, so it must not merge with a neighbor.
+	// visualRTL marks a piece already in its final form for the shaper: a
+	// right-to-left piece placed in visual order, or text turned for a
+	// left-to-right override. It must not merge with a neighbor.
 	visualRTL bool
 	imgRef    *imageRef
 	// svgBox is the retained box of an inline-level <svg>. The line that
@@ -1093,7 +1094,8 @@ func (e *engine) emitLine(
 		line = e.coalesceTextItems(line)
 	}
 
-	trimStart, trimEnd := textBoxTrimFlags(blockStyle, firstLine, lastLine)
+	trimStart, trimEnd := textBoxTrimFlags(blockStyle,
+		firstLine && !e.inlineAbs.edges.hasBefore, lastLine && !e.inlineAbs.edges.hasAfter)
 	lineH, baseline := e.lineMetrics(line, lineY, blockStyle, trimStart, trimEnd)
 
 	totalW := 0.0

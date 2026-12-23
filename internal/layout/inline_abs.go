@@ -17,6 +17,7 @@ type inlineMarks struct {
 // inline content.
 type inlineAbsState struct {
 	depth   int          // inline runs being laid out
+	edges   runEdges     // where the current run sits in its block
 	found   []*html.Node // out-of-flow boxes of those runs, in document order
 	statics map[*html.Node]inlinePoint
 	rects   map[*html.Node]clipRect   // fragments of positioned inline boxes
