@@ -400,6 +400,12 @@
       "implementation_scope": "blinkless+ownframe"
     },
     {
+      "name": "appearance",
+      "status": "implemented",
+      "values": "none | auto | base | base-select | \u003ccompat-auto\u003e | \u003ccompat-special\u003e",
+      "note": "Whether a form control draws its native look (none | auto | base | base-select | the legacy compat keywords). Does not inherit. The engine checks the value, normalizes it, and e..."
+    },
+    {
       "name": "aspect-ratio",
       "status": "implemented",
       "values": "auto || \u003cratio\u003e"
@@ -1101,6 +1107,12 @@
       "note": "Auto carets blink every 500ms and a manual caret stays solid in the blinkless-all host. The engine stores the value and exports it as Box.Declared; the behavior lives in the Own..."
     },
     {
+      "name": "caret-color",
+      "status": "implemented",
+      "values": "auto | \u003ccolor\u003e [auto | \u003ccolor\u003e]?",
+      "note": "The text caret color of an editable box (auto, one color, or a color pair). Inherits. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none..."
+    },
+    {
       "name": "caret-shape",
       "status": "implemented",
       "values": "auto | bar | block | underscore",
@@ -1580,6 +1592,12 @@
       "status": "implemented",
       "values": "\u003curl\u003e \u003cdecibel\u003e? | none",
       "note": "Parsed, normalized, shorthand-expanded, inherited per CSS Speech Level 1, and exported on Box.Declared for hosts; showcased on the speech tab in ownframe/examples/blinkless-all."
+    },
+    {
+      "name": "cursor",
+      "status": "implemented",
+      "values": "[ [\u003curi\u003e ,]* [ auto | crosshair | default | pointer | move | e-resize | ne-resize | nw-resize | n-resize | se-resize | sw-resize | s-resize | w-resize | text | wait | help | progress ] ] | inherit",
+      "note": "The pointer shape over the box: an optional list of url() or image-set() images with a hotspot, then a keyword. Inherits. The engine checks the value, normalizes it, and exports..."
     },
     {
       "name": "cx",
@@ -2877,6 +2895,12 @@
       "values": "\u003cpadding-width\u003e | inherit"
     },
     {
+      "name": "page",
+      "status": "implemented",
+      "values": "auto | \u003ccustom-ident\u003e",
+      "note": "Engine returns a continuous display list with no paged renderer. The used page name is resolved, inherited and exported as the pagination box PageName; the paged host picks the ..."
+    },
+    {
       "name": "paint-order",
       "status": "implemented",
       "values": "normal | [ fill || stroke || markers ]",
@@ -2930,6 +2954,12 @@
       "name": "place-self",
       "status": "implemented",
       "values": "\u003c'align-self'\u003e \u003c'justify-self'\u003e?"
+    },
+    {
+      "name": "pointer-events",
+      "status": "implemented",
+      "values": "auto | bounding-box | visiblePainted | visibleFill | visibleStroke | visible | painted | fill | stroke | all | none",
+      "note": "Whether the box is a pointer target (auto | none | the SVG keywords | bounding-box). Inherits. The engine checks the value, normalizes it, and exports it as Box.Declared; appear..."
     },
     {
       "name": "pointer-timeline",
@@ -3022,6 +3052,12 @@
       "status": "implemented",
       "values": "auto | break",
       "note": "One canvas: the engine returns one display list and never allocates Result.Pages, so region-fragment slices a region chain at op granularity and is not page fragmentation (a non..."
+    },
+    {
+      "name": "resize",
+      "status": "implemented",
+      "values": "none | both | horizontal | vertical | block | inline",
+      "note": "Whether the user can resize the box, and along which axis. Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Declared; appearance:none (or -web..."
     },
     {
       "name": "rest",
@@ -3935,6 +3971,12 @@
       "values": "\u003clength\u003e | \u003cpercentage\u003e | auto | inherit"
     },
     {
+      "name": "touch-action",
+      "status": "implemented",
+      "values": "auto | none | [ [ pan-x | pan-left | pan-right ] || [ pan-y | pan-up | pan-down ] || pinch-zoom ] | manipulation",
+      "note": "Which touch gestures the box handles (auto | none | manipulation | pan-* and pinch-zoom). Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Dec..."
+    },
+    {
       "name": "transform",
       "status": "implemented",
       "values": "none | \u003ctransform-list\u003e"
@@ -4008,6 +4050,12 @@
       "name": "unicode-bidi",
       "status": "implemented",
       "values": "normal | embed | bidi-override | inherit"
+    },
+    {
+      "name": "user-select",
+      "status": "implemented",
+      "values": "auto | text | none | contain | all",
+      "note": "Whether the user can select the box's text (auto | text | none | contain | all). Does not inherit. The engine checks the value, normalizes it, and exports it as Box.Declared; ap..."
     },
     {
       "name": "vector-effect",
@@ -4211,7 +4259,7 @@
     {
       "name": "writing-mode",
       "status": "implemented",
-      "values": "horizontal-tb | vertical-rl | vertical-lr | sideways-rl | sideways-lr"
+      "values": "horizontal-tb | vertical-rl | vertical-lr"
     },
     {
       "name": "x",

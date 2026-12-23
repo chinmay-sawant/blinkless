@@ -50,7 +50,9 @@ collects the document's style elements and the extra sheets in `Options.Extra`
 points (`ViewportWidthPt`, `ViewportHeightPt`), the media type (`Media`:
 `"screen"` or `"print"`, empty means screen), extra sheets, the focused,
 hovered, and pressed element ids, and host controls (`BaseURL`, `Fetch`,
-`FontPaths`, `RestrictNetwork`, and `PageBoxViewport`; `css/css.go:89-127`).
+`FontPaths`, `RestrictNetwork`, `Log`, and `PageBoxViewport`;
+`css/css.go:89-138`). `css.DecodeWOFF2` decodes WOFF2 bytes into TrueType SFNT
+bytes (`css/woff2.go:9`).
 `Apply` rejects a nil context, a nil document, a non-positive size, and an
 unknown media type (`css/css.go:146-166`); the errors are `css.ErrNilContext`,
 `css.ErrNilDocument`, `css.ErrBadSize`, and `css.ErrBadMedia`
@@ -75,9 +77,13 @@ between `Apply` and `Relayout`; a source or theme change needs a fresh
 `layout.DisplayList(ctx, doc) (*layout.Display, error)` lays the styled
 document out and returns the display list (`layout/displaylist.go`).
 `layout.DisplayListOptions(ctx, doc, options)` adds `Images`, `RetainState`,
-`CullWindow`, `Zoom`, `NormalLineHeightRatio`, `NoBackground`, and
-`IncludePagination` (`layout/layout.go:178-227`). `layout.Options.RetainState`
-keeps the placement an element patch needs; it is off by default.
+`CullWindow`, `Zoom`, `NormalLineHeightRatio`, `NoBackground`,
+`IncludePagination`, `SkipBoxes`, `PaginationVisitor`, `HostFilters`,
+`InsideBorders`, and `KeepProjection` (`layout/layout.go:178-255`).
+`layout.Options.RetainState` keeps the placement an element patch needs; it is
+off by default. `layout.UprightGlyphs`, `layout.UprightCells`, and
+`(*Display).ExpandUprightText` place or expand upright vertical text runs
+(`layout/upright.go:16-37`).
 
 A print layout is fitted to the canvas width: when the laid-out content draws
 past it, the document is re-laid out at `width/contentWidth`, the print

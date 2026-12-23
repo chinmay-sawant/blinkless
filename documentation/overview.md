@@ -2,7 +2,7 @@
 
 blinkless is a pure-Go HTML and CSS layout engine. It returns a drawing list. It does not write PDF files, it does not encode a page bitmap, and it does not start a browser.
 
-The module path is `github.com/chinmay-sawant/blinkless`. Direct dependencies are `go-text/typesetting` (glyph positioning) and `tdewolff/canvas` (SVG images). Default builds use `CGO_ENABLED=0`.
+The module path is `github.com/chinmay-sawant/blinkless`. Direct dependencies are `go-text/typesetting` (glyph positioning), `tdewolff/canvas` (SVG images), and `golang.org/x/text` (Unicode bidi line reordering). Default builds use `CGO_ENABLED=0`.
 
 ## Pipeline
 
@@ -15,7 +15,7 @@ HTML + CSS
 
 `layout.DisplayList` returns the drawing list. Each operation is a filled or stroked rectangle, a line, a text run, an image, a link target, a list marker, or collapsed table border segments. Coordinates are canvas points, y down. The engine does not encode that list as a page PNG or JPEG.
 
-`v0.2.0` is the current release (minimum Go `1.26.12`). It adds opt-in pagination exports for PDF backends (`layout.Options.IncludePagination`, `Display.Pagination`, `Display.AnchorVisible`, `html.Document.Title`/`Lang`, `css.Document.PageRules`), public host options (`css.Options.BaseURL`/`Fetch`/`FontPaths`/`RestrictNetwork`, `layout.Options.Zoom`/`NoBackground`), spring-motion APIs (`Box.Margin`/`Padding`, `layout.RelayoutElementsWithOverrides`, `Op.SetTextFillTint`/`TextFillTint`), hostile-input hardening (blocking `file:` subresources from `http(s)` bases and dropping the loader cookie jar), and allocation fixes. The output is still the drawing list. Resource caps still apply: a stylesheet over 32 MiB is rejected, element nesting stops at 1024, `html.Parse` and `markup.Parse` reject a source over 64 MiB (`html.ParseWithLimit` takes another bound), and SVG text is removed before raster. Details are in `CHANGELOG.md`.
+`v0.2.2` is the current release (minimum Go `1.26.12`). Since `v0.2.0`, it adds the 785/785 implemented CSS catalog, `SkipBoxes` and `PaginationVisitor` memory options, faster selector parsing, WOFF2 `@font-face` decoding (including CFF/OTTO outlines, `data:` URLs, `http(s)` sources, and `css.DecodeWOFF2`), real `::before`/`::after` boxes, UAX #9 Unicode bidi and RTL layout, CSS footnotes, vertical/CJK text with `vert` forms and `sideways-rl`/`sideways-lr`, multi-column fragmentation, Chrome-aligned table defaults and margin collapsing, stylesheet URL resolution and `var()` URL hardening, and host painter options (`css.Options.Log`, `layout.Options.HostFilters`, `InsideBorders`, `KeepProjection`). The output is still the drawing list. Resource caps still apply: a stylesheet over 32 MiB is rejected, element nesting stops at 1024, `html.Parse` and `markup.Parse` reject a source over 64 MiB (`html.ParseWithLimit` takes another bound), decoded `@font-face` bytes cap at 128 MiB per document, and SVG text is removed before raster. Details are in `CHANGELOG.md`.
 
 An image operation keeps the source bytes. When orientation or a clip cannot stay in those bytes, that one operation is re-encoded as a PNG. That bitmap fallback is part of the list. It is not a picture of the page.
 

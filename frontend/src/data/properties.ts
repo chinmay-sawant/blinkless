@@ -6,9 +6,9 @@ export interface ComparisonDimension {
 }
 
 export const ENGINE_STATS = {
-  version: 'v0.2.0',
+  version: 'v0.2.2',
   modulePath: 'github.com/chinmay-sawant/blinkless',
-  directDependencies: 2,
+  directDependencies: 3,
   language: 'Go',
   outputFormat: 'layout.DisplayList',
 };
@@ -53,8 +53,8 @@ export const BLINK_COMPARISONS: ComparisonDimension[] = [
   {
     title: 'Direct Dependencies',
     blink: 'Hundreds of third-party submodules (V8, Skia, ICU, HarfBuzz, BoringSSL, libxml, libjpeg).',
-    blinkless: 'Two direct modules: go-text/typesetting and tdewolff/canvas.',
-    advantage: 'Two direct modules.',
+    blinkless: 'Three direct modules: go-text/typesetting, tdewolff/canvas, and golang.org/x/text.',
+    advantage: 'Three direct modules.',
   },
   {
     title: 'Security Attack Surface',

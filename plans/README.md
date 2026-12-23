@@ -35,3 +35,7 @@ v0.1.14 remaining unsupported CSS properties: [v0.1.14 checklists](v0.1.14/READM
 v0.1.15 release: [release notes](v0.1.15/PR/release-v0.1.15.md). It records the frontend version and catalog sync from PR #65 and the SVG test race fix from PR #66.
 
 v0.2.0 release: tag `v0.2.0` (2026-12-14), covering PRs #69, #70, #71, #72, #73, #75, and #76. Full release notes are recorded in `CHANGELOG.md` and on the GitHub Release for `v0.2.0`.
+
+v0.2.1 release: tag `v0.2.1` (2026-12-21), covering PRs #77 through #83 (7 UI properties completing 785/785 implemented catalog rows, `SkipBoxes` and `PaginationVisitor`, selector parser speedups, Lightning CSS benchmarks, `crispEdges`, adjacent `text-spacing-trim`, hairline gradients, triangle emphasis marks, and lazy batched ancestor text splicing). Recorded in `CHANGELOG.md` and on the GitHub Release for `v0.2.1`.
+
+v0.2.2 release: [release notes](v0.2.2/PR/release-v0.2.2.md) (2026-12-23), covering PRs #84 through #103 (WOFF2 with CFF/OTTO and network loading, `::before`/`::after` real boxes, UAX #9 bidi and RTL layout, CSS footnotes, vertical/CJK text and `vert` forms, multi-column splitting, table sizing and defaults, margin collapsing, form controls, `var()` URL hardening, and painter APIs).
