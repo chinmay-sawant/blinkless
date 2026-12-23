@@ -27,8 +27,11 @@ const (
 	maskBorderRepeatMaxTokens = 2
 	maskBorderSlashToken      = "/"
 	maskBorderFillKeyword     = "fill"
-	maskBorderInitialSlice    = "0"
-	maskBorderInitialOutset   = "0"
+	// webkitMaskBoxFill marks a -webkit-mask-box-image shorthand value. The
+	// control byte keeps CSS authors from writing it.
+	webkitMaskBoxFill       = "\x01fill"
+	maskBorderInitialSlice  = "0"
+	maskBorderInitialOutset = "0"
 )
 
 // MaskBorder is the resolved mask-border frame of one element group: the
@@ -90,6 +93,18 @@ func normalizeWebkitMaskBoxImageAlias(prop string) (string, bool) {
 	default:
 		return prop, false
 	}
+}
+
+// webkitMaskBoxImageValue marks a -webkit-mask-box-image shorthand so it keeps
+// the frame's center, as browsers do for the prefixed name only. The longhand
+// -webkit-mask-box-image-slice and mask-border need fill written.
+func webkitMaskBoxImageValue(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || cssWideKeyword(trimmed) {
+		return value
+	}
+
+	return webkitMaskBoxFill + " " + trimmed
 }
 
 // maskBorderEnabled reports whether a used mask-border source asks for a
@@ -687,6 +702,8 @@ type maskBorderShorthandParse struct {
 	modes    []string
 	section  int
 	fillSeen bool
+	// keepCenter is set for -webkit-mask-box-image, which always fills.
+	keepCenter bool
 }
 
 // parseMaskBorderShorthand reads the mask-border shorthand: an optional
@@ -821,6 +838,10 @@ func (parse *maskBorderShorthandParse) addToken(token string) bool {
 	switch {
 	case token == maskBorderSlashToken:
 		return parse.addSlash()
+	case token == webkitMaskBoxFill:
+		parse.keepCenter = true
+
+		return true
 	case strings.EqualFold(token, maskBorderFillKeyword):
 		return parse.addFill()
 	case maskBorderModeValueAccepted(token):
@@ -938,6 +959,9 @@ func (parse *maskBorderShorthandParse) resolve() (maskBorderShorthandValues, boo
 	values.repeat = maskBorderJoined(parse.repeats, values.repeat)
 	values.mode = maskBorderJoined(parse.modes, values.mode)
 	values.slice = maskBorderSliceValue(parse.slice, parse.fillSeen, values.slice)
+	if parse.keepCenter && !parse.fillSeen {
+		values.slice += " " + maskBorderFillKeyword
+	}
 
 	if !values.accepted() {
 		return parse.values, false

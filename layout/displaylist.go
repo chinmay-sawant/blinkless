@@ -408,9 +408,9 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 
 	// CSS perspective is resolved in Blinkless. The public list carries the
 	// resulting paths and text basis, leaving consumers with drawing geometry.
-	if options.IncludePagination {
+	if options.IncludePagination && !options.KeepProjection {
 		// Print backends take the baked affine flatten, not the projective quad.
-		ilayout.DropProjectiveTransforms(res.Ops, options.ProjectImages)
+		ilayout.DropProjectiveTransforms(res.Ops)
 	}
 
 	if err := ilayout.FinalizeDisplayOps(res.Ops); err != nil {

@@ -4,6 +4,10 @@ package layout
 // and remaps the value under the prefixed name. Other declarations pass through.
 func remapVendorDeclaration(prop, value string) (string, string) {
 	if effectiveProp := normalizeVendorPrefix(prop); effectiveProp != prop {
+		if prop == "-webkit-mask-box-image" {
+			return effectiveProp, webkitMaskBoxImageValue(value)
+		}
+
 		return effectiveProp, remapWebkitValue(prop, value)
 	}
 

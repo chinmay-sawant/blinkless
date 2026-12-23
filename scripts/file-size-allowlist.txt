@@ -9,7 +9,7 @@
 internal/html/html.go	2022
 internal/html/tree.go	2123
 internal/layout/anchor_position.go	2119
-internal/layout/flex.go	2309
+internal/layout/flex.go	2281
 internal/layout/inline_paint.go	2205
 internal/layout/layout.go	2530
 internal/layout/layout_svg.go	2068

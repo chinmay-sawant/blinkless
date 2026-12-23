@@ -570,11 +570,8 @@ func (e *engine) flexHypotheticalMainSize(item flexMeas, mainSize float64) float
 		size = minSize
 	}
 
-	if style := e.stylePtr(item.n); style.geometry().MaxWidth >= 0 {
-		maxSize := e.scalePt(style.geometry().MaxWidth)
-		if size > maxSize {
-			size = maxSize
-		}
+	if maxSize, ok := e.flexSpecifiedMaxWidth(e.stylePtr(item.n)); ok && size > maxSize {
+		size = maxSize
 	}
 
 	return size
@@ -849,26 +846,14 @@ func (e *engine) flexItemContentBaseWidth(
 // column auto-minimum map under the row domain (see flexRowDomainXor).
 func (e *engine) flexFastMinMainSize(cstate *ResolvedStyle, mainSize float64) (float64, bool) {
 	if cstate.geometry().MinWidthSet {
-		if cstate.geometry().MinWidthPercent >= 0 && mainSize >= 0 {
-			return mainSize * cstate.geometry().MinWidthPercent / oneHundred, true
-		}
-
-		return e.scalePt(cstate.geometry().MinWidth), true
+		return e.flexSpecifiedMinWidth(cstate, mainSize), true
 	}
 
 	if !flexAutoMinSizeIsZero(cstate.Overflow) {
 		return 0, false
 	}
 
-	if cstate.geometry().MinWidthPercent >= 0 && mainSize >= 0 {
-		return mainSize * cstate.geometry().MinWidthPercent / oneHundred, true
-	}
-
-	if cstate.geometry().MinWidth > 0 {
-		return e.scalePt(cstate.geometry().MinWidth), true
-	}
-
-	return 0, true
+	return e.flexSpecifiedMinWidth(cstate, mainSize), true
 }
 
 func (e *engine) flexMinMainSize(item flexMeas, mainSize float64) float64 {
@@ -909,21 +894,11 @@ func (e *engine) flexMinMainSize(item flexMeas, mainSize float64) float64 {
 // min(min-content suggestion, specified size suggestion when definite)).
 func (e *engine) flexMinMainSizeUncached(item flexMeas, mainSize float64) float64 {
 	cstate := e.stylePtr(item.n)
-	floor := 0.0
-
+	floor := e.flexSpecifiedMinWidth(cstate, mainSize)
 	if cstate.geometry().MinWidthSet {
-		if cstate.geometry().MinWidthPercent >= 0 && mainSize >= 0 {
-			return mainSize * cstate.geometry().MinWidthPercent / oneHundred
-		}
-
-		return e.scalePt(cstate.geometry().MinWidth)
+		return floor
 	}
 
-	if cstate.geometry().MinWidthPercent >= 0 && mainSize >= 0 {
-		floor = mainSize * cstate.geometry().MinWidthPercent / oneHundred
-	} else if cstate.geometry().MinWidth > 0 {
-		floor = e.scalePt(cstate.geometry().MinWidth)
-	}
 	// Overflow non-visible → automatic min size is 0 (CSS Flexbox §4.5).
 	if flexAutoMinSizeIsZero(cstate.Overflow) {
 		return floor
@@ -1004,12 +979,9 @@ func (e *engine) flexClampMainWidthsInto(
 			widths[idx] = floor
 		}
 
-		if cstate.geometry().MaxWidth >= 0 {
-			mx := e.scalePt(cstate.geometry().MaxWidth)
-			if widths[idx] > mx {
-				widths[idx] = mx
-				maxFrozen[idx] = true
-			}
+		if mx, ok := e.flexSpecifiedMaxWidth(cstate); ok && widths[idx] > mx {
+			widths[idx] = mx
+			maxFrozen[idx] = true
 		}
 	}
 
@@ -1131,8 +1103,8 @@ func (e *engine) applyFlexRegrow(
 		share := remaining * item.grow / growSum
 		candidate := widths[idx] + share
 		style := e.stylePtr(item.n)
-		if style.geometry().MaxWidth >= 0 && candidate > e.scalePt(style.geometry().MaxWidth) {
-			widths[idx] = e.scalePt(style.geometry().MaxWidth)
+		if maxSize, ok := e.flexSpecifiedMaxWidth(style); ok && candidate > maxSize {
+			widths[idx] = maxSize
 			maxFrozen[idx] = true
 			frozenAnother = true
 

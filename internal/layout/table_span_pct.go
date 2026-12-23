@@ -63,8 +63,11 @@ func (e *engine) spanPercentWidths(cellData [][]*box, share, given, colW, colMin
 // definiteSpanWidths turns the widths of colspan cells into column hints for a
 // table of definite width. A fixed table reads its first row and splits the
 // cell's width evenly, as Chrome does; an auto one shares out a percentage as
-// spanPercentWidths does.
-func (e *engine) definiteSpanWidths(cellData [][]*box, colW, colMin, colPct, colAbs []float64, fixed bool) {
+// spanPercentWidths does. For a fixed table it returns, per column, the padding
+// and border that a single cell's width leaves out, as noteCellWidth adds them.
+func (e *engine) definiteSpanWidths(
+	cellData [][]*box, colW, colMin, colPct, colAbs []float64, fixed bool,
+) []float64 {
 	if !fixed {
 		share := make([]float64, len(colW))
 		for col, pct := range colPct {
@@ -79,16 +82,22 @@ func (e *engine) definiteSpanWidths(cellData [][]*box, colW, colMin, colPct, col
 			}
 		}
 
-		return
+		return nil
 	}
 
 	if len(cellData) == 0 {
-		return
+		return nil
 	}
+
+	colPad := make([]float64, len(colW))
 
 	for _, cell := range cellData[0] {
 		style := e.stylePtr(cell.node)
 		if cell.span <= 1 {
+			if style.geometry().BoxSizing != borderBox {
+				colPad[cell.col] = style.horizontalChrome(e) + cell.borderExtraX
+			}
+
 			continue
 		}
 
@@ -101,6 +110,8 @@ func (e *engine) definiteSpanWidths(cellData [][]*box, colW, colMin, colPct, col
 			}
 		}
 	}
+
+	return colPad
 }
 
 // singleCellWidths resets the column widths to what the non-spanning cells

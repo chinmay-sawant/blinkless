@@ -13,12 +13,15 @@ func TestWebkitMaskBoxImageWidthChangesBand(t *testing.T) {
 
 	render := func(widthVal string, fill bool) (*MaskBorder, image.Image) {
 		slice := "1"
+		// Without fill only mask-border leaves the center empty; the -webkit-
+		// shorthand always fills.
+		property := "mask-border"
 		if fill {
-			slice = "1 fill"
+			slice, property = "1 fill", "-webkit-mask-box-image"
 		}
 		doc := `<!DOCTYPE html><html><body style="margin:0">` +
 			`<div id="t" style="width:120px;height:44px;border:6px solid #334155;box-sizing:border-box;` +
-			`-webkit-mask-box-image:linear-gradient(90deg,#000,rgba(0,0,0,0.1)) ` + slice + `;` +
+			property + `:linear-gradient(90deg,#000,rgba(0,0,0,0.1)) ` + slice + `;` +
 			`-webkit-mask-box-image-width:` + widthVal + `;">MASK</div>` +
 			`</body></html>`
 		res := layoutHTML(t, doc)

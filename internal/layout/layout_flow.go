@@ -1282,11 +1282,19 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, boxNode *
 
 	posX := listMarkerX(style.content().ListStylePosition, contentX, contentW, size, minW, rtl)
 
-	e.add((Op{
+	marker := Op{
 		Kind: OpBullet, X: posX, Y: baseline, Text: text, Font: face, Size: size,
 		InkDescent: e.fontDescentFace(face, size),
 		R:          style.Color[0], G: style.Color[1], B: style.Color[2],
-	}).withColorAlpha(style))
+	}
+
+	if isSymbolMarker(typ) {
+		symbol := e.symbolMarkerFor(style)
+		marker.X = symbol.x(style.content().ListStylePosition, contentX, contentW, rtl)
+		marker.W, marker.H, marker.Width = symbol.size, symbol.top, symbol.px
+	}
+
+	e.add(marker.withColorAlpha(style))
 }
 
 // listMarkerRTL reports whether a list item's marker sits on the right side
@@ -1366,6 +1374,10 @@ func (e *engine) insideMarkerIndent(boxNode *box) float64 {
 
 		if typ == cssDisplayNone {
 			return 0
+		}
+
+		if isSymbolMarker(typ) {
+			return e.symbolMarkerFor(style).indent
 		}
 
 		width = e.listMarkerTextWidth(e.faceFor(style), e.markerText(boxNode.node, typ), size)
