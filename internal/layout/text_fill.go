@@ -2,6 +2,7 @@ package layout
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"strings"
 )
@@ -111,6 +112,9 @@ type textFillPending struct {
 	under [3]float64
 	// underClear is 1 minus the alpha of under.
 	underClear float64
+	// over is the translucent text color painted over a clipped background
+	// (text_fill_clip.go).
+	over color.NRGBA
 }
 
 // Break values of fill-break and stroke-break.
@@ -167,6 +171,8 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 	}
 
 	declared := *style.declared()
+	clipped := declared.FillImage == "" && clipImage != ""
+
 	if declared.FillImage == "" {
 		declared.FillImage = clipImage
 	}
@@ -236,6 +242,13 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 
 	stroke := strokeSrc.pending
 
+	if fill != nil && clipped {
+		fill, fillAlpha = clipTextUnder(fill, [3]float64{op.R, op.G, op.B}, fillAlpha)
+		if fill == nil {
+			op = op.withTextAlpha(1)
+		}
+	}
+
 	if fill == nil && stroke == nil {
 		return op
 	}
@@ -247,6 +260,11 @@ func (op Op) withTextPaint(e *engine, style *ResolvedStyle, ascent, descent, lin
 
 	if stroke != nil {
 		_, stroke.pend.under, _ = op.TextStroke()
+		// A translucent outline color is left out of a tiled image: the host
+		// paints it beneath, and baking it too would apply its alpha twice.
+		if op.TextStrokeAlpha() < 1 {
+			stroke.pend.underClear = 1
+		}
 	}
 
 	extra := op.detachedExtraCopy()
@@ -784,6 +802,10 @@ func renderTextFragments(fragments []textFragment, spec *textFillPending) {
 			)
 			if drawn && spec.tile.shapes() && tileTextFragment(frag, spec, nil) {
 				data, imgW, imgH = frag.image, frag.imgW, frag.imgH
+			}
+
+			if drawn {
+				data = overPNG(data, spec.over)
 			}
 
 			if drawn {
