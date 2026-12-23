@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"bytes"
 	"image"
 	"math"
 )
@@ -36,19 +37,73 @@ func maskBackgroundRadii(ops []Op, sty *ResolvedStyle, posX, posY, width, height
 			continue
 		}
 
-		data, pxW, pxH, ok := upscaleForMask(op.Image, op.W, op.H)
+		srcW, srcH, ok := backgroundImageDims(op)
 		if !ok {
 			continue
 		}
 
-		masked := maskImageWithClipPath(data, shape, op.X, op.Y, op.W, op.H, posX, posY, width, height)
-		if masked == nil {
+		dstW := backgroundRadiusTargetPx(op.W, srcW)
+		dstH := backgroundRadiusTargetPx(op.H, srcH)
+
+		cacheKey := makeClipPathMaskCacheKeyScaled(
+			op.Image, dstW, dstH, shape, op.X, op.Y, op.W, op.H, posX, posY, width, height,
+		)
+		if cached, hit := lookupClipPathMaskCache(cacheKey); hit {
+			op.setImage(cached, dstW, dstH, "")
+			op.IsJPEG = false
+
 			continue
 		}
 
-		op.setImage(masked, pxW, pxH, "")
+		out, ok := upscaleNRGBAForMask(op.Image, dstW, dstH)
+		if !ok {
+			continue
+		}
+
+		relX := op.X - posX
+		relY := op.Y - posY
+		scaleX := op.W / float64(dstW)
+		scaleY := op.H / float64(dstH)
+		maskNRGBAWithRoundedInset(out, dstW, dstH, shape, relX, relY, scaleX, scaleY, width, height)
+
+		encoded, err := encodeFastPNGImage(out)
+		if err != nil {
+			continue
+		}
+
+		masked := storeClipPathMaskCache(cacheKey, encoded)
+		op.setImage(masked, dstW, dstH, "")
 		op.IsJPEG = false
 	}
+}
+
+func backgroundImageDims(op *Op) (int, int, bool) {
+	if op.ImgW > 0 && op.ImgH > 0 {
+		return op.ImgW, op.ImgH, true
+	}
+
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(op.Image))
+	if err != nil || cfg.Width < 1 || cfg.Height < 1 {
+		return 0, 0, false
+	}
+
+	return cfg.Width, cfg.Height, true
+}
+
+func backgroundRadiusTargetPx(size float64, have int) int {
+	want := int(math.Ceil(size * backgroundRadiusScale))
+
+	return max(have, min(want, backgroundRadiusMaxPx))
+}
+
+func encodeFastPNGImage(img image.Image) ([]byte, error) {
+	var out bytes.Buffer
+
+	if err := fastPNGEncoder.Encode(&out, img); err != nil {
+		return nil, err
+	}
+
+	return out.Bytes(), nil
 }
 
 // reachesCorner reports whether the op overlaps the rectangle of a rounded
@@ -80,12 +135,12 @@ func reachesCorner(op *Op, box clipRect, radii, radiiY [4]float64) bool {
 	return false
 }
 
-// upscaleForMask repeats pixels so the curve has enough of them to look
+// upscaleNRGBAForMask repeats pixels so the curve has enough of them to look
 // smooth. Gradients render at one pixel per point, or one pixel wide.
-func upscaleForMask(data []byte, width, height float64) ([]byte, int, int, bool) {
+func upscaleNRGBAForMask(data []byte, dstW, dstH int) (*image.NRGBA, bool) {
 	src, err := decodeImageBytes(data)
 	if err != nil {
-		return nil, 0, 0, false
+		return nil, false
 	}
 
 	from := toNRGBA(src)
@@ -93,15 +148,20 @@ func upscaleForMask(data []byte, width, height float64) ([]byte, int, int, bool)
 	srcW, srcH := bounds.Dx(), bounds.Dy()
 
 	if srcW < 1 || srcH < 1 {
-		return nil, 0, 0, false
+		return nil, false
 	}
 
-	target := func(size float64, have int) int {
-		want := int(math.Ceil(size * backgroundRadiusScale))
+	if srcW == dstW && srcH == dstH {
+		out := image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
+		for y := range dstH {
+			srcRow := from.PixOffset(bounds.Min.X, bounds.Min.Y+y)
+			dstRow := out.PixOffset(0, y)
+			copy(out.Pix[dstRow:dstRow+dstW*4], from.Pix[srcRow:srcRow+dstW*4])
+		}
 
-		return max(have, min(want, backgroundRadiusMaxPx))
+		return out, true
 	}
-	dstW, dstH := target(width, srcW), target(height, srcH)
+
 	out := image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
 
 	for y := range dstH {
@@ -113,10 +173,5 @@ func upscaleForMask(data []byte, width, height float64) ([]byte, int, int, bool)
 		}
 	}
 
-	encoded, err := encodePNGImage(out)
-	if err != nil {
-		return nil, 0, 0, false
-	}
-
-	return encoded, dstW, dstH, true
+	return out, true
 }

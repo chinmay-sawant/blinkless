@@ -29,7 +29,13 @@ func (e *engine) joinedForm(text string, sty *ResolvedStyle, primary *pdf.Font) 
 	return pdf.ShapeTextFont(text, face)
 }
 
-func isArabicRune(r rune) bool { return unicode.Is(unicode.Arabic, r) }
+func isArabicRune(r rune) bool {
+	if r < 0x0600 {
+		return false
+	}
+
+	return unicode.Is(unicode.Arabic, r)
+}
 
 // joinedAwareRunWidth is primaryRunWidth for paint, except that Arabic is
 // measured joined, as layout measured it, not letter by letter.
