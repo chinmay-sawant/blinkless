@@ -9,6 +9,11 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Multi-line Hebrew and Arabic paragraphs keep logical word order: lines break
+  first and each line is then reordered (UAX #9). The `dir` attribute now sets
+  `direction`. `golang.org/x/text` is now a direct dependency.
+
 ### Added
 - **Vertical text:** `text-combine-upright` cells (squeezed to 1em), ruby
   beside its base, and `direction: rtl` text without Hebrew or Arabic letters

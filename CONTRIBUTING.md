@@ -13,8 +13,8 @@ Product design, fidelity tiers, and the support matrix live under
 
 1. **Pure Go, no CGO** for the main path. Direct third-party modules stay on the
    allowlist enforced by `internal/fonts.TestDirectModuleAllowlist` (OpenType
-   shaping and SVG raster via `github.com/go-text/typesetting` and
-   `github.com/tdewolff/canvas`; see `Makefile` / `go.mod`).
+   shaping, SVG raster and bidi via `github.com/go-text/typesetting`,
+   `github.com/tdewolff/canvas` and `golang.org/x/text`; see `Makefile` / `go.mod`).
 2. **Generic engine fixes**: prefer CSS/print semantics over site-specific
    (e.g. MediaWiki class) hacks. Operator policy belongs in `internal/settings`
    and the public `css.Options` / `layout.Options`, not cascade overrides for

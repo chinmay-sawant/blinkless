@@ -86,6 +86,24 @@ func listBoxRows(node *html.Node) int {
 	return min(rows, maxListBoxRows)
 }
 
+// listBoxFirstRow is the option at the top of a list box. Like Chrome it
+// scrolls just far enough to show the selection: the first selected option of
+// a multiple select, else the last one marked selected.
+func listBoxFirstRow(options []selectOption, rows int, multiple bool) int {
+	target := -1
+
+	for i, option := range options {
+		if option.selected && !option.group {
+			target = i
+			if multiple {
+				break
+			}
+		}
+	}
+
+	return max(target-rows+1, 0)
+}
+
 // closedSelectLabel is what a closed select shows: the last option marked
 // selected, else the first enabled one.
 func closedSelectLabel(options []selectOption) string {
@@ -194,7 +212,9 @@ func (e *engine) paintSelectWidget(node *html.Node, style ResolvedStyle, boxNode
 	rowWidth := contentW - e.scalePt(pxToPt(listBoxScrollbarPx))
 	inset := e.scalePt(pxToPt(listBoxTextInsetPx))
 
-	for i, option := range options {
+	first := listBoxFirstRow(options, rows, node.HasAttr("multiple"))
+
+	for i, option := range options[first:] {
 		rowTop := top + float64(i)*rowHeight
 		if rowTop+rowHeight > top+height+0.01 {
 			break
@@ -213,7 +233,7 @@ func (e *engine) paintSelectWidget(node *html.Node, style ResolvedStyle, boxNode
 		paint(option, left, rowTop, rowHeight, contentX+rowWidth-left+0.01)
 	}
 
-	e.paintListBoxScrollbar(contentX+contentW, top, height, rows, len(options))
+	e.paintListBoxScrollbar(contentX+contentW, top, height, rows, first, len(options))
 }
 
 // paintSelectArrow strokes the down chevron ending at right.

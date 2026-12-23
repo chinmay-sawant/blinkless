@@ -4,6 +4,7 @@
 # Direct third-party requires must stay ⊆ {
 #   github.com/go-text/typesetting,  # OpenType shaping
 #   github.com/tdewolff/canvas,      # SVG-as-image rasterization
+#   golang.org/x/text,               # Unicode bidi line reordering
 # }
 # (enforced by internal/fonts.TestDirectModuleAllowlist).
 

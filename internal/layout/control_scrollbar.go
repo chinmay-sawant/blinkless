@@ -16,8 +16,9 @@ const (
 )
 
 // paintListBoxScrollbar paints the track and both arrows in the list box's
-// right gutter, and the thumb when the options overflow the visible rows.
-func (e *engine) paintListBoxScrollbar(right, top, height float64, visible, total int) {
+// right gutter, and the thumb when the options overflow the visible rows. first
+// is the option scrolled to the top.
+func (e *engine) paintListBoxScrollbar(right, top, height float64, visible, first, total int) {
 	unit := e.scalePt(pxToPt(1))
 	width := unit * listBoxScrollbarPx
 
@@ -54,5 +55,7 @@ func (e *engine) paintListBoxScrollbar(right, top, height float64, visible, tota
 	room := height - unit*two*scrollButtonPx
 	thumb := min(room, max(unit*scrollMinThumbPx, room*float64(visible)/float64(total)))
 
-	fill(partX, top+unit*scrollButtonPx, partW, thumb, scrollPartGray, partW/two)
+	offset := min(room-thumb, room*float64(first)/float64(total))
+
+	fill(partX, top+unit*scrollButtonPx+offset, partW, thumb, scrollPartGray, partW/two)
 }

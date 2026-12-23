@@ -23,16 +23,11 @@ func (e *engine) collectInline(nodes []*html.Node, out *[]inlineItem, blockStyle
 	// Block-container unicode-bidi scope: a block's own value orders the
 	// items it directly contributes (nested inline elements with their own
 	// scope already ordered and marked themselves during collection).
-	if blockStyle != nil && isScopedBidi(blockStyle.inlineText().UnicodeBidi) {
+	// Items stay in logical order for line breaking; emitLine reorders each
+	// finished line (bidi_line.go). Only a block-level override, which also
+	// reverses Latin text, is still applied to the collected run here.
+	if blockStyle != nil && isOverrideBidi(blockStyle.inlineText().UnicodeBidi) {
 		e.applyBidiScope(blockStyle, *out, start)
-	}
-
-	// Lite RTL: only mirror when a run contains strong RTL letters (Arabic /
-	// Hebrew). Latin/digit content under direction:rtl stays in logical order
-	// and is right-aligned via text-align in emitLine (Chrome match for
-	// direction:rtl with "ABC 123"). Full Unicode bidi is out of scope.
-	if len(*out)-start > 1 && hasStrongRTLText(*out, start) {
-		reverseInlineRange(*out, start)
 	}
 }
 
@@ -1382,6 +1377,7 @@ func (e *engine) coalesceTextItems(line []inlineItem) []inlineItem {
 			cur.href == prev.href &&
 			cur.chrome == prev.chrome &&
 			!(cur.sliceChrome && prev.sliceChrome && cur.decorID != prev.decorID) &&
+			!cur.visualRTL && !prev.visualRTL &&
 			!cur.rubyAnnot && !prev.rubyAnnot && !cur.combine && !prev.combine &&
 			cur.ruby == nil && prev.ruby == nil &&
 			sameInlineStyle(prev.style, cur.style)

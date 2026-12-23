@@ -84,7 +84,10 @@ type inlineItem struct {
 	// override, plaintext). The run-order heuristic and reverseInlineRange
 	// leave scoped runs alone; the scope owner already ordered them.
 	bidiScoped bool
-	imgRef     *imageRef
+	// visualRTL marks a right-to-left piece already placed in visual order.
+	// Its text stays logical for shaping, so it must not merge with a neighbor.
+	visualRTL bool
+	imgRef    *imageRef
 	// svgBox is the retained box of an inline-level <svg>. The line that
 	// paints the item attributes its raster op to this box, so boxForID finds
 	// the element and RestyleSVGPaint can replace the payload.
@@ -1072,6 +1075,8 @@ func (e *engine) emitLine(
 		isBlockRightToLeft(blockStyle.positioning().WritingMode) && textAlign != cssTextAlignJustify {
 		textAlign = floatRight
 	}
+
+	line = e.reorderBidiLine(line, blockStyle)
 
 	e.cutSliceEdges(line)
 

@@ -14,9 +14,8 @@ import (
 // the columns beside them (inline_vertical_float.go). text-combine-upright
 // cells are in inline_vertical_combine.go and ruby in
 // inline_vertical_ruby.go. Under direction: rtl text keeps its logical order
-// and columns start at the line-right end. Hebrew and Arabic text there, and
-// bidi overrides, need reordering this path does not do: they keep the
-// one-line-per-run path.
+// and columns start at the line-right end. Hebrew, Arabic and bidi-override
+// text is reordered per column (inline_vertical_align.go).
 
 // unboundedLineLimit is the line length when nothing limits a column.
 const unboundedLineLimit = 1e12
@@ -30,6 +29,8 @@ type verticalColumn struct {
 	start    float64 // inline offset left by a start float
 	room     float64 // line length the column was broken at
 	off      float64 // block offset from the block-start side
+	gap      float64 // extra length of each justified word gap
+	last     bool    // last column of the block or before a forced break
 }
 
 // verticalColumnSet is a broken vertical block. origStyle maps the horizontal
@@ -86,7 +87,7 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 
 		_, combined := combinedText(node, style)
 
-		return (combined || columnText(style, strings.TrimSpace(node.Text))) && !needsBidi(node.Text, style), true
+		return combined || columnText(style, strings.TrimSpace(node.Text)), true
 	case html.ElementNode:
 	case html.CommentNode, html.DoctypeNode, html.NodeUnknown:
 		return true, false
@@ -122,18 +123,6 @@ func (e *engine) verticalNodeEligible(node *html.Node) (bool, bool) {
 	}
 
 	return true, hasText
-}
-
-// needsBidi reports direction: rtl text that would have to be reordered.
-func needsBidi(text string, style *ResolvedStyle) bool {
-	if style.positioning().Direction != cssDirectionRTL {
-		return false
-	}
-
-	mode := style.inlineText().UnicodeBidi
-
-	return mode == unicodeBidiOverride || mode == unicodeBidiIsolateOverride ||
-		strings.ContainsFunc(text, isStrongRTLLetter)
 }
 
 // isVerticalFloat reports a float the column path places.
@@ -361,6 +350,7 @@ func (e *engine) breakVerticalColumns(
 		col := e.measureVerticalColumn(line, strut, previous)
 		e.fitRubyColumn(&col, previous, block)
 		col.start, col.room, col.off = start, room, off
+		col.last = broke || !stream.more()
 		off += col.width
 		set.columns = append(set.columns, col)
 		set.width = max(set.width, off)
@@ -387,7 +377,11 @@ func (e *engine) measureVerticalColumn(
 			e.trimLeadingSpace(line)
 		}
 
-		line = e.coalesceTextItems(line)
+		line = e.reorderColumnLine(line, strut)
+
+		if !columnJustifies(strut) {
+			line = e.coalesceTextItems(line)
+		}
 		// Nothing to overhang at the ends of a column.
 		if len(line) > 0 && line[0].ruby != nil {
 			line[0].marginL = 0
@@ -487,7 +481,6 @@ func (e *engine) layoutVerticalColumns(
 	}
 
 	rightToLeft := isBlockRightToLeft(block.positioning().WritingMode)
-	rtl := block.positioning().Direction == cssDirectionRTL
 	colX := contentX
 
 	// text-align moves the text along its column, not the columns (alignColumn).
@@ -539,28 +532,12 @@ func (e *engine) layoutVerticalColumns(
 
 	for i := range set.columns {
 		col := &set.columns[i]
-		alignColumn(col, block.TextAlign, rtl, foot-lineY)
+		e.alignColumn(col, block, foot-lineY)
 
 		e.emitVerticalColumn(boxNode, col, &set, across(col.off, col.width), lineY, foot)
 	}
 
 	return height, true
-}
-
-// alignColumn places the text of a column in a box that is boxLength long:
-// centered or at the line-right end as text-align says. Under direction: rtl
-// the line-right end is also the default.
-func alignColumn(col *verticalColumn, textAlign string, rtl bool, boxLength float64) {
-	atEnd := textAlign == floatRight || rtl && textAlign != floatLeft && textAlign != fxCenter
-	free := min(col.start+col.room, boxLength) - col.start - col.length
-
-	switch {
-	case free <= 0:
-	case textAlign == fxCenter:
-		col.start += free / two
-	case atEnd:
-		col.start += free
-	}
 }
 
 // columnPainter is what painting the runs of one column shares.
@@ -612,6 +589,10 @@ func (e *engine) emitVerticalColumn(
 			posY += item.marginL + item.w + item.marginR
 		default:
 			posY = e.emitColumnText(column, item, baseX, posY)
+		}
+
+		if col.gap > 0 && columnGapAfter(col.items, i) {
+			posY += col.gap
 		}
 	}
 }

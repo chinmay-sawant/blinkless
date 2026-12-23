@@ -1808,41 +1808,6 @@ func (e *engine) measureBlockIntrinsicHeightUncached(node *html.Node, width floa
 	return measured.height
 }
 
-// minOpCapacity floors the preallocated op display list.
-const minOpCapacity = 64
-
-func estimateOpCapacity(root *html.Node) int {
-	if root == nil {
-		return 0
-	}
-
-	nodes := 0
-
-	root.Walk(func(n *html.Node) {
-		if n.Type == html.ElementNode {
-			nodes++
-		}
-	})
-
-	return estimateOpCapacityFromCount(nodes)
-}
-
-func estimateOpCapacityFromCount(nodes int) int {
-	const initialOpPadding = 16
-
-	capacity := nodes + nodes/4 + initialOpPadding
-	if capacity < minOpCapacity {
-		capacity = minOpCapacity
-	}
-
-	const maxCapacity = 1 << 20
-	if capacity > maxCapacity {
-		capacity = maxCapacity
-	}
-
-	return capacity
-}
-
 // box is one laid-out box.
 type box struct {
 	node *html.Node
@@ -1938,13 +1903,17 @@ type box struct {
 	// h covers the full span (background/borders) while rowBoxH is what
 	// rowsIntact uses so bottom-edge paint ops do not make the first row
 	// look multi-page.
-	rowBoxH    float64
+	rowBoxH float64
 	// borderShift moves a collapsed-table cell's content to start under its
 	// half of the shared top border; zero for every other box.
 	borderShift float64
-	contentW   float64 // max-content border-box (preferred column contribution)
-	contentMin float64 // min-content border-box (shrink floor)
-	contentH   float64
+	// borderShiftX and borderExtraX do the same sideways: the content moves by
+	// the first and the border-box chrome changes by the second. On a table box
+	// borderShiftX is the inner half of its left outer edge.
+	borderShiftX, borderExtraX float64
+	contentW                   float64 // max-content border-box (preferred column contribution)
+	contentMin                 float64 // min-content border-box (shrink floor)
+	contentH                   float64
 	// rows[i] holds the cell boxes of table row i, in document order. The
 	// row's op range is from rows[i][0].opStart to rows[i][len-1].opEnd.
 	rows [][]*box

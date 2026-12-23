@@ -103,7 +103,7 @@ func TestClipChromeMetaGoldenParity(t *testing.T) {
 
 	const (
 		wantOps    = 47
-		wantDigest = "a3b3ccc37caf9dfd"
+		wantDigest = "d7e9b3f02756d18d"
 		wantPlaced = 40
 	)
 

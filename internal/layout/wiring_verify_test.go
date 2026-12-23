@@ -72,8 +72,8 @@ func TestWiringGoldenParity(t *testing.T) {
 	}
 
 	last := res.Ops[len(res.Ops)-1]
-	if last.Kind != OpGridRun || !near(last.X, 0) || !near(last.Y, 5532) ||
-		!near(last.W, 480.0) || !near(last.H, 18.5) {
+	if last.Kind != OpGridRun || !near(last.X, 0.5) || !near(last.Y, 5532) ||
+		!near(last.W, 479.0) || !near(last.H, 18.5) {
 		t.Fatalf("last op = %+v, want golden OpGridRun", last)
 	}
 }

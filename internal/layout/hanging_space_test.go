@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -45,16 +47,24 @@ func lineWordCounts(res *Result) []int {
 	return counts
 }
 
-// A right-to-left run carries each word separator in front of its word, so the
-// space that starts a line must not count. Chrome 143 sets six of these words in
-// 164px of DejaVu Sans 14px (161.59px with five spaces, 166.04px with six).
+// Right-to-left words paint one op each, so words are counted per baseline.
+// Chrome 143 sets six of these words in 164px of DejaVu Sans 14px (161.59px
+// with five spaces, 166.04px with six).
 func TestRightToLeftLineStartSpaceDoesNotWrapAWord(t *testing.T) {
 	t.Parallel()
 
 	res := layoutHTML(t, `<body style="margin:0;font:14px 'DejaVu Sans'">`+
 		`<div style="direction:rtl;width:164px">`+strings.Repeat("אבג ", 11)+`אבג</div>`)
 
-	if got := lineWordCounts(res); len(got) != 2 || got[0] != 6 || got[1] != 6 {
+	lines := map[float64]int{}
+
+	for _, op := range res.Ops {
+		if op.Kind == OpText {
+			lines[op.Y] += len(strings.Fields(op.Text))
+		}
+	}
+
+	if got := slices.Collect(maps.Values(lines)); !slices.Equal(got, []int{6, 6}) {
 		t.Fatalf("words per line = %v, want [6 6]", got)
 	}
 }

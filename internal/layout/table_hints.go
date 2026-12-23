@@ -28,6 +28,10 @@ func tableHintDecls(node *html.Node) []css.Declaration {
 		}
 	}
 
+	if dir := strings.ToLower(node.Attribute("dir")); dir == cssDirectionLTR || dir == cssDirectionRTL {
+		decls = append(decls, css.Declaration{Prop: "direction", Value: dir})
+	}
+
 	switch node.Name {
 	case "table":
 		add("width")

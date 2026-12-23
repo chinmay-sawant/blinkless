@@ -37,7 +37,9 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	tableBox.children = make([]*box, 0, len(placed)+1)
 
 	fixedTable := style.fragmentation().TableLayout == positionFixed
-	colW, colMin, colPct, colAbs, cellData := e.measureTableColumns(placed, nCols, fixedTable)
+	sides := e.collapsedColumnEdges(tableBox, placed, len(rows), nCols)
+	tableBox.borderShiftX = sides.outerLeft
+	colW, colMin, colPct, colAbs, cellData := e.measureTableColumns(placed, nCols, fixedTable, sides)
 	if e.checkContext() {
 		return tableBox
 	}
@@ -60,7 +62,8 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 
 	chrome := spacingH*float64(nCols+1) +
 		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width) +
-		e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight)
+		e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
+		sides.outerLeft + sides.outerRight
 
 	tableHint := e.tableWidthHint(style, availW)
 	margL, margR := e.scalePt(style.MarginLeft), e.scalePt(style.MarginRight)
@@ -127,7 +130,7 @@ func (e *engine) layoutTableGrid(
 	tableBox *box, style ResolvedStyle, rows [][]*html.Node, cellData [][]*box,
 	colW []float64, spacingH, spacingV float64, nCols int, posX, tableY float64,
 ) {
-	padL := e.scalePt(style.PaddingLeft) + e.scalePt(style.borders().BorderLeft.Width)
+	padL := e.scalePt(style.PaddingLeft) + e.scalePt(style.borders().BorderLeft.Width) + tableBox.borderShiftX
 	rowHeights, rowTops, curY := e.measureTableRows(
 		tableBox, rows, cellData, colW, spacingH, spacingV, nCols, posX, tableY, padL,
 	)
@@ -602,7 +605,7 @@ func markRowspanCoverage(occupied [][]int, rowI, cidx, cstate, rowS, nRows int) 
 // cells contribute their content width evenly across the spanned columns
 // (min floor per col). Returns column hints and the per-row cell boxes.
 func (e *engine) measureTableColumns(
-	placed []tcell, nCols int, fixedTable bool,
+	placed []tcell, nCols int, fixedTable bool, sides colEdges,
 ) ([]float64, []float64, []float64, []float64, [][]*box) {
 	colW := make([]float64, nCols)   // preferred = max-content
 	colMin := make([]float64, nCols) // shrink floor = min-content
@@ -641,6 +644,7 @@ func (e *engine) measureTableColumns(
 
 		cell := e.buildCell(page.node, page.col, page.cSpan)
 		cell.row, cell.rowSpan = page.row, page.rSpan
+		e.shareCellSideBorders(cell, sides)
 		cellData[page.row] = append(cellData[page.row], cell)
 		cstate := e.styleVal(page.node)
 		allowHint := !fixedTable || page.row == 0
@@ -1273,9 +1277,9 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	// outer measure pass; restoring false mid-measure leaked ops at wrong
 	// positions (fixture-10 nested table borders/text).
 	if isVerticalWritingMode(boxNode.style.positioning().WritingMode) {
-		boxNode.contentH = e.layoutVerticalCell(boxNode, width)
+		boxNode.contentH = e.layoutVerticalCell(boxNode, width-boxNode.borderExtraX)
 	} else {
-		boxNode.contentH = e.layoutCell(boxNode.node, boxNode.style, width)
+		boxNode.contentH = e.layoutCell(boxNode.node, boxNode.style, width-boxNode.borderExtraX)
 	}
 
 	e.noEmit = was
@@ -1303,6 +1307,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 
 	contentStart := len(e.ops)
 	curX, contentW := e.contentBox(cell.x, cell.w, &sty)
+	curX, contentW = curX+cell.borderShiftX, contentW-cell.borderExtraX
 	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width) + cell.borderShift
 	curY = cellVerticalAlignOffset(cell, curY)
 	// flowChildren advances cy; cell content is rooted at absolute canvas y
