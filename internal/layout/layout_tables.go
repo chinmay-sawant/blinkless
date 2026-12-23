@@ -114,7 +114,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		outerW += captionW
 	}
 
-	posX += resolveAutoMargins(&style, true, outerW, availW, margL, margR)
+	posX += e.usedMarginLeft(node, &style, true, outerW, availW, margL, margR)
 	tableBox.x = posX
 
 	gridX := posX

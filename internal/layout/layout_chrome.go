@@ -340,7 +340,9 @@ func (e *engine) appendBorderOpsSides(
 		wLeft = e.scalePt(borderPaint(sty.borders().BorderLeft))
 	}
 
-	mixed := wTop != wRight || wTop != wBottom || wTop != wLeft
+	// A raster painter asks for every side to be painted inside the box,
+	// which the mixed-width geometry already does.
+	mixed := e.opts.InsideBorders || wTop != wRight || wTop != wBottom || wTop != wLeft
 
 	topInset := borderSideLineInset(mixed, sty.borders().BorderTop.Style, LineInsetTop)
 	rightInset := borderSideLineInset(mixed, sty.borders().BorderRight.Style, LineInsetRight)
@@ -718,6 +720,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 		chrome = e.appendOutlineOpsForStyle(chrome, sty, posX, posY, width, height)
 	}
 	stampOpRadiiY(chrome, radiiY)
+	e.insetStrokedBorders(chrome)
 	if len(chrome) == 0 {
 		return
 	}
@@ -1635,5 +1638,36 @@ func (e *engine) isCanvasLayerBox(boxNode *box) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// insetStrokedBorders moves stroked border rectangles inside the border box
+// for a raster painter, which strokes centred on the rectangle. Outlines
+// keep their own offset.
+func (e *engine) insetStrokedBorders(ops []Op) {
+	if !e.opts.InsideBorders {
+		return
+	}
+
+	for idx := range ops {
+		if ops[idx].Kind == OpStrokeRect && !ops[idx].isOutline() {
+			insetStroke(&ops[idx])
+		}
+	}
+}
+
+// insetStroke shrinks a stroked rectangle by half its width on every side.
+func insetStroke(op *Op) {
+	half := op.Width / 2
+	op.X, op.Y = op.X+half, op.Y+half
+	op.W, op.H = max(op.W-op.Width, 0), max(op.H-op.Width, 0)
+
+	for _, radius := range []*float64{
+		&op.Radius, &op.RadiusTopLeft, &op.RadiusTopRight, &op.RadiusBottomRight, &op.RadiusBottomLeft,
+		&op.RadiusY, &op.RadiusTopLeftY, &op.RadiusTopRightY, &op.RadiusBottomRightY, &op.RadiusBottomLeftY,
+	} {
+		if *radius > 0 {
+			*radius = max(*radius-half, 0)
+		}
 	}
 }

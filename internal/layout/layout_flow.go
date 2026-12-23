@@ -1277,6 +1277,9 @@ func (e *engine) emitListMarker(node *html.Node, style *ResolvedStyle, boxNode *
 	face := e.faceFor(style)
 
 	text := e.markerText(node, typ)
+	if style.positioning().Direction == cssDirectionRTL {
+		text = rtlMarkerText(text)
+	}
 
 	minW := e.listMarkerTextWidth(face, text, size)
 
@@ -1500,6 +1503,22 @@ func (e *engine) markerText(node *html.Node, typ string) string {
 	default:
 		return bulletDisc
 	}
+}
+
+// rtlMarkerText is a counter marker ("1.", "-2.", "iv.") in visual order for a
+// right-to-left list item: the digits or letters keep their order, and the
+// suffix and minus sign swap sides (".1"). A bullet glyph has neither.
+func rtlMarkerText(text string) string {
+	body, suffixed := strings.CutSuffix(text, ".")
+	if !suffixed {
+		return text
+	}
+
+	if digits, negative := strings.CutPrefix(body, "-"); negative {
+		body = digits + "-"
+	}
+
+	return "." + body
 }
 
 // placeFloat lays out n as a float:left|right box and records it in floats.

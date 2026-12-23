@@ -58,7 +58,7 @@ func resolveBlockWidth(eng *engine, node *html.Node, style *ResolvedStyle, avail
 	}
 
 	width = clampBlockMinMax(eng, style, availW, width)
-	margL = resolveAutoMargins(style, definiteW, width, availW, margL, margR)
+	margL = eng.usedMarginLeft(node, style, definiteW, width, availW, margL, margR)
 
 	return width, margL
 }

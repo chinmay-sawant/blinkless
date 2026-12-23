@@ -115,7 +115,8 @@ type multicolSeg struct {
 func (e *engine) buildMulticol(node *html.Node, style ResolvedStyle, availW, x, yPos float64) *box {
 	boxNode := e.allocBox(node, e.stylePtr(node), boxKindBlock, x, yPos)
 	boxNode.w = resolveUsedWidth(&style, availW, e)
-	boxNode.x = x + e.multicolAutoMargin(style, availW, boxNode.w)
+	boxNode.x = x + e.usedMarginLeft(node, &style, style.Width >= 0 || style.WidthPercent >= 0,
+		boxNode.w, availW, e.scalePt(style.MarginLeft), e.scalePt(style.MarginRight))
 
 	contentX, contentW := e.contentBox(boxNode.x, boxNode.w, &style)
 	contentStart := len(e.ops)
@@ -165,34 +166,6 @@ func (e *engine) buildMulticol(node *html.Node, style ResolvedStyle, availW, x, 
 	e.prependChrome(contentStart, boxNode, &style, boxNode.x, yPos, boxNode.w, boxNode.height)
 
 	return boxNode
-}
-
-// multicolAutoMargin resolves the used left margin of a multicol container
-// when auto margins are present and the width is definite.
-func (e *engine) multicolAutoMargin(style ResolvedStyle, availW, boxW float64) float64 {
-	margL := e.scalePt(style.MarginLeft)
-
-	if definiteW := style.Width >= 0 || style.WidthPercent >= 0; definiteW &&
-		(style.geometry().MarginLeftAuto || style.geometry().MarginRightAuto) {
-		free := availW - boxW
-		if free < 0 {
-			free = 0
-		}
-
-		margR := e.scalePt(style.MarginRight)
-
-		switch {
-		case style.geometry().MarginLeftAuto && style.geometry().MarginRightAuto:
-			margL = free / 2
-		case style.geometry().MarginLeftAuto:
-			margL = free - margR
-			if margL < 0 {
-				margL = 0
-			}
-		}
-	}
-
-	return margL
 }
 
 // collectMulticolSegs groups consecutive in-flow multicol children into
