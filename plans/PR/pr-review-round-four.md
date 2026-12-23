@@ -55,6 +55,11 @@ Fixes found by comparing real documents with Chrome.
 
 ## Diff stat by extension
 
-DIFFSTAT
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 19 | 541 | 123 |
+| `.md` | 1 | 60 | 0 |
+| `.txt` | 1 | 1 | 1 |
+| **Total** | **21** | **602** | **124** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
