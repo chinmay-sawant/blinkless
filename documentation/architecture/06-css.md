@@ -420,11 +420,12 @@ imports layout, convert, load, or settings. All viewport/media/container
 ## 6. Design decisions & trade-offs
 
 1. **Zero third-party CSS dependencies.** The project rule is pure Go, no cgo,
-   no third-party HTML/CSS/PDF APIs. Unlike the layout package's one narrow
-   exception (OpenType shaping via `github.com/go-text/typesetting`), the CSS
-   layer is 100% handwritten: parser, selector engine, cascade helpers, unit
-   math. This keeps `CGO_ENABLED=0` trivially satisfiable and the security
-   surface small.
+   no third-party HTML/CSS/PDF APIs. Unlike the engine's three narrow direct
+   dependencies (`github.com/go-text/typesetting` for OpenType shaping,
+   `github.com/tdewolff/canvas` for SVG rasterization, and `golang.org/x/text`
+   for Unicode bidi), the CSS layer is 100% handwritten: parser, selector
+   engine, cascade helpers, unit math. This keeps `CGO_ENABLED=0` trivially
+   satisfiable and the security surface small.
 
 2. **Allowlist over completeness.** The package deliberately implements a
    *report* subset: no full Selectors 4, no grid-of-everything, no animations.

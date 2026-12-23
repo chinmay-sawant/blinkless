@@ -19,24 +19,32 @@ An image on the list keeps its encoded bytes. Orientation or a clip that cannot 
 ### Document metadata, host options, and print exports
 
 - **`html.Document` metadata (`html/parse.go:104-148`).** `Document.Title()` returns the text content of the first `<title>` element (`""` when absent). `Document.Lang()` returns the `lang` (or `xml:lang`) attribute on the document root or `<html>` element (`""` when unset).
-- **`css.Options` and `@page` rules (`css/css.go:89-127`, `css/page.go:5-24`).** Beyond `WidthPx`, `HeightPx`, `Media`, `Extra`, and `Focus`/`Hover`/`Active`, `css.Options` accepts:
+- **`css.Options`, `@page` rules, and WOFF2 (`css/css.go:89-138`, `css/page.go:5-24`, `css/woff2.go:9`).** Beyond `WidthPx`, `HeightPx`, `Media`, `Extra`, and `Focus`/`Hover`/`Active`, `css.Options` accepts:
   - `ViewportWidthPt`, `ViewportHeightPt`: exact viewport dimensions in points (override `px * 0.75` for non-integer paper sizes such as A4).
   - `BaseURL`: resolves relative `<link>`, `@import`, and `@font-face` references (empty uses `"inline"`). A `url()` written in a linked or imported sheet resolves against that sheet, including image addresses passed to `layout.Options.Images`; one held in a custom property resolves against the sheet that uses `var()`, as in browsers.
   - `Fetch`: custom `func(ctx context.Context, rawURL string) ([]byte, error)` replacing the built-in loader.
-  - `FontPaths`: directories or individual `.ttf`/`.otf` files indexed into the base font registry before `@font-face` merge.
+  - `FontPaths`: directories or individual `.ttf`/`.otf`/`.woff2` files indexed into the base font registry before `@font-face` merge.
   - `RestrictNetwork`: refuses loopback, private, link-local, and metadata destinations and blocks cross-host redirects.
   - `Log`: optional `io.Writer` that receives one warning line for each stylesheet or `@font-face` source that was refused or failed to load or decode (nil discards). `Relayout` reuses it when it has to collect again.
   - `PageBoxViewport`: callback resolving inline `@page` rules (`[]PageRule`) into printable content box points before evaluating `<link media>` and `@import` media queries.
   - All options carry across `css.Document.Relayout`. `css.Document.PageRules()` returns all collected `@page` rules (`PageRule`, `PageStyle`, `PageMarginBoxes`) in cascade order.
-- **`layout.Options` (`layout/layout.go:178-227`).** Beyond `Images`, `RetainState`, and `CullWindow`, `layout.Options` accepts:
+  - `css.DecodeWOFF2(data []byte) ([]byte, error)` decodes a WOFF2 font stream (TrueType or CFF/OTTO outlines) into TrueType SFNT bytes.
+- **`layout.Options` (`layout/layout.go:178-255`).** Beyond `Images`, `RetainState`, and `CullWindow`, `layout.Options` accepts:
   - `Zoom`: uniform CSS length scale factor (0 keeps default 1 with print width fitting; positive locks layout to that factor; negative, NaN, or Inf returns an error).
   - `NoBackground`: suppresses background color and background image paint operations when true.
   - `NormalLineHeightRatio`: resolves `line-height: normal` to `ratio * font-size` when positive instead of face `hhea` metrics.
-  - `IncludePagination`: populates `Display.Pagination` (`*PaginationMeta`, containing `Boxes []PrintBox`, `RootColorScheme`, `RootColorAdjust`) and `Display.AnchorVisible` (`[]AnchorVisiblePair`) for paginating PDF backends. `PrintBox.IsThead` and `PrintBox.IsTfoot` mark the header and footer cells a backend repeats on each page. Off by default so image-only callers pay zero extra allocation.
-- **`layout.Box` spacing and `DisplayOp` helpers (`layout/layout.go:62-68`, `layout/displaylist.go:53-135,999`).**
+  - `IncludePagination`: populates `Display.Pagination` (`*PaginationMeta`, containing `Boxes []PrintBox`, `Count int`, `RootColorScheme`, `RootColorAdjust`) and `Display.AnchorVisible` (`[]AnchorVisiblePair`) for paginating PDF backends. `PrintBox` exposes `IsThead`, `IsTfoot`, `RepaintBackground`, `BorderRight`, and `WritingMode`. Off by default so image-only callers pay zero extra allocation.
+  - `SkipBoxes`: skips building `Display.Boxes` when `RetainState` is false, cutting memory for hosts that read only `Ops` and pagination data.
+  - `PaginationVisitor`: streams each `PrintBox` to a callback using one scratch struct instead of allocating `Pagination.Boxes` (recorded count is in `PaginationMeta.Count`).
+  - `HostFilters`: skips baking CSS filter effects onto images when the host filters layer groups itself.
+  - `InsideBorders`: paints stroked borders inside the border box (insetting radii) so raster painters render crisp 1px borders.
+  - `KeepProjection`: keeps 3D projection data on all operations in paginated output instead of flattening.
+- **`layout.Box` spacing, upright helpers, and `DisplayOp` helpers (`layout/layout.go:62-68`, `layout/displaylist.go:53-135`, `layout/upright.go:16-37`).**
   - `Box.Margin` and `Box.Padding` report computed spacing as `[4]float64` in CSS pixels (`top, right, bottom, left`; `auto` margins read as `0`).
   - `DisplayOp.ZIndex` is `int32` (narrowed from `int` in `v0.2.0`). `Display.Width` and `Display.Height` clamp to `math.MaxInt32` on oversize canvases.
-  - `DisplayOp.SetTextFillTint(r, g, b, mix)` and `DisplayOp.TextFillTint()` let a host tint a gradient or image text fill (`TextFillImage`) without copying shared image bytes.
+  - `DisplayOp.SetTextFillTint(r, g, b, mix)` and `DisplayOp.TextFillTint()` let a host tint a gradient or image text fill (`TextFillImage`) without copying shared image bytes. `DisplayOp.TextFlatAlpha()` returns the flat text color alpha painted under a gradient or image fill.
+  - `DisplayOp.UprightText()`, `DisplayOp.FootnoteCall()`, `DisplayOp.IsCanvasFill()`, and `DisplayOp.MarkerShape()` expose upright vertical runs, CSS footnote call markers, root canvas-propagating fills, and vector shapes for `disc`/`circle`/`square` list markers. `DisplayOp.ShapedText()` also shapes strong right-to-left (Hebrew and Arabic) runs when `FontFeatures` and `TextLanguage` are empty.
+  - `layout.UprightGlyph`, `layout.UprightGlyphs`, `layout.UprightCells`, and `(*Display).ExpandUprightText()` place or expand upright vertical text runs into per-glyph horizontal operations.
   - `DisplayWordSpacing(op)` returns extra advance after each space on a text run; `BgFixedInfo` carries `background-attachment: fixed` expansion data (`BgFixedValue`).
 
 ## Patching one element

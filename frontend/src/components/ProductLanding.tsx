@@ -50,8 +50,8 @@ const stops = [
 
 const limitSheets = [
   {
-    title: 'Two modules',
-    text: 'go-text/typesetting for shaping, tdewolff/canvas for SVG raster.',
+    title: 'Three modules',
+    text: 'go-text/typesetting for shaping, tdewolff/canvas for SVG raster, and golang.org/x/text for Unicode bidi.',
   },
   {
     title: 'CGO',

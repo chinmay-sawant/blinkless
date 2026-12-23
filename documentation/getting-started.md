@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Go 1.26.12 or newer (`go.mod` specifies `go 1.26.12`). The first build downloads `go-text/typesetting` and `tdewolff/canvas`.
+Go 1.26.12 or newer (`go.mod` specifies `go 1.26.12`). The first build downloads `go-text/typesetting`, `tdewolff/canvas`, and `golang.org/x/text`.
 
 ## Build
 

@@ -9,284 +9,60 @@ and are not listed here.
 
 ## Unreleased
 
-### Fixed
-- Each `<br>` on an empty line leaves a blank line, an isolate such as `<bdo>` is neutral to the text around it in right-to-left lines, Arabic words paint as wide as they are measured, and `letter-spacing` no longer splits Arabic joins.
-- `<bdo dir>` overrides direction, and `text-box` trimming reaches into nested first and last child blocks.
-- Image output joins and reorders Hebrew and Arabic as PDF output does, and Arabic words take their joined width, so no gaps open between them.
-- `text-box` trims only a block's first and last lines when `<br>` splits it, an `ltr` `bidi-override` keeps Hebrew and Arabic in logical order, padded right-to-left spans keep their spacing, and `PrintBox` carries the right border width.
-- `text-align: start` and `end` follow `direction`, `text-justify: inter-character` works along vertical columns, and an explicit cell width in a collapsed table no longer counts both full borders.
-- Brackets are mirrored in right-to-left text. `unicode-bidi: bidi-override`
-  under `direction: rtl` now breaks lines in logical order and reverses the
-  characters of each line, as Chrome does.
-- Multi-line Hebrew and Arabic paragraphs keep logical word order: lines break
-  first and each line is then reordered (UAX #9). The `dir` attribute now sets
-  `direction`. `golang.org/x/text` is now a direct dependency.
+## 0.2.2 (2026-12-23)
+
+Work after tag `v0.2.1`, across 20 merged pull requests (PR #84 through PR #103), covering 147 commits (116 non-merge commits, 357 files changed, +26,988 / -2,566 lines). All exported Go API changes are additive; no exported symbol was removed or had a signature break.
+
+### Breaking changes and migration
+- **Table cells are vertically centred by default (PR #91).** `thead`, `tbody`, and `tfoot` default to `vertical-align: middle`, and `tr`, `td`, and `th` inherit it, matching Chrome. Text in a cell shorter than its row moves down from the top; add `td, th { vertical-align: top }` to restore the old look. `display: table-cell` outside a `<table>` is unchanged.
+- **Bare paths and quoted strings are rejected as image sources (PR #88).** `background-image`, `border-image-source`, `mask-image`, and `mask-border-source` require a CSS function such as `url()` or a keyword. Replace bare paths like `background-image: a.png` with `url(a.png)`. `var()` cannot sit inside `url()` or concatenate fragments into a `url()`.
+- **Stylesheet `url()` resolution and remote sheet filtering (PR #86, PR #88).** `url()` in a linked or imported stylesheet resolves against that stylesheet and reaches `layout.Options.Images` already resolved; a relative `url()` inside a custom property resolves against the sheet that uses `var()`. Remote stylesheets keep only `http`, `https`, `data:`, and `#fragment` addresses (local `file:` and relative paths are dropped).
+- **WOFF2 `@font-face` security policy relaxed (PR #85, PR #94).** Local files, `data:` URLs, and `http(s)` WOFF2 fonts (including CFF/OTTO outlines) now decode under the normal loader policy and a 128 MiB per-document decoded `@font-face` byte budget (`data:` TTF, OTF, and WOFF1 remain refused). Review `documentation/THREAT-MODEL.md` if rendering untrusted HTML.
+- **Layout shifts from Chrome parity fixes (PR #84-#103).** Real `::before`/`::after` boxes, preserved block bottom margins before text, first/last-child margin collapsing through parents, `<table>` horizontal/auto margins, CSS/HTML table and cell widths and heights, hanging trailing spaces, trailing `<tfoot>` rows, translucent text alpha, and right-to-left block/table/list layout change box geometry and page breaks in documents that exercise them.
+- **WASM drawing-list upright expansion (PR #98).** `bindings/wasm` expands upright vertical CJK runs into one horizontal `text` entry per glyph (`Display.ExpandUprightText()`), so WASM op counts are no longer 1-to-1 with native ops for upright runs.
 
 ### Added
-- **Vertical text:** `text-combine-upright` cells (squeezed to 1em), ruby
-  beside its base, and `direction: rtl` text without Hebrew or Arabic letters
-  now flow into columns.
-- **Vertical text:** floats follow `shape-outside`, upright Latin
-  (`text-orientation: upright`) breaks into columns, vertical punctuation forms
-  follow `lang` and `font-language-override`, and
-  `font-feature-settings: "vert" 0` turns them off.
-- **WOFF2 with CFF (OTTO) outlines** loads; outlines are converted to TrueType.
-- **Network WOFF2 `@font-face` sources are accepted**, under the same load policy
-  and limits as other fonts. This relaxes an earlier security restriction.
-- **WOFF2 files load through `FontPaths`**, and `css.DecodeWOFF2` is public.
-- **`writing-mode: sideways-rl` and `sideways-lr`.**
-- **Gradient and image backgrounds paint on tables, row groups, rows and cells.**
-- **`<mark>` is highlighted**, and inline background colours paint in vertical
-  text.
-
-### Fixed
-- **Tables:** collapsed rows share their borders, as in Chrome, instead of counting both, and columns inside a table cell no longer break at page edges.
-- **Nested lists match Chrome:** a `ul`, `ol`, `menu`, `dir` or `dl` inside
-  another has no block margins, nested bullets are circle then square, `dir` is
-  styled as a list, `dl` has `1em` block margins and `dd` is indented 40px.
-- **Line breaking:** the last word's space no longer counts against a
-  `wrap-inside: avoid` group, and right-to-left lines no longer count the space
-  that starts them.
-- **Form controls:** a closed `<select>` shows the selected option and an arrow,
-  `multiple` and `size` show a list box, textarea placeholders paint, and
-  placeholders are grey.
-- Multi-column boxes crossing pages keep every line box that fits the page, as Chrome does, instead of one line fewer.
-- **Column boxes:** `max-height` alone sends content into extra columns,
-  `column-height` and `column-wrap` rows split paragraphs, `column-fill: auto`
-  no longer balances a lone paragraph in image output, and it splits a
-  paragraph, breaking widows, rather than move it whole.
-- **List items wrapped in other elements** keep their list's numbering,
-  `counter(list-item)` and `counters()` print the marker's number and take a
-  counter style, and `decimal-leading-zero` pads with a zero.
-- **A line no longer wraps one word early.** The space after a line's last word
-  hangs past the edge, as in Chrome, instead of counting against the width.
-- Text inputs, textareas, range sliders and button, submit and reset inputs with no authored size get Chrome's intrinsic size; submit and reset show their default label; range, progress and meter paint a track with Chrome's colors. Controls in vertical text keep authored padding, borders and min/max sizes on their physical sides.
-- **List numbering** follows `<ol start>`, `<ol reversed>` and `<li value>`, and
-  author `list-item` counters win over them. Alphabetic and Roman markers below 1
-  show as decimal numbers.
-- **Vertical text flows beside floats and around form controls.** A float inside
-  a `vertical-rl` or `vertical-lr` block, or a button, input, select, textarea,
-  progress or meter in it, no longer drops the block to one line per run.
-- **Column boxes with a fixed height, and column boxes on a continuous canvas
-  (image output),** split their paragraphs across the columns. Content past the
-  height goes to further columns beside the box, column rules reach its foot,
-  and balancing breaks orphans and widows before it makes the columns taller.
-- **Borders in column boxes** stay whole at column cuts, so dotted borders no
-  longer lose dots or repeat at the top of the next column.
-- **Wide list markers** hang into the margin and keep their gap to the text.
-- **Column boxes** split paragraphs, lists and boxes with images or floats
-  across columns and pages, and keep inline elements on one line with the text
-  around them.
-- **Column rules** keep `rgb()`, `rgba()` and `hsl()` colours and alpha, follow
-  source order between shorthand and longhands, paint `double`, `groove`,
-  `ridge`, `inset` and `outset`, and stop at the column ends.
-- **Vertical text** flows `::before`/`::after`, inline-blocks, images and
-  relative spans down the column, and draws Chinese, Japanese and Korean
-  characters upright, in the WASM drawing list too (one text entry per glyph).
-- **Chinese, Japanese and Korean line breaking** follows Chrome: between
-  characters, with punctuation rules, `keep-all`, `strict` and `loose`.
-- **Vertical and sideways text sits inside its line box**, so descenders no
-  longer cross the border.
-- **Multi-column text that starts mid-page** fills the rest of the page in every
-  column and continues on the next, and the last page is balanced.
-- **Widths on `colspan` cells apply** in fixed and definite-width tables.
-- **Adjacent `display: table-cell` boxes** outside a row sit side by side.
-- **Margins:** grid items keep them; shrink-to-fit widths count nested margins;
-  floats honour vertical margins and stay on short lines; pinned absolute boxes
-  centre with `auto`; `overflow: clip` no longer blocks collapsing; empty inline
-  elements make no line; clearance and mixed-sign sets match browsers.
-- **Translucent decoration, stroke and border colours** are no longer opaque, and
-  borders without a colour follow `color`.
-- **`-webkit-text-fill-color`** no longer paints borders or outlines.
-- **Each background layer keeps its own `repeat` and `position`**, and
-  backgrounds follow `border-radius`.
-- **Text before an inline element** no longer wraps a shrink-to-fit box.
-- **A lone paragraph in a multi-column box** is split across the columns.
-- **The alpha of `color` and `-webkit-text-fill-color` applies to text**, so
-  transparent text no longer paints black and translucent text is no longer
-  opaque.
-- **`margin-left`, `margin-right` and auto margins apply to tables.**
-- **A first child's top margin passes through** a parent with no top border,
-  padding or formatting context.
-- **A float after a block keeps that block's bottom margin**, and a cleared float
-  no longer pushes later content down.
-- **An empty block's top and bottom margins collapse together.**
-- **Two negative adjoining margins take the most negative**, and a mixed pair is
-  added.
-- **`PrintBox.RepaintBackground`** repaints gradient and image backgrounds for a
-  box that pagination made taller.
-- **A last child's bottom margin passes through a parent with no bottom edge**
-  and collapses with the next block's margin. Flex and grid items, absolute
-  boxes, fieldsets and multicol containers keep it inside their height.
-- **A table row whose cells hold only an empty sized box keeps its height.**
-- **A collapsible space at the end of a full line** no longer makes an extra
-  empty line.
-- **Absolute and fixed `::before` and `::after` are painted** on tables, row
-  groups and rows.
-- **Adjacent table-cell `::before` and `::after` boxes** outside a row sit side
-  by side in one anonymous table.
-- **Percentage widths on `colspan` cells** size the spanned columns in
-  auto-width tables.
-- **Text keeps wrapping beside a float** down to the float's bottom.
-- **Gradient stops with spaces inside `rgba()` or `hsl()`** keep their own
-  colour.
-- **`overflow` on a multi-column container** no longer hides every column after
-  the first.
-- **The `line-clamp` ellipsis** fits inside the line.
-- **Vertical punctuation forms.** Upright vertical text draws the font's
-  `vert` glyphs (brackets, comma, full stop, long vowel mark, small kana), and
-  brackets with a form stand in a 1em cell instead of turning.
+- **Full WOFF2 `@font-face` support and public decoder (PR #85, PR #94).** Reverses WOFF2 `glyf`/`loca` and `hmtx` transforms (`internal/fonts/woff2.go`, `internal/fonts/woff2_glyf.go`), converts CFF (`OTTO`) outlines to TrueType (`internal/fonts/cff.go`, `internal/fonts/cff_parse.go`), accepts WOFF2 from local files, `data:` URLs, `http(s)` sources, and `css.Options.FontPaths`, caps decoded `@font-face` output at 128 MiB per document, and exports `css.DecodeWOFF2(data []byte) ([]byte, error)` (`css/woff2.go`).
+- **Stylesheet and font diagnostics (PR #85).** Added `css.Options.Log` (`io.Writer`, carried across `css.Relayout`) to report refused or undecodable stylesheets and `@font-face` sources (`css/css.go`, `css/relayout.go`).
+- **UAX #9 Unicode bidi and right-to-left layout (PR #100, PR #102, PR #103).** Multi-line Hebrew and Arabic paragraphs break lines in logical order and reorder each line via UAX #9 (`golang.org/x/text` promoted to direct dependency); `dir` sets `direction`; `<bdo dir>` and `unicode-bidi: bidi-override` work for LTR and RTL; brackets mirror; isolates stay neutral; Arabic words shape to their joined width in both PDF and image output; `text-align: start`/`end` follow `direction`; RTL tables lay columns right to left; RTL lists indent via `padding-inline-start: 40px`; RTL `text-indent` indents from the right; fixed-width blocks/tables/multicol boxes in RTL containing blocks resolve over-constrained margins from the right (CSS 2.1 section 10.3.3); RTL ordered markers render visually (`.1`, `.2-`).
+- **CSS footnote model (PR #100).** Added footnote calls, markers, and bodies (`internal/layout/footnote_flow.go`, `internal/layout/footnote.go`) and exported `DisplayOp.FootnoteCall() (int, float64)`.
+- **Vertical and sideways writing modes (PR #85, PR #94, PR #96, PR #98, PR #99, PR #100).** Added `writing-mode: sideways-rl` and `sideways-lr`, column wrapping for `vertical-rl`/`vertical-lr`, upright CJK and upright Latin (`text-orientation: upright`), `vert` GSUB glyph forms respecting `lang`, `font-language-override`, and `font-feature-settings: "vert" 0`, `text-combine-upright`, vertical ruby, vertical `text-justify: inter-character`, vertical `shape-outside` floats, and exported `layout.UprightGlyph`, `layout.UprightGlyphs`, `layout.UprightCells`, `(*layout.Display).ExpandUprightText()`, `DisplayOp.UprightText()`, `PrintBox.WritingMode`, and `(*fonts.Font).HasVerticalMetrics`/`Vertical`/`VerticalFor`/`HasVerticalForm`.
+- **Host painter and pagination APIs (PR #85, PR #93, PR #94, PR #100, PR #101, PR #103).** Added `layout.Options.HostFilters`, `layout.Options.InsideBorders`, `layout.Options.KeepProjection`, `PrintBox.IsTfoot`, `PrintBox.RepaintBackground`, `PrintBox.BorderRight`, `DisplayOp.TextFlatAlpha()`, `DisplayOp.IsCanvasFill()`, and `DisplayOp.MarkerShape()` (vector shapes for `disc`, `circle`, and `square` list markers).
+- **Table backgrounds, `<mark>`, and `::placeholder` (PR #94, PR #100).** Gradient and image backgrounds paint on tables, row groups, rows, and cells; `<mark>` is highlighted and inline background colors paint in vertical text; `::placeholder` and `::-webkit-input-placeholder` selectors parse and paint grey placeholders on inputs and textareas.
 
 ### Changed
-- **Table cells are vertically centred by default**, as in browsers: `tbody`,
-  `thead` and `tfoot` are `middle`, and `tr`, `td` and `th` inherit it. Text in
-  a cell shorter than its row used to sit at the top, so it moves down in
-  existing documents. `td { vertical-align: top }` restores the old look.
-  `display: table-cell` elements outside a `<table>` are unchanged.
-- **The HTML `valign` attribute works** on row groups, rows and cells, and
-  `vertical-align: inherit` is honored, and `vertical-align: revert` returns to
-  the default. Tests:
-  `internal/layout/table_defaults_test.go`.
-- **A cell line holding only an inline-block has the cell's line height.** The
-  row was measured without it, so such a cell sat off the baseline of its
-  neighbors once centred. Rows made only of small inline-blocks get taller.
-- **An inline-block sits on its text baseline while boxes are measured**, not
-  only when painted. Measured rows and flex items were taller than their
-  content when an inline-block had bottom padding or border.
-- **Percentage cell widths apply in a table with `width: auto`.** The columns
-  take their shares and the table grows up to the line to fit them.
-- **A table of spacer rows alone has their height**, and a spacer row after the
-  last row with cells is no longer dropped.
-
-### Added
-- **WOFF2 `@font-face` from local files and `data:` URLs.** The decoder now
-  reverses the glyf/loca and hmtx transforms that real WOFF2 files use
-  (`internal/fonts/woff2.go`, `internal/fonts/woff2_glyf.go`). Network WOFF2
-  and `data:` TTF/OTF/WOFF1 stay refused, CFF/OTTO stays unsupported, and one
-  document may decode at most 128 MiB of `@font-face` bytes. New
-  `css.Options.Log` reports refused and undecodable sources.
+- **Default table cell alignment and baseline metrics (PR #91).** Table cells inherit `vertical-align: middle` from row groups; HTML `valign` attribute works on row groups, rows, and cells; `vertical-align: inherit` and `revert` work; inline-block-only cell lines take the cell's line height; inline-blocks align on their text baseline during measurement as well as paint; percentage cell widths apply in `width: auto` tables; spacer-only and trailing spacer rows keep their height (`internal/layout/table_defaults_test.go`).
+- **`<hr>` styling and `inset`/`outset` borders (PR #102).** `<hr>` lays out as a regular block with Chrome UA defaults (`color: gray`, `border: 1px inset`, `margin: 0.5em auto`) and legacy HTML hints (`color`, `noshade`, `size`, `width`, `align`). `border-style: inset` and `outset` paint shaded borders on any element.
+- **Direct dependency allowlist updated to three modules (PR #100).** Promoted `golang.org/x/text v0.45.0` from `// indirect` to direct in `go.mod` for UAX #9 Unicode bidi reordering alongside `github.com/go-text/typesetting` and `github.com/tdewolff/canvas`.
 
 ### Fixed
-- **`::before` and `::after` make real boxes.** `display` (block,
-  inline-block, table, flex and the rest), width, height, margin, padding,
-  border, background, `float`, `clear` and absolute positioning now apply.
-  `content: ""` makes a box, so clearfix rules and decorative bars and badges
-  work. A pseudo-element of a flex or grid container is an item of it, and
-  its size counts toward auto table columns and shrink-to-fit boxes. Pages
-  that use these will move; some gain decorations that were invisible. A
-  block with text and block children shows its generated content once instead
-  of once around every run of text. Tests:
-  `internal/layout/pseudo_boxes_test.go`.
-- **Tables, row groups and rows take `::before` and `::after`.** They get
-  anonymous rows and cells, so `tr::before` adds a column. A `table-cell`
-  pseudo-element outside a row shrinks to its content. Tests:
-  `internal/layout/pseudo_table_test.go`.
-- **A block's bottom margin is kept when text follows it** in the same parent.
-  It was dropped, so a header ran into the badge or paragraph below. Many
-  documents will lay out a little taller and may paginate differently.
-- **An absolute or fixed box no longer splits the line it is written in,** at
-  any depth of inline elements. With no offsets it sits where it would have
-  been in the line (a block-level box starts below it), and a
-  `position: relative` inline element is its containing block. Tests:
-  `internal/layout/inline_abs_test.go`.
-- **An absolute or fixed box keeps its margins.** They were dropped when the
-  box was placed, both from `top`/`left`/`right`/`bottom` and from its static
-  position.
-- **A vertical table cell makes its row tall enough.** With `writing-mode:
-  vertical-rl` or `vertical-lr` on a `<td>`, the row stayed one line high and
-  the text ran over what followed. The row now takes the longest column or the
-  cell's CSS `height`, and a definite height wraps the columns. Tests:
-  `internal/layout/vertical_cell_test.go`.
-- **CSS `height` on a table cell or row is a minimum row height**, as in
-  browsers. It was ignored, so spacer rows and tall cells collapsed to their
-  text. Documents that set it will lay out taller and may paginate
-  differently. Percentages on cells and rows are not applied. Tests:
-  `internal/layout/table_row_height_test.go`.
-- **`height` on a table is a minimum height.** The surplus goes to body rows
-  without a height of their own, in proportion to their content. It includes
-  the border and padding, and a percentage needs a containing block with a
-  definite height.
-- **The HTML `width` and `height` attributes work** on `table`, `td` and `th`,
-  and `height` on `tr`. Any author declaration wins over them.
-- **CSS `width` on a cell applies in a table with `width: auto`.** The column
-  took its content width, whatever the cell asked for. Existing tables that set
-  cell widths will lay out wider or narrower.
-- **An empty `<tr>` with a height stays as a spacer row.** It was dropped.
-  Tests for these four: `internal/layout/table_attr_height_test.go`.
-- **A bare path or a string can no longer pass as an image through `var()`.**
-  `background-image`, `border-image-source`, `mask-image` and
-  `mask-border-source` accepted a bare path, and a remote sheet could build one
-  with custom properties and hand a local path to `layout.Options.Images`. As in
-  browsers, those properties now need a function such as `url()`, `var()` cannot
-  sit inside `url()` or join two pieces into one, a quoted `url(...)` is text,
-  and `var()` inside a string stays written. A `url()` in `@property`
-  `initial-value` is resolved and filtered like any other. Tests:
-  `layout/var_url_test.go`.
-- **A relative `url()` in a custom property resolves against the sheet that
-  uses `var()`,** not the one that declares it. A remote sheet's own custom
-  properties still resolve against that sheet.
-- **`content: var(...)` is expanded.** It produced nothing.
-- **A float with text that is taller than a multicol column keeps its text.**
-  Lines past the column bottom were dropped; the float now continues in the next
-  column or row. A float image is no longer cut at the column bottom.
-  Its background and border are cut into the same columns
-  (`internal/layout/multicol_float_chrome.go`). A float with a border or
-  padding that fit the columns no longer loses lines either.
-- **`list-style: var(--c) inside` keeps the image.** Any keyword beside
-  `var()` made the shorthand drop the parts hidden in the variable.
-- **Inline boxes paint `background-image`.** `span` and inline `::before` or
-  `::after` painted only the background color.
-- **`css.Apply` warnings no longer start with `object 0:`.**
-- **A float no longer drops multicol overflow lines.** When a float was
-  followed by text in a multi-column box, lines past the last column were
-  switched off. They now go to overflow columns or rows like any other text,
-  and the float stays in the first column (`internal/layout/multicol.go`).
-- **`row-gap` separates wrapped multicol rows.** Rows made by `column-height`,
-  or by `column-wrap: wrap` with `column-fill: auto` and a height, were stacked
-  with no gap. Page strips still have none.
-- **`url()` in a linked stylesheet resolves against the stylesheet.** Fonts and
-  images used the document base. Image addresses reach
-  `layout.Options.Images` already resolved when the sheet is in another
-  directory or host. A remote sheet can no longer name a local file or load a
-  local WOFF2: only `http`, `https`, `data:` and `#fragment` addresses survive,
-  including through `@import`
-  (`internal/convert/prepare/sheet_urls.go`). Tests:
-  `internal/convert/prepare/sheet_urls_test.go`, `layout/sheet_url_test.go`.
-- **Vertical text wraps.** A `writing-mode: vertical-rl` or `vertical-lr` block
-  of text ran as one line down the page. It now breaks into columns at the box
-  height (or the page content height), right to left for `vertical-rl` and left
-  to right for `vertical-lr`, and a shrink-to-fit box widens to hold them.
-  Block children still stack downward
-  (`internal/layout/inline_vertical_flow.go`). Tests:
-  `internal/layout/vertical_wrap_test.go`.
-- **`<tfoot>` rows are no longer dropped.** Any element with
-  `display: table-footer-group` was skipped while table rows were collected, so
-  totals rows never reached the drawing list. The footer group is now laid out
-  after all body rows, even when `<tfoot>` is written before `<tbody>`, and a
-  body rowspan stops before it (`internal/layout/layout_tables.go`). Header
-  group rows are now laid out first as well. Layout places the footer once;
-  repeating it on each page is up to the paginating backend, which finds the
-  cells through the new `PrintBox.IsTfoot` flag. Tests:
-  `internal/layout/table_footer_group_test.go`,
-  `internal/layout/table_footer_repeat_meta_test.go`.
-- **Multicol no longer drops overflow content.** Text past the last column was
-  switched off. It now goes to overflow columns beside the box when the column
-  height is constrained (`column-fill: auto` with a height, or `column-height`
-  with `column-wrap: nowrap`), and to further rows otherwise
-  (`column-height` with `column-wrap: auto` or `wrap`, or a page-high strip).
-  Block children follow the same rule (`internal/layout/multicol.go`,
-  `internal/layout/multicol_overflow.go`). An authored `column-height` is now
-  the row height even near a page boundary, and table cells are sized for the
-  extra rows. Tests:
-  `internal/layout/multicol_overflow_test.go`.
-- **CSS tables built from other elements get table layout.** A `display: table`
-  box whose content is only rows or row groups of cells was laid out as a plain
-  block. A box with any other content still is, so nothing is skipped
-  (`internal/layout/table_display.go`). Tests:
-  `internal/layout/table_css_display_test.go`.
+- **Real boxes for `::before` and `::after` and inline absolute positioning (PR #90, PR #92).** `::before` and `::after` generate real layout boxes (block, inline-block, table, flex, grid, float, clear, absolute/fixed, `content: ""`, `content: var(...)`, and anonymous rows/cells on tables/row-groups/rows); generated content renders once per mixed block; `position: absolute`/`fixed` elements no longer split inline lines and retain their margins; `position: relative` inline elements act as containing blocks.
+- **Tables and `<tfoot>` (PR #84, PR #89, PR #92, PR #94, PR #100, PR #101).** `<tfoot>` / `table-footer-group` rows render after body rows (with `thead` first and body `rowspan` stopping before `<tfoot>`); non-`<table>` elements with `display: table` get table layout; CSS `height` on `<table>`/`<tr>`/`<td>`/`<th>` acts as minimum height; HTML `width`/`height` attributes work; `width` and percentage `colspan` widths apply in `width: auto` and fixed/definite tables; `table-layout: fixed` distributes percentage/point/auto remainders and `content-box` padding/border like browsers; vertical `<td>` cells size their row; empty-sized-box cells and empty heighted `<tr>` spacers keep height; adjacent `display: table-cell` boxes share an anonymous table; collapsed rows share borders without double-counting explicit cell widths; columns inside table cells do not break at page edges.
+- **Margin collapsing and spacing (PR #90, PR #92, PR #93, PR #94).** Preserved block bottom margins before text; first-child top margin and last-child bottom margin pass through parents without blocking edges (contained by flex/grid items, absolute boxes, fieldsets, and multicol); empty blocks self-collapse; negative and mixed-sign sets collapse per CSS; `<table>` honors `margin-left`, `margin-right`, and `auto` margins; grid items, shrink-to-fit widths, pinned absolute auto-centering, floats, clearance, `overflow: clip`, and empty inlines match browsers.
+- **Multi-column layout and floats (PR #84, PR #86, PR #87, PR #88, PR #92, PR #95, PR #96, PR #97, PR #98, PR #99, PR #100).** Multicol overflow moves to extra columns or rows instead of dropping; `row-gap` separates wrapped multicol rows; floats preserve following text, fragment tall text/images/chrome across columns, keep wrapping down to the float bottom, and drop phantom measured backgrounds inside table cells; `overflow` on multicol containers no longer clips later columns; mid-page multicol paginates and balances the last page; fixed-height, `max-height`, and continuous-canvas (image) multicol containers split paragraphs/lists/floats and honor orphans/widows; column borders stay whole at cuts; column rules keep `rgb()`/`rgba()`/`hsl()` alpha, shorthand/longhand order, `double`/`groove`/`ridge`/`inset`/`outset` styles, and column caps; multi-column page-foot fitting keeps lines that fit.
+- **Vertical text, CJK line breaking, and line wrapping (PR #92, PR #95, PR #96, PR #98, PR #99, PR #100, PR #102).** Vertical and sideways runs stay inside their line box; vertical text flows `::before`/`::after`, inline-blocks, images, relative spans, floats, and form controls; CJK breaking follows Chrome kinsoku rules (`keep-all`, `strict`, `loose`); collapsible trailing spaces hang past the line edge (including in `wrap-inside: avoid` and RTL lines); `line-clamp` ellipsis fits inside the line; `<br>` on empty lines leaves a blank line; `text-box` trimming reaches nested first/last blocks and trims only outer lines across `<br>`; missing non-Latin1 glyphs measure with `'?'` width to avoid overflow; `letter-spacing` no longer splits Arabic joins.
+- **Lists and form controls (PR #97, PR #98, PR #99, PR #100).** Wide list markers hang into the margin; list numbering follows `<ol start>`, `<ol reversed>`, `<li value>`, wrapped `<li>`, `type`, `counter(list-item)`/`counters()` with counter styles, and `decimal-leading-zero`; nested `ul`/`ol`/`menu`/`dir`/`dl` margins and bullets match Chrome. Text inputs, textareas, ranges, buttons, submits, resets, progress, meter, closed `<select>` (selected option + arrow), and `multiple`/`size` list boxes get Chrome intrinsic sizes and painting, keeping physical edges in vertical text.
+- **Color, paint, gradients, masks, flex, and projection (PR #88, PR #92, PR #93, PR #94, PR #100, PR #101).** `color` and `-webkit-text-fill-color` alpha apply to text, bullets, controls, decorations, and `currentcolor` strokes; translucent borders/decorations/strokes stay translucent; `-webkit-text-fill-color` no longer paints borders or outlines; inline boxes paint `background-image`; each background layer keeps its `repeat`/`position` and follows `border-radius`; gradient stops with spaces in `rgba()`/`hsl()` keep their color; clipped gradient text preserves tint and translucent outline color; upright vertical text gradients align to their column; `list-style: var(--c) inside` keeps the image; `-webkit-mask-box-image` keeps the center `fill` slice; `mask-border-repeat: space` tiles fill frame thickness; flex `min-width`/`max-width` respect `box-sizing`; perspective images no longer fail `FinalizeDisplayOps` and projected text `GlyphBasis` uses run endpoints and midpoint height; `css.Apply` warnings drop the `object 0:` prefix.
 
-- A float inside columns no longer leaves a second copy of its background at
-  the top of the page when the columns sit inside a table cell.
+## 0.2.1 (2026-12-21)
+
+Work after tag `v0.2.0`, in PR #77, PR #78, PR #79, PR #80, PR #81, PR #82, and PR #83 (26 commits, 20 non-merge commits, 94 files changed).
+
+### Breaking changes
+- **`shape-rendering: crispEdges` SVGs** render at one pixel per CSS pixel with binary alpha and default `image-rendering: pixelated` (PR #78).
+- **`appearance: none` and `-webkit-appearance: none`** on `<input type="range">` hide the painted track while keeping the range thumb (PR #82).
+
+### Added
+- **Seven UI properties through `Box.Declared` (PR #82).** Implemented `appearance`, `caret-color`, `cursor`, `pointer-events`, `resize`, `touch-action`, and `user-select` (`internal/layout/declared_ui.go`), completing the CSS catalog at 785 implemented rows with 0 partial, 0 unsupported, and 0 intentionally ignored.
+- **`page` marked implemented and `text-spacing-trim` / `crispEdges` (PR #78).** Added `text-spacing-trim: normal` and `trim-all` for adjacent fullwidth punctuation, `svg.WantsCrispEdges` for crisp SVG shapes at any zoom, SVG marker `auto-start-reverse`, percentage image heights against containing blocks, and stretched definite-height grid auto rows.
+- **Pagination memory options (PR #79).** Added `layout.Options.SkipBoxes` and `layout.Options.PaginationVisitor` (with `PaginationMeta.Count`) to eliminate per-box heap allocations for paginating hosts.
+- **Lightning CSS parse benchmark harness (PR #81).** Added `tools/benchmarks` and `documentation/benchmarks.md`.
+
+### Fixed and performance
+- **Hairline gradient bands and triangle emphasis marks (PR #80).** Supersampled 4 points per pixel along gradient lines (`internal/layout/gradient.go`) and drew triangle paths for `text-emphasis-style: triangle` (`internal/layout/inline_paint.go`).
+- **Faster CSS selector parsing (PR #81).** Recorded selector tokens as source ranges and skipped plain bytes via lookup tables (20% to 29% faster parsing, 49% fewer allocations on Bootstrap 4.6.2).
+- **Lazy ancestor text for batched paint-only patches (PR #83).** Spliced changed text lazily in `internal/layout/relayout_subtree.go` (4.79 ms to 3.31 ms on a 4,000-row table 3-element patch).
+- **Documentation sync (PR #77).** Synced documentation, changelog, and site version pin with `v0.2.0`.
 
 ## 0.2.0 (2026-12-14)
 

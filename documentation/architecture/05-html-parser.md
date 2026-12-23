@@ -457,7 +457,7 @@ consumers, not a local swap.
 
 ### 6.1 WHATWG tokenizer and insertion modes instead of `x/net/html`
 
-- **Why:** the project policy keeps the dependency surface at two direct
+- **Why:** the project policy keeps the dependency surface at three direct
   modules, and the product scope is authored HTML (reports, templates), not
   arbitrary websites. Implementing the standard's tokenizer states and
   insertion-mode skeleton buys recovery behavior and a conformance corpus
