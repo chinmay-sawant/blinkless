@@ -228,7 +228,17 @@ func finalizeProjectedLine(operation *Op, projective ProjectiveTransform) {
 func finalizeProjectedText(operation *Op, projective ProjectiveTransform) {
 	oldX, oldY := operation.X, operation.Y
 	operation.X, operation.Y = projective.Apply(oldX, oldY)
-	operation.setGlyphBasis(projective.Jacobian(oldX, oldY))
+
+	// One basis serves the whole run, so take its direction and length from
+	// both ends and its height from the middle. The tangent at the origin
+	// overshoots on a plane that recedes along the line.
+	basis := projective.Jacobian(oldX+operation.W/2, oldY)
+	if operation.W > 0 {
+		endX, endY := projective.Apply(oldX+operation.W, oldY)
+		basis.A, basis.B = (endX-operation.X)/operation.W, (endY-operation.Y)/operation.W
+	}
+
+	operation.setGlyphBasis(basis)
 }
 
 func finalizeProjectedLink(operation *Op, projective ProjectiveTransform) {

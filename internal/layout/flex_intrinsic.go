@@ -231,6 +231,42 @@ func (e *engine) flexBoxSized(style *ResolvedStyle, size, pad float64) float64 {
 	return size
 }
 
+// flexSpecifiedMinWidth is a row item's specified min-width as a border-box
+// size, or 0 when it declares none. Percentages resolve against mainSize.
+func (e *engine) flexSpecifiedMinWidth(style *ResolvedStyle, mainSize float64) float64 {
+	geometry := style.geometry()
+
+	var size float64
+
+	switch {
+	case geometry.MinWidthPercent >= 0 && mainSize >= 0:
+		size = mainSize * geometry.MinWidthPercent / oneHundred
+	case geometry.MinWidth > 0:
+		size = e.scalePt(geometry.MinWidth)
+	default:
+		return 0
+	}
+
+	pad := e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
+		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width)
+
+	return e.flexBoxSized(style, size, pad)
+}
+
+// flexSpecifiedMaxWidth is a row item's px max-width as a border-box size,
+// and whether it declares one.
+func (e *engine) flexSpecifiedMaxWidth(style *ResolvedStyle) (float64, bool) {
+	maxWidth := style.geometry().MaxWidth
+	if maxWidth < 0 {
+		return 0, false
+	}
+
+	pad := e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
+		e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width)
+
+	return e.flexBoxSized(style, e.scalePt(maxWidth), pad), true
+}
+
 // measureFlexItemIntrinsic is measureCellMinMax for a flex item's intrinsic
 // size. A percentage width is cyclic while a flex item's size is still being
 // found (CSS Sizing 3, 5.2.1), so it resolves as auto: a width:100% image
