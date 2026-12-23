@@ -217,6 +217,10 @@ type Options struct {
 	// hhea ascent, descent, and line gap. Zero keeps the face metrics.
 	NormalLineHeightRatio float64
 
+	// HostFilters says the painter applies Group.Filter itself, so images are
+	// left unfiltered. Leave it off for a painter that ignores groups.
+	HostFilters bool
+
 	// NoBackground suppresses background color and background image paint
 	// operations when true. The zero value (false) paints backgrounds.
 	NoBackground bool

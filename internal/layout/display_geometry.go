@@ -8,7 +8,6 @@ import (
 // Static errors for projection finalization. Dynamic values are wrapped with
 // %w at the return site so messages keep their detail.
 var (
-	errPerspectiveImageVector  = errors.New("layout: perspective image cannot be emitted as vector geometry")
 	errFinalizePerspectiveKind = errors.New("layout: cannot finalize perspective operation kind")
 )
 
@@ -50,6 +49,15 @@ func FinalizeDisplayOps(ops []Op) error {
 		}
 
 		operation.savePristineGeometry()
+
+		// An image cannot become vector geometry. It keeps its rectangle and
+		// the projection, which already includes the affine transforms, for
+		// the painter to map (ProjectiveTransformValue).
+		if operation.Kind == OpImage {
+			operation.XformSet = false
+
+			continue
+		}
 
 		err := finalizeProjectedOp(operation, projective)
 		if err != nil {
@@ -100,8 +108,6 @@ func finalizeProjectedOp(operation *Op, projective ProjectiveTransform) error {
 		finalizeProjectedGrid(operation, projective)
 	case OpUnknown, OpKindNoop:
 		// Group boundary and deactivated operations carry no geometry.
-	case OpImage:
-		return errPerspectiveImageVector
 	default:
 		return fmt.Errorf("%w %d", errFinalizePerspectiveKind, operation.Kind)
 	}

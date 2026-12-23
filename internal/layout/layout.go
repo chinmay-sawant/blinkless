@@ -121,6 +121,7 @@ type Options struct {
 	// backface-visibility:hidden faces under print media too (Chrome print
 	// keeps them) and hides anchor-valid boxes whose named anchor is missing.
 	PaginatedPDF bool
+	HostFilters  bool // the painter applies BlendGroup.Filter; see bakedFilter
 	DebugBoxes   bool // outline every box for test/golden output
 	// NormalLineHeightRatio, when positive, makes line-height:normal resolve
 	// to ratio * font-size instead of the face's rounded hhea metrics. Zero
