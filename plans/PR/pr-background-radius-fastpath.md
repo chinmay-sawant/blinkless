@@ -99,4 +99,8 @@ Before/after pixel diff on 2-sheet `complex-css.html.tmpl` in `gowkhtmltopdf`:
 
 ## Diff stat by extension
 
-<!-- PENDING -->
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.go` | 5 | 396 | 21 |
+| `.md` | 1 | 102 | 0 |
+| **Total** | **6** | **498** | **21** |
