@@ -167,6 +167,10 @@ func (e *engine) isInlineChild(node *html.Node) bool {
 		return false
 	}
 
+	if e.isFootnoteElement(node) {
+		return true
+	}
+
 	cstate := e.stylePtr(node)
 	if cstate.Display == cssDisplayNone || cstate.Float != cssDisplayNone ||
 		cstate.Position == positionAbsolute || cstate.Position == positionFixed {
@@ -636,7 +640,7 @@ func (e *engine) flowOneChild(
 	switch {
 	case isSkippableFlowNode(node, cst):
 		idx++
-	case isOutOfFlowNode(node, cst), !isFlowFloat(node, cst) && e.isInlineChild(node):
+	case isOutOfFlowNode(node, cst), e.isFootnoteElement(node), !isFlowFloat(node, cst) && e.isInlineChild(node):
 		// Out-of-flow boxes join the inline run so they do not split its
 		// line. They are deferred so they paint above in-flow content.
 		run, next := collectInlineRun(children, idx, e)
@@ -757,7 +761,7 @@ func isFlowFloat(node *html.Node, st *ResolvedStyle) bool {
 		return false
 	}
 
-	return st != nil && st.Float != cssDisplayNone
+	return st != nil && st.Float != cssDisplayNone && st.Float != footnoteFloatValue
 }
 
 // collectInlineRun gathers a maximal run of inline children starting at idx,
@@ -776,6 +780,13 @@ func collectInlineRun(children []*html.Node, idx int, engine *engine) ([]*html.N
 		}
 
 		if isOutOfFlowNode(child, engine.stylePtr(child)) {
+			idx++
+
+			continue
+		}
+
+		// A footnote element leaves only its call in the line.
+		if engine.isFootnoteElement(child) {
 			idx++
 
 			continue

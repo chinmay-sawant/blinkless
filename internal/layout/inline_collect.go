@@ -671,6 +671,14 @@ func (e *engine) collectInlineElement(node *html.Node, sty *ResolvedStyle, out *
 		return
 	}
 
+	// The footnote's own box, built apart from the flow, collects its
+	// children, not itself, so reaching it here means its call site.
+	if e.isFootnoteElement(node) {
+		e.collectFootnoteCall(node, out)
+
+		return
+	}
+
 	start := len(*out)
 
 	e.collectInlineElementInner(node, sty, out)

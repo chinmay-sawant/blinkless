@@ -936,6 +936,7 @@ type engine struct {
 	// absStatic* is the static position (the parent's content origin) for the
 	// next out-of-flow build; buildOutOfFlow consumes it when offsets are auto.
 	absStaticX, absStaticY float64
+	footnotes              footnoteState
 	inlineAbs              inlineAbsState
 	absStaticSet           bool
 	// zItemOK marks the next pushZ box as a flex or grid item, so z-index
@@ -1546,22 +1547,6 @@ func (e *engine) hasStyle(node *html.Node) bool {
 	return e.stylePtr(node) != &zeroResolvedStyle
 }
 
-// setSyntheticStyle records the used style of an engine-generated anonymous
-// node (flex/multicol item wrappers). Synthetic styles live beside the
-// immutable cascade map so every reader observes them through stylePtr.
-func (e *engine) setSyntheticStyle(node *html.Node, style *ResolvedStyle) {
-	if e.syntheticStyles == nil {
-		e.syntheticStyles = make(map[*html.Node]*ResolvedStyle)
-	}
-
-	e.syntheticStyles[node] = style
-	for i := range e.styleCache {
-		if e.styleCache[i].node == node {
-			e.styleCache[i].style = style
-		}
-	}
-}
-
 // styleVal returns a by-value ResolvedStyle for APIs that still take values.
 // Prefer field access on stylePtr to avoid the copy when possible.
 func (e *engine) styleVal(node *html.Node) ResolvedStyle {
@@ -2098,7 +2083,7 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 	widget := node.Name == htmlMeter || node.Name == "progress"
 	chkWidget := isInputCheckbox(node)
 	children := blockFlowChildren(node, widget || chkWidget)
-	children = e.withPseudoBoxes(node, children)
+	children = e.withFootnoteMarker(node, e.withPseudoBoxes(node, children))
 
 	if chkWidget {
 		curY = applyCheckboxAutoSize(e, *style, boxNode, curY)

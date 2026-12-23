@@ -47,7 +47,10 @@ const minBoxesCap = 16
 // engine (extracted from LayoutContext for clarity).
 func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error) {
 	eng.seedInitialContainingBlock()
+	eng.numberFootnotes(root)
+
 	boxNode := eng.build(root, opts.Width, 0, 0)
+	eng.buildFootnoteBodies(boxNode, opts.Width)
 
 	if eng.err != nil {
 		return nil, eng.err

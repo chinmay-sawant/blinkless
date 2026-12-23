@@ -359,6 +359,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		return
 	}
 
+	if number := m.engine.footnotes.numbers[nodeN]; number > 0 && nodeN != m.root {
+		m.measureText(strconv.Itoa(number), childCS, nowrap)
+
+		return
+	}
+
 	// Size containment (contain: size/strict, or content-visibility: hidden)
 	// replaces the descendant-derived intrinsic width with contain-intrinsic
 	// inline size (else 0) plus box chrome, exactly like the measureCellMinMax

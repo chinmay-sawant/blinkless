@@ -1226,6 +1226,8 @@ func (e *engine) emitLineItems(boxNode *box, line []inlineItem, leftX, baseline,
 			e.shiftInlineRelative(item.style, opsBefore, item.img)
 		}
 
+		e.tagFootnoteCall(item, opsBefore, lineY)
+
 		if pushedBlend {
 			e.popInlineBlend(&blendScope)
 		}
