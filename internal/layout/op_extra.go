@@ -594,6 +594,21 @@ func cloneOpExtraInto(dst, src *opExtra) {
 	dst.CornerPath = cloneCornerPath(src.CornerPath)
 }
 
+// cloneOpExtraIntoSharedImage copies src into dst while sharing the read-only
+// Image backing array (capped at cap == len so caller appends never alias src).
+// Used by batch relayout clones so hover patches do not re-copy megabytes of
+// immutable encoded images on every pointer move.
+func cloneOpExtraIntoSharedImage(dst, src *opExtra) {
+	*dst = *src
+	if len(src.Image) > 0 {
+		dst.Image = src.Image[:len(src.Image):len(src.Image)]
+	} else {
+		dst.Image = nil
+	}
+	dst.Path.Points = append([]DisplayPoint(nil), src.Path.Points...)
+	dst.CornerPath = cloneCornerPath(src.CornerPath)
+}
+
 // IsCanvasFill reports whether the op is the background color that propagates
 // to the canvas. A paginating host paints that color over every page in place
 // of the op's own rectangle.

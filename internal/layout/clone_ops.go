@@ -54,6 +54,10 @@ func returnOpSlice(scratch []Op) {
 // cloneOps returns an independent copy of one operation list with room for the
 // splices a patch pass commits.
 func cloneOps(src []Op) []Op {
+	return cloneOpsWithOptions(src, false)
+}
+
+func cloneOpsWithOptions(src []Op, shareImages bool) []Op {
 	if src == nil {
 		return nil
 	}
@@ -79,7 +83,11 @@ func cloneOps(src []Op) []Op {
 			continue
 		}
 
-		cloneOpExtraInto(&slab[next], extra)
+		if shareImages {
+			cloneOpExtraIntoSharedImage(&slab[next], extra)
+		} else {
+			cloneOpExtraInto(&slab[next], extra)
+		}
 		dst[index].opExtra = &slab[next]
 		next++
 	}
