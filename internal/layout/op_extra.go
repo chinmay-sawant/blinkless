@@ -10,11 +10,16 @@ var emptyExtra = &opExtra{}
 // record stays at 256 bytes.
 type opExtra struct {
 	// FootnoteCall and FootnoteRise mark a footnote call (footnote_flow.go).
-	FootnoteCall  int
-	FootnoteRise  float64
-	URI           string
-	Image         []byte
-	ImgW, ImgH    int
+	FootnoteCall int
+	FootnoteRise float64
+	URI          string
+	Image        []byte
+	ImgW, ImgH   int
+	// imgDigest caches the FNV-1a 64-bit hash of Image so MixExtraStamp runs in
+	// O(1) instead of rehashing megabytes of image payloads on every tick diff.
+	imgDigest     uint64
+	imgDigestLen  int
+	imgDigestSet  bool
 	Alt           string
 	Xform         Matrix2D
 	Projective    ProjectiveTransform
@@ -321,6 +326,9 @@ func (op *Op) setImage(data []byte, width, height int, alt string) {
 	extra.Image = data
 	extra.ImgW = width
 	extra.ImgH = height
+	extra.imgDigest = imageBytesDigest(data)
+	extra.imgDigestLen = len(data)
+	extra.imgDigestSet = true
 	extra.Alt = alt
 }
 
@@ -407,6 +415,9 @@ func (op Op) withImage(data []byte, width, height int, alt string) Op {
 	extra.Image = data
 	extra.ImgW = width
 	extra.ImgH = height
+	extra.imgDigest = imageBytesDigest(data)
+	extra.imgDigestLen = len(data)
+	extra.imgDigestSet = true
 	extra.Alt = alt
 	op.opExtra = extra
 

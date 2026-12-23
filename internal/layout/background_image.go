@@ -175,7 +175,7 @@ func (e *engine) appendBackgroundImageWithin(
 	}
 	// Clip every layer (including no-repeat / cover overflow) to background-clip.
 	clipOpsSlice(dst[layerStart:], clip)
-	maskBackgroundRadii(dst[layerStart:], sty, posX, posY, width, height)
+	maskBackgroundRadii(dst[layerStart:], sty, posX, posY, width, height, e.opts.HostRoundedBackgrounds)
 
 	// clip-path basic shapes mask the raster layers of this element. Unsupported
 	// or invalid values parse to no shape and leave the ops untouched.

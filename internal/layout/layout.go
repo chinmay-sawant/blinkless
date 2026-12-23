@@ -120,9 +120,9 @@ type Options struct {
 	// PaginatedPDF marks a paginating PDF backend. It culls
 	// backface-visibility:hidden faces under print media too (Chrome print
 	// keeps them) and hides anchor-valid boxes whose named anchor is missing.
-	PaginatedPDF               bool
-	HostFilters, InsideBorders bool // painter filters groups; borders go inside the box
-	DebugBoxes                 bool // outline every box for test/golden output
+	PaginatedPDF                                       bool
+	HostFilters, HostRoundedBackgrounds, InsideBorders bool // painter filters/rounds; borders inside box
+	DebugBoxes                                         bool // outline every box for test/golden output
 	// NormalLineHeightRatio, when positive, makes line-height:normal resolve
 	// to ratio * font-size instead of the face's rounded hhea metrics. Zero
 	// keeps the browser-style face metrics.

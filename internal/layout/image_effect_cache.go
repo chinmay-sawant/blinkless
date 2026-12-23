@@ -12,8 +12,8 @@ import (
 
 const (
 	imageEffectCacheMaxEntries = 256
-	imageEffectCacheMaxBytes   = 512 << 10
-	imageEffectCacheTotalBytes = 32 << 20
+	imageEffectCacheMaxBytes   = 4 << 20
+	imageEffectCacheTotalBytes = 64 << 20
 )
 
 type imageFilterCacheKey struct {
