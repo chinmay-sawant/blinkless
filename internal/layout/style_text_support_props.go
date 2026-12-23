@@ -102,6 +102,11 @@ func parseTextCombineUpright(val string) (string, bool) {
 	}
 
 	parts := strings.Fields(val)
+	// The integer is optional and defaults to 2.
+	if len(parts) == 1 && parts[0] == "digits" {
+		parts = append(parts, "2")
+	}
+
 	if len(parts) != two || parts[0] != "digits" {
 		return "", false
 	}

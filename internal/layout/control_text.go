@@ -59,12 +59,20 @@ func (e *engine) paintTextInputWidget(
 		return
 	}
 
-	face := e.faceFor(&style)
+	textStyle := style
+	textStyle.FontSize = formControlFontSizePt
+	alpha := 1.0
+
+	if node.Attribute("value") == "" {
+		textStyle, alpha = e.placeholderStyle(node, textStyle)
+	}
+
+	face := e.faceFor(&textStyle)
 	if face == nil {
 		return
 	}
 
-	size := e.scalePt(formControlFontSizePt)
+	size := e.scalePt(textStyle.FontSize)
 	if size <= 0 {
 		return
 	}
@@ -84,14 +92,6 @@ func (e *engine) paintTextInputWidget(
 		return
 	}
 
-	textStyle := style
-	textStyle.FontSize = formControlFontSizePt
-
-	color := style.Color
-	if node.Attribute("value") == "" {
-		color = placeholderColor
-	}
-
 	text = e.truncateForEllipsis(text, contentW, &textStyle)
 	if text == "" {
 		return
@@ -101,13 +101,20 @@ func (e *engine) paintTextInputWidget(
 	ascent := e.fontAscentFace(face, size)
 	descent := e.fontDescentFace(face, size)
 
-	e.add((Op{
+	color := textStyle.Color
+	op := (Op{
 		Kind: OpText, X: contentX,
 		Y: contentY + (contentH+ascent-descent)/two, W: textW, H: ascent + descent,
 		Text: text, Font: face, Size: size, InkDescent: descent,
 		R: color[0], G: color[1], B: color[2],
-		Bold: style.FontWeight >= fontWeightBoldValue,
-	}).withColorAlpha(&style))
+		Bold: textStyle.FontWeight >= fontWeightBoldValue,
+	}).withColorAlpha(&textStyle)
+
+	if alpha < 1 {
+		op = op.withTextAlpha(alpha)
+	}
+
+	e.add(op)
 }
 
 // textInputUADecls gives text-like <input> elements a Chrome-like default face:

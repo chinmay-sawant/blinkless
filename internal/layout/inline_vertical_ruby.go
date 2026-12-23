@@ -1,6 +1,6 @@
 // Ruby in a vertical column. Each base and annotation pair is one unbreakable
-// cell as long as the longer of the two, the shorter one spread along it
-// (ruby-align space-around). The annotation sits beside the base em box, on
+// cell as long as the longer of the two, the shorter one placed along it by
+// ruby-align. The annotation sits beside the base em box, on
 // the right for over, and may overhang the text around it by half its em.
 package layout
 
@@ -17,7 +17,8 @@ type verticalRuby struct {
 	base, annot     []inlineItem
 	baseLen, annLen float64
 	baseEm, annEm   float64
-	under, start    bool // ruby-position: under, ruby-align: start
+	under, spaces   bool // ruby-position: under, ruby-overhang: spaces
+	align           string
 }
 
 // rubyEligible reports whether ruby fits the column path, and whether it holds
@@ -52,6 +53,8 @@ func (e *engine) rubyEligible(node *html.Node, segments []rubySegment) (bool, bo
 func (e *engine) collectVerticalRuby(
 	node *html.Node, segments []rubySegment, set *verticalColumnSet, copies map[columnStyleKey]*ResolvedStyle,
 ) {
+	cells := make([]*verticalRuby, 0, len(segments))
+
 	for _, segment := range segments {
 		ruby := &verticalRuby{}
 		all := set.items
@@ -79,9 +82,42 @@ func (e *engine) collectVerticalRuby(
 		set.items = all
 
 		ruby.under = rubyPositionIsUnder(position)
-		ruby.start = rubyAlignUsed(e.stylePtr(node)) == rubyAlignStart
+		ruby.align = rubyAlignUsed(e.stylePtr(node))
+		ruby.spaces = rubyOverhangUsed(e.stylePtr(node)) == rubyOverhangSpaces
+		e.measureVerticalRuby(ruby)
+		cells = append(cells, ruby)
+	}
+
+	for _, ruby := range mergeRubyCells(cells, rubyMergeUsed(e.stylePtr(node))) {
 		e.appendRubyCell(ruby, set)
 	}
+}
+
+// mergeRubyCells joins the cells of one ruby element into one under
+// ruby-merge: merge, or auto when an annotation is longer than its base.
+func mergeRubyCells(cells []*verticalRuby, merge string) []*verticalRuby {
+	baseWs := make([]float64, len(cells))
+	annotWs := make([]float64, len(cells))
+
+	for i, cell := range cells {
+		baseWs[i], annotWs[i] = cell.baseLen, cell.annLen
+	}
+
+	if len(cells) < 2 ||
+		merge != rubyMergeMerge && (merge != rubyMergeAuto || rubyAnnotationsFitBases(baseWs, annotWs)) {
+		return cells
+	}
+
+	joined := *cells[0]
+	for _, cell := range cells[1:] {
+		joined.base = append(joined.base, cell.base...)
+		joined.annot = append(joined.annot, cell.annot...)
+		joined.baseLen += cell.baseLen
+		joined.annLen += cell.annLen
+		joined.baseEm, joined.annEm = max(joined.baseEm, cell.baseEm), max(joined.annEm, cell.annEm)
+	}
+
+	return []*verticalRuby{&joined}
 }
 
 // trimColumnItems drops the outer spaces of a ruby base or annotation and any
@@ -137,8 +173,8 @@ func (e *engine) halveRubyItems(items []inlineItem, set *verticalColumnSet) {
 	}
 }
 
-// appendRubyCell measures ruby and appends its cell to the column items.
-func (e *engine) appendRubyCell(ruby *verticalRuby, set *verticalColumnSet) {
+// measureVerticalRuby sets the lengths and ems of ruby.
+func (e *engine) measureVerticalRuby(ruby *verticalRuby) {
 	measure := func(items []inlineItem) (float64, float64) {
 		length, em := 0.0, 0.0
 
@@ -162,7 +198,10 @@ func (e *engine) appendRubyCell(ruby *verticalRuby, set *verticalColumnSet) {
 
 	ruby.baseLen, ruby.baseEm = measure(ruby.base)
 	ruby.annLen, ruby.annEm = measure(ruby.annot)
+}
 
+// appendRubyCell appends the cell of ruby to the column items.
+func (e *engine) appendRubyCell(ruby *verticalRuby, set *verticalColumnSet) {
 	var style *ResolvedStyle
 
 	var text strings.Builder
@@ -196,7 +235,7 @@ func overhangRuby(items []inlineItem) {
 
 	for i := range items {
 		ruby := items[i].ruby
-		if ruby == nil || ruby.annLen <= ruby.baseLen {
+		if ruby == nil || ruby.spaces || ruby.annLen <= ruby.baseLen {
 			continue
 		}
 
@@ -288,10 +327,20 @@ func (e *engine) emitVerticalRuby(column *columnPainter, item *inlineItem, baseX
 		posY := start
 		gap := 0.0
 
-		if item.w-length > floatEdgeEpsilon && !ruby.start {
-			items = e.spreadItems(items)
-			gap = (item.w - length) / float64(max(len(items), 1))
-			posY += gap / two
+		if free := item.w - length; free > floatEdgeEpsilon && ruby.align != rubyAlignStart {
+			if ruby.align != rubyAlignCenter {
+				items = e.spreadItems(items)
+			}
+
+			switch {
+			case ruby.align == rubyAlignCenter, ruby.align == rubyAlignSpaceBetween && len(items) < 2:
+				posY += free / two
+			case ruby.align == rubyAlignSpaceBetween:
+				gap = free / float64(len(items)-1)
+			default:
+				gap = free / float64(max(len(items), 1))
+				posY += gap / two
+			}
 		}
 
 		for i := range items {

@@ -361,8 +361,8 @@ func parseCompoundPseudo(sel string, part *SelectorPart, insideHas bool, idx int
 	return parsePseudoClass(sel, part, insideHas, idx)
 }
 
-// parsePseudoElement handles the ::pseudo-element form. Only ::before/::after
-// are supported; others reject the selector so declarations do not apply to
+// parsePseudoElement handles the ::pseudo-element form. Only ::before, ::after
+// and ::placeholder (with its WebKit alias) are supported; others reject the selector so declarations do not apply to
 // the host.
 func parsePseudoElement(sel string, part *SelectorPart, idx int) (int, bool) {
 	jdx := idx + doubleColonOffset
@@ -371,7 +371,11 @@ func parsePseudoElement(sel string, part *SelectorPart, idx int) (int, bool) {
 	}
 
 	peVal := strings.ToLower(sel[idx+doubleColonOffset : jdx])
-	if peVal != pseudoElemBefore && peVal != pseudoElemAfter {
+	switch peVal {
+	case pseudoElemBefore, pseudoElemAfter, "placeholder":
+	case "-webkit-input-placeholder":
+		peVal = "placeholder"
+	default:
 		return idx, false
 	}
 

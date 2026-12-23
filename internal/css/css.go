@@ -191,7 +191,7 @@ type SelectorPart struct {
 	ID            string
 	Attrs         []AttrSelector
 	Pseudos       []PseudoClass
-	PseudoElement string // "before" | "after" | "" - never matches the host element
+	PseudoElement string // "before" | "after" | "placeholder" | "" - never matches the host element
 	Combinator    string
 }
 

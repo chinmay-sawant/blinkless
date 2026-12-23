@@ -183,7 +183,9 @@ func (e *engine) paintSelectWidget(node *html.Node, style ResolvedStyle, boxNode
 		}
 
 		option := selectOption{label: closedSelectLabel(options), disable: node.HasAttr("disabled")}
+		// Both baselines, so an empty label still lines up like a full one.
 		boxNode.firstBaseline = paint(option, contentX, top, height, contentW-arrow+0.01)
+		boxNode.lastBaseline = boxNode.firstBaseline
 
 		return
 	}
@@ -210,6 +212,8 @@ func (e *engine) paintSelectWidget(node *html.Node, style ResolvedStyle, boxNode
 
 		paint(option, left, rowTop, rowHeight, contentX+rowWidth-left+0.01)
 	}
+
+	e.paintListBoxScrollbar(contentX+contentW, top, height, rows, len(options))
 }
 
 // paintSelectArrow strokes the down chevron ending at right.
@@ -241,8 +245,7 @@ func (e *engine) textareaPlaceholder(node *html.Node) *html.Node {
 	}
 
 	child := &html.Node{Type: html.TextNode, Text: text, Parent: node}
-	style := *e.stylePtr(node)
-	style.Color = placeholderColor
+	style, _ := e.placeholderStyle(node, *e.stylePtr(node))
 	e.setSyntheticStyle(child, &style)
 
 	if e.pseudoBoxes == nil {

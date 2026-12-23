@@ -41,6 +41,10 @@ func tableHintDecls(node *html.Node) []css.Declaration {
 		valign()
 	case "thead", "tbody", "tfoot":
 		valign()
+	case "ol", "ul", "li":
+		if typ := listTypeHint(node); typ != "" {
+			decls = append(decls, css.Declaration{Prop: listStyleTypeProperty, Value: typ})
+		}
 	}
 
 	return decls

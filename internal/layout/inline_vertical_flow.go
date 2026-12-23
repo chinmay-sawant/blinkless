@@ -229,7 +229,7 @@ func (e *engine) collectVerticalItems(
 		case cssWhiteSpacePre, cssWhiteSpacePreWrap, cssWhiteSpacePreLine:
 			e.collectPreservingNewlines(node, flat, &set.items)
 		default:
-			e.collectWrappedTextPtr(node, flat, &set.items)
+			e.collectDigitCombines(node, style, flat, &set.items)
 		}
 	}
 }
@@ -490,15 +490,9 @@ func (e *engine) layoutVerticalColumns(
 	rtl := block.positioning().Direction == cssDirectionRTL
 	colX := contentX
 
-	switch {
-	case rightToLeft:
+	// text-align moves the text along its column, not the columns (alignColumn).
+	if rightToLeft {
 		colX += contentW
-	case rtl:
-		// text-align moves the text along its column (alignRTLColumn).
-	case block.TextAlign == fxCenter:
-		colX += (contentW - set.width) / two
-	case block.TextAlign == floatRight:
-		colX += contentW - set.width
 	}
 
 	// A block is at least one line height tall, as the one-line path was. An
@@ -545,9 +539,7 @@ func (e *engine) layoutVerticalColumns(
 
 	for i := range set.columns {
 		col := &set.columns[i]
-		if rtl {
-			alignRTLColumn(col, block.TextAlign, foot-lineY)
-		}
+		alignColumn(col, block.TextAlign, rtl, foot-lineY)
 
 		e.emitVerticalColumn(boxNode, col, &set, across(col.off, col.width), lineY, foot)
 	}
@@ -555,19 +547,20 @@ func (e *engine) layoutVerticalColumns(
 	return height, true
 }
 
-// alignRTLColumn places the text of a direction: rtl column in a box that is
-// boxLength long: at the line-right end unless text-align says otherwise.
-func alignRTLColumn(col *verticalColumn, textAlign string, boxLength float64) {
+// alignColumn places the text of a column in a box that is boxLength long:
+// centered or at the line-right end as text-align says. Under direction: rtl
+// the line-right end is also the default.
+func alignColumn(col *verticalColumn, textAlign string, rtl bool, boxLength float64) {
+	atEnd := textAlign == floatRight || rtl && textAlign != floatLeft && textAlign != fxCenter
 	free := min(col.start+col.room, boxLength) - col.start - col.length
-	if free <= 0 || textAlign == floatLeft {
-		return
-	}
 
-	if textAlign == fxCenter {
-		free /= two
+	switch {
+	case free <= 0:
+	case textAlign == fxCenter:
+		col.start += free / two
+	case atEnd:
+		col.start += free
 	}
-
-	col.start += free
 }
 
 // columnPainter is what painting the runs of one column shares.

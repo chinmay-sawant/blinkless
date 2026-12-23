@@ -55,8 +55,9 @@ func TestWiringGoldenParity(t *testing.T) {
 		t.Fatalf("boxes = %d, want golden 604", got)
 	}
 
-	if !near(res.Height, 5850.0) {
-		t.Fatalf("height = %.3f, want golden 5850.000", res.Height)
+	// 300 collapsed rows share 299 one-point borders (Chrome); was 5850.
+	if !near(res.Height, 5551.0) {
+		t.Fatalf("height = %.3f, want golden 5551.000", res.Height)
 	}
 
 	if !near(res.MaxContentX, 500.0) {
@@ -71,8 +72,8 @@ func TestWiringGoldenParity(t *testing.T) {
 	}
 
 	last := res.Ops[len(res.Ops)-1]
-	if last.Kind != OpGridRun || !near(last.X, 0) || !near(last.Y, 5830.5) ||
-		!near(last.W, 480.0) || !near(last.H, 19.5) {
+	if last.Kind != OpGridRun || !near(last.X, 0) || !near(last.Y, 5532) ||
+		!near(last.W, 480.0) || !near(last.H, 18.5) {
 		t.Fatalf("last op = %+v, want golden OpGridRun", last)
 	}
 }

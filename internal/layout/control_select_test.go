@@ -92,7 +92,8 @@ func TestSelectKindsKeepTheirOwnFace(t *testing.T) {
 	var faces []float64
 
 	for _, op := range res.Ops {
-		if op.Kind == OpFillRect {
+		// Wider than the list box's scrollbar parts.
+		if op.Kind == OpFillRect && op.W > pxToPt(listBoxScrollbarPx+1) {
 			faces = append(faces, op.R)
 		}
 	}

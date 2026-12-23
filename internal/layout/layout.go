@@ -1939,6 +1939,9 @@ type box struct {
 	// rowsIntact uses so bottom-edge paint ops do not make the first row
 	// look multi-page.
 	rowBoxH    float64
+	// borderShift moves a collapsed-table cell's content to start under its
+	// half of the shared top border; zero for every other box.
+	borderShift float64
 	contentW   float64 // max-content border-box (preferred column contribution)
 	contentMin float64 // min-content border-box (shrink floor)
 	contentH   float64

@@ -1576,12 +1576,14 @@ var uaDecls = map[string][]css.Declaration{
 	},
 	"figure": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 40px"},
 	},
 	"figcaption": {
 		{Prop: "display", Value: "block"},
 	},
 	"blockquote": {
 		{Prop: "display", Value: "block"},
+		{Prop: "margin", Value: "1em 40px"},
 	},
 	"address": {
 		{Prop: "display", Value: "block"},

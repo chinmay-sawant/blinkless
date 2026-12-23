@@ -731,7 +731,9 @@ func (e *engine) measureTableRows(
 	nRows := len(cellData)
 	rowHeights := make([]float64, nRows)
 	rowTops := make([]float64, nRows)
-	curY := e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV
+	edges := e.collapsedRowEdges(tableBox, cellData, nRows, len(colW))
+	curY := e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV +
+		edges.outerTop
 	// Measure each cell at its final column width; row height from single-row
 	// cells first. Rowspan cells enlarge the spanned rows afterward.
 	// Rows with no local cells (rowspan holes) or only ink-less cells stay at
@@ -745,7 +747,7 @@ func (e *engine) measureTableRows(
 		}
 
 		rowTops[rowIdx] = posY + curY
-		rowH := e.measureRowCells(tableBox, cells, rowIdx, colW, spacingH, nCols, posX, padL, rowTops)
+		rowH := e.measureRowCells(tableBox, cells, rowIdx, colW, spacingH, nCols, posX, padL, rowTops, edges)
 		// Collapse rows whose cells have no ink (only padding/borders of empty
 		// th/td). Keep a hairline only when the row has cells that paint
 		// borders in separate-border mode and measured some chrome — pure
@@ -768,7 +770,8 @@ func (e *engine) measureTableRows(
 	e.growRowsToTableHeight(tableBox.style, rows, cellData, rowHeights, spacingV)
 
 	// Recompute tops and assign final cell heights after rowspan growth.
-	curY = e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV
+	curY = e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV +
+		edges.outerTop
 	for rowIdx := range rowHeights {
 		rowTops[rowIdx] = posY + curY
 		curY += rowHeights[rowIdx] + spacingV
@@ -776,14 +779,14 @@ func (e *engine) measureTableRows(
 
 	assignFinalCellHeights(tableBox, nRows, rowHeights, rowTops, spacingV)
 
-	return rowHeights, rowTops, curY
+	return rowHeights, rowTops, curY + edges.outerBottom
 }
 
 // measureRowCells sizes and measures the cells of one row at their final
 // column widths, returning the row height (single-row cells only).
 func (e *engine) measureRowCells(
 	tableBox *box, cells []*box, rowIdx int, colW []float64,
-	spacing float64, nCols int, posX, padL float64, rowTops []float64,
+	spacing float64, nCols int, posX, padL float64, rowTops []float64, edges rowEdges,
 ) float64 {
 	rowH := 0.0
 
@@ -807,6 +810,7 @@ func (e *engine) measureRowCells(
 
 		cell.y = rowTops[rowIdx]
 		e.measureCellHeight(cell, cellW)
+		e.shareCellBorders(cell, edges)
 
 		if cell.rowSpan == 1 && cell.contentH > rowH {
 			rowH = cell.contentH
@@ -1299,7 +1303,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 
 	contentStart := len(e.ops)
 	curX, contentW := e.contentBox(cell.x, cell.w, &sty)
-	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width)
+	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width) + cell.borderShift
 	curY = cellVerticalAlignOffset(cell, curY)
 	// flowChildren advances cy; cell content is rooted at absolute canvas y
 	// (pass y=0, contentX=cx, cy=content top) so floats pack inside the cell
@@ -1312,7 +1316,16 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 
 	enclose := e.pushBFCFloats(sty, curX, contentW)
 	previousCB := e.setCellVerticalLimit(&sty)
+	// A row that fits a page moves to the next page whole, so columns inside it
+	// must not also break at the page edges of the unpaginated canvas.
+	wholeRow := cell.height <= e.opts.Height
+	if wholeRow {
+		e.inFlowStrip++
+	}
 	_ = e.flowChildren(cell, e.kids(cell.node), sty, contentW, curX, 0, curY)
+	if wholeRow {
+		e.inFlowStrip--
+	}
 	e.flowCB = previousCB
 
 	if enclose && e.bfcFloats != nil {
