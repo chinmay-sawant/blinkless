@@ -25,9 +25,9 @@ func (e *engine) collectInline(nodes []*html.Node, out *[]inlineItem, blockStyle
 	// scope already ordered and marked themselves during collection).
 	// Items stay in logical order for line breaking; emitLine reorders each
 	// finished line (bidi_line.go). Only a block-level override, which also
-	// reverses Latin text, is still applied to the collected run here.
+	// reverses Latin text, marks the collected run here.
 	if blockStyle != nil && isOverrideBidi(blockStyle.inlineText().UnicodeBidi) {
-		e.applyBidiScope(blockStyle, *out, start)
+		applyBidiScope(blockStyle, *out, start)
 	}
 }
 
@@ -150,64 +150,30 @@ func isScopedBidi(mode string) bool {
 }
 
 // applyBidiScope orders and marks one unicode-bidi scope. bidi-override and
-// isolate-override reverse when the used direction is rtl. embed and isolate
+// isolate-override force their text right to left under rtl. embed and isolate
 // reverse their own strong-RTL runs under direction:rtl; plaintext ignores
 // direction and uses the strong-RTL content heuristic (first-strong subset).
 // All scoped items are marked so the document heuristic leaves them alone.
-func (e *engine) applyBidiScope(sty *ResolvedStyle, items []inlineItem, start int) {
+func applyBidiScope(sty *ResolvedStyle, items []inlineItem, start int) {
 	if sty == nil || !isScopedBidi(sty.inlineText().UnicodeBidi) || start >= len(items) {
 		return
 	}
 
-	if bidiScopeReverses(sty, items, start) {
-		reverseInlineRange(items, start)
+	mode := sty.inlineText().UnicodeBidi
+	reverses := bidiScopeReverses(sty, items, start)
 
-		mode := sty.inlineText().UnicodeBidi
-		if mode == unicodeBidiOverride || mode == unicodeBidiIsolateOverride {
-			for idx := start; idx < len(items); idx++ {
-				e.reverseOverrideItemWords(&items[idx])
-			}
+	// A right-to-left override only marks its text here; reorderBidiLine
+	// reverses each finished line, so lines still break in logical order.
+	if reverses && isOverrideBidi(mode) {
+		for idx := start; idx < len(items); idx++ {
+			items[idx].bidiForced = items[idx].bidiForced || !items[idx].bidiScoped
 		}
+	} else if reverses {
+		reverseInlineRange(items, start)
 	}
 
 	for idx := start; idx < len(items); idx++ {
 		items[idx].bidiScoped = true
-	}
-}
-
-// reverseOverrideItemWords reverses space-separated words inside a single
-// unscoped text item (such as a white-space:nowrap run under bidi-override).
-func (e *engine) reverseOverrideItemWords(item *inlineItem) {
-	if item.img || item.forceBreak || item.blockBox != nil || item.bidiScoped {
-		return
-	}
-
-	leadLen := len(item.text) - len(strings.TrimLeft(item.text, " \t"))
-	trailLen := len(item.text) - len(strings.TrimRight(item.text, " \t"))
-	if leadLen+trailLen >= len(item.text) {
-		return
-	}
-
-	lead := item.text[:leadLen]
-	trail := item.text[len(item.text)-trailLen:]
-	core := item.text[leadLen : len(item.text)-trailLen]
-
-	if !strings.ContainsAny(core, " \t") {
-		return
-	}
-
-	words := strings.Fields(core)
-	if len(words) <= 1 {
-		return
-	}
-
-	for lo, hi := 0, len(words)-1; lo < hi; lo, hi = lo+1, hi-1 {
-		words[lo], words[hi] = words[hi], words[lo]
-	}
-
-	item.text = lead + strings.Join(words, " ") + trail
-	if item.style != nil {
-		item.w = e.inlineTextWidth(item.text, item.style, item.chrome)
 	}
 }
 
@@ -951,7 +917,7 @@ func (e *engine) collectInlineSpanPtr(node *html.Node, sty *ResolvedStyle, out *
 
 	// The element's own unicode-bidi value orders the items it collected,
 	// including text in nested elements that declare no scope of their own.
-	e.applyBidiScope(sty, *out, before)
+	applyBidiScope(sty, *out, before)
 }
 
 // inlineBlockAvail returns the containing-block width used to lay out an

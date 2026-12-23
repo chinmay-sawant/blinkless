@@ -10,6 +10,10 @@ and are not listed here.
 ## Unreleased
 
 ### Fixed
+- `text-align: start` and `end` follow `direction`, `text-justify: inter-character` works along vertical columns, and an explicit cell width in a collapsed table no longer counts both full borders.
+- Brackets are mirrored in right-to-left text. `unicode-bidi: bidi-override`
+  under `direction: rtl` now breaks lines in logical order and reverses the
+  characters of each line, as Chrome does.
 - Multi-line Hebrew and Arabic paragraphs keep logical word order: lines break
   first and each line is then reordered (UAX #9). The `dir` attribute now sets
   `direction`. `golang.org/x/text` is now a direct dependency.

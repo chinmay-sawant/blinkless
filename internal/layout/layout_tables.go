@@ -89,7 +89,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	case nCols == 0:
 		gridHint = chrome
 	default:
-		e.autoTableWidths(placed, cellData, colW, colMin, gridAvail-chrome)
+		e.autoTableWidths(cellData, colW, colMin, gridAvail-chrome)
 	}
 
 	colW, gridW := sizeTableColumns(tableColumnEnv{

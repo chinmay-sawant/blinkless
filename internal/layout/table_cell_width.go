@@ -11,27 +11,13 @@ import (
 // takes that share of the columns, and the table grows until every column fits
 // its share, up to avail. Nothing goes under its min-content width. Spanning
 // cells are sized from content, or share out their percentage.
-func (e *engine) autoTableWidths(placed []tcell, cellData [][]*box, colW, colMin []float64, avail float64) {
+func (e *engine) autoTableWidths(cellData [][]*box, colW, colMin []float64, avail float64) {
 	given := make([]float64, len(colW))
 	share := make([]float64, len(colW))
 
-	for _, cell := range placed {
-		if cell.cSpan != 1 {
-			continue
-		}
-
-		style := e.stylePtr(cell.node)
-
-		switch {
-		case style.WidthPercent >= 0:
-			share[cell.col] = max(share[cell.col], style.WidthPercent/percentDivisor)
-		case style.Width >= 0:
-			width := e.scalePt(style.Width)
-			if style.geometry().BoxSizing != borderBox {
-				width += style.horizontalChrome(e)
-			}
-
-			given[cell.col] = max(given[cell.col], width)
+	for _, row := range cellData {
+		for _, cell := range row {
+			e.noteCellWidth(cell, given, share)
 		}
 	}
 
@@ -43,6 +29,28 @@ func (e *engine) autoTableWidths(placed []tcell, cellData [][]*box, colW, colMin
 
 	e.spanPercentWidths(cellData, share, given, colW, colMin)
 	shareColumnWidths(share, colW, colMin, avail)
+}
+
+// noteCellWidth folds one cell's CSS width into its column. In a collapsed
+// table borderExtraX swaps the two full side borders for half of each edge.
+func (e *engine) noteCellWidth(cell *box, given, share []float64) {
+	if cell.span != 1 {
+		return
+	}
+
+	style := cell.style
+
+	switch {
+	case style.WidthPercent >= 0:
+		share[cell.col] = max(share[cell.col], style.WidthPercent/percentDivisor)
+	case style.Width >= 0:
+		width := e.scalePt(style.Width)
+		if style.geometry().BoxSizing != borderBox {
+			width += style.horizontalChrome(e) + cell.borderExtraX
+		}
+
+		given[cell.col] = max(given[cell.col], width)
+	}
 }
 
 // shareColumnWidths sizes the columns of an auto table that has percentages.

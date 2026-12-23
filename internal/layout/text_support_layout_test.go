@@ -100,14 +100,14 @@ func TestUnicodeBidiOverrideReversesRunOrder(t *testing.T) {
 
 	override := page("direction:rtl;unicode-bidi:bidi-override")
 
-	cdIdx, cdOp, found := textOpIndex(override, "cd")
+	cdIdx, cdOp, found := textOpIndex(override, "dc ")
 	if !found {
-		t.Fatal("override: no text op for cd")
+		t.Fatal("override: no text op for dc")
 	}
 
-	abIdx, abOp, found := textOpIndex(override, "ab")
+	abIdx, abOp, found := textOpIndex(override, "ba")
 	if !found {
-		t.Fatal("override: no text op for ab")
+		t.Fatal("override: no text op for ba")
 	}
 
 	if cdIdx > abIdx {
@@ -152,7 +152,8 @@ func paintedText(res *Result) string {
 // separator between two words. Word collection attaches the separator to the
 // word it follows ("ABC " + "123"), so a naive reversal reorders the words and
 // leaves the space trailing the run, where line trailing-space trimming drops
-// it. The visual order must be 123, space, ABC.
+// it. The word order must be 123, space, ABC; a painted line also reverses the
+// characters, as Chrome does.
 func TestUnicodeBidiOverrideKeepsSpaces(t *testing.T) {
 	t.Parallel()
 
@@ -205,8 +206,8 @@ func TestUnicodeBidiOverrideKeepsSpaces(t *testing.T) {
 
 	painted := paintedText(res)
 
-	if !strings.Contains(painted, "123 ABC") {
-		t.Fatalf("painted text %q missing %q", painted, "123 ABC")
+	if !strings.Contains(painted, "321 CBA") {
+		t.Fatalf("painted text %q missing %q", painted, "321 CBA")
 	}
 
 	// Trailing whitespace in the source must paint one gap, not two.
@@ -215,7 +216,7 @@ func TestUnicodeBidiOverrideKeepsSpaces(t *testing.T) {
 		`</p></body></html>`)
 	trailingPainted := paintedText(trailingRes)
 
-	if !strings.Contains(trailingPainted, "123 ABC") || strings.Contains(trailingPainted, "123  ABC") {
+	if !strings.Contains(trailingPainted, "321 CBA") || strings.Contains(trailingPainted, "321  CBA") {
 		t.Fatalf("trailing-whitespace painted text = %q, want one gap", trailingPainted)
 	}
 }

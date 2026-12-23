@@ -55,7 +55,7 @@ func (e *engine) reorderBidiLine(line []inlineItem, blockStyle *ResolvedStyle) [
 }
 
 func hasRTLLetter(item inlineItem) bool {
-	return !item.bidiScoped && strings.ContainsFunc(item.text, isStrongRTLLetter)
+	return item.bidiForced || !item.bidiScoped && strings.ContainsFunc(item.text, isStrongRTLLetter)
 }
 
 func firstStrongRTL(line []inlineItem) bool {
@@ -127,7 +127,7 @@ func bidiParts(item *inlineItem) []string {
 // staysWhole reports items that are not plain text runs.
 func staysWhole(item *inlineItem) bool {
 	switch {
-	case item.img, item.forceBreak, item.chrome, item.rubyAnnot, item.combine, item.bidiScoped:
+	case item.img, item.forceBreak, item.chrome, item.rubyAnnot, item.combine, item.bidiScoped && !item.bidiForced:
 		return true
 	default:
 		return item.blockBox != nil || item.style == nil || item.ruby != nil
@@ -148,6 +148,11 @@ func resolveBidiLevels(units []bidiUnit, mark rune, rtl bool) bool {
 
 	for i := range units {
 		piece := units[i].item.text
+		if units[i].item.bidiForced {
+			// An override makes every character strong right-to-left.
+			piece = strings.Repeat("\u05d0", utf8.RuneCountInString(piece))
+		}
+
 		if piece == "" {
 			piece = string(unicode.ReplacementChar)
 		}
@@ -167,6 +172,10 @@ func resolveBidiLevels(units []bidiUnit, mark rune, rtl bool) bool {
 
 	for i := range units {
 		units[i].level = bidiLevel(units[i].item.text, rightToLeft[starts[i]], rtl, afterRTL)
+		if units[i].item.bidiForced {
+			units[i].level = 1
+		}
+
 		afterRTL = units[i].level%2 == 1 || afterRTL && units[i].level == 2
 	}
 
@@ -243,6 +252,9 @@ func joinBidiUnits(units []bidiUnit) []inlineItem {
 	for i := range units {
 		item := units[i].item
 		item.visualRTL = units[i].level%2 == 1
+		if item.visualRTL {
+			mirrorRTLPiece(&item)
+		}
 
 		if last := len(out) - 1; last >= 0 && isSpacePiece(&item) && out[last].text != "" && !out[last].img {
 			out[last].text += item.text
@@ -256,6 +268,29 @@ func joinBidiUnits(units []bidiUnit) []inlineItem {
 	}
 
 	return out
+}
+
+// mirroredSymbols are the mirrored characters that are not paired brackets.
+var mirroredSymbols = strings.NewReplacer("<", ">", ">", "<", "\u00ab", "\u00bb", "\u00bb", "\u00ab",
+	"\u2039", "\u203a", "\u203a", "\u2039", "\u2264", "\u2265", "\u2265", "\u2264")
+
+// mirrorRTLPiece puts a right-to-left piece into display order and mirrors its
+// brackets (UAX #9 rule L4). Text with Hebrew or Arabic letters is left to the
+// shaper, which does both. Latin letters and digits only turn under an override.
+func mirrorRTLPiece(item *inlineItem) {
+	if item.img || item.bidiScoped && !item.bidiForced || strings.ContainsFunc(item.text, isStrongRTLLetter) {
+		return
+	}
+
+	if !item.bidiForced && strings.ContainsFunc(item.text, isLetterOrDigit) {
+		return
+	}
+
+	item.text = mirroredSymbols.Replace(bidi.ReverseString(item.text))
+}
+
+func isLetterOrDigit(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 func isSpacePiece(item *inlineItem) bool {

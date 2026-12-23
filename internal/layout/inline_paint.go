@@ -341,7 +341,7 @@ func (e *engine) emitInlineTextRun(
 
 	textX := leftX
 	textDelta := textWidth - run.w
-	switch item.style.TextAlign {
+	switch physicalAlign(item.style, item.style.TextAlign) {
 	case floatRight:
 		textX -= textDelta
 	case fxCenter:
@@ -424,7 +424,7 @@ func (e *engine) emitInlineSmallCapsRun(
 	textX := leftX
 	textDelta := totalWidth - run.w
 
-	switch item.style.TextAlign {
+	switch physicalAlign(item.style, item.style.TextAlign) {
 	case floatRight:
 		textX -= textDelta
 	case fxCenter:

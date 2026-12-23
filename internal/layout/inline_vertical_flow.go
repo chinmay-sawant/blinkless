@@ -31,6 +31,7 @@ type verticalColumn struct {
 	off      float64 // block offset from the block-start side
 	gap      float64 // extra length of each justified word gap
 	last     bool    // last column of the block or before a forced break
+	track    float64 // extra spacing after each character (inter-character)
 }
 
 // verticalColumnSet is a broken vertical block. origStyle maps the horizontal
@@ -545,6 +546,7 @@ type columnPainter struct {
 	box              *box
 	set              *verticalColumnSet
 	top, foot, width float64
+	track            float64
 }
 
 // emitVerticalColumn paints one column's runs along the inline axis: from top
@@ -553,7 +555,7 @@ type columnPainter struct {
 func (e *engine) emitVerticalColumn(
 	boxNode *box, col *verticalColumn, set *verticalColumnSet, colX, top, foot float64,
 ) {
-	column := &columnPainter{box: boxNode, set: set, top: top, foot: foot, width: col.width}
+	column := &columnPainter{box: boxNode, set: set, top: top, foot: foot, width: col.width, track: col.track}
 	upward := boxNode.style.positioning().WritingMode == writingModeSidewaysLR
 	posY := top + col.start
 	baseX := rotatedBaselineX(boxNode.style, colX, col.width, col.baseline)
@@ -625,7 +627,7 @@ func (e *engine) emitColumnText(column *columnPainter, item inlineItem, baseX, p
 			e.shiftInlineRelative(item.style, start, false)
 		}
 
-		return posY + item.w
+		return posY + item.w + column.track*float64(countSpacingRunes(item.text))
 	}
 
 	runs := e.splitTextByFace(item.text, item.style)
@@ -633,7 +635,11 @@ func (e *engine) emitColumnText(column *columnPainter, item inlineItem, baseX, p
 		runs = []faceRun{run}
 	}
 
+	plain := item.style
+
 	for _, run := range e.orientColumnRuns(flat, slices.Clone(runs)) {
+		item.style = e.trackRun(&run, plain, column.track)
+
 		if !hidesPaint(item.style) {
 			// posY counts from the inline start; mirror it for sideways-lr.
 			runTop := posY

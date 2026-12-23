@@ -84,6 +84,9 @@ type inlineItem struct {
 	// override, plaintext). The run-order heuristic and reverseInlineRange
 	// leave scoped runs alone; the scope owner already ordered them.
 	bidiScoped bool
+	// bidiForced marks text under a right-to-left override: it stays in
+	// logical order until its line is reordered.
+	bidiForced bool
 	// visualRTL marks a right-to-left piece already placed in visual order.
 	// Its text stays logical for shaping, so it must not merge with a neighbor.
 	visualRTL bool
@@ -1058,6 +1061,8 @@ func (e *engine) emitLine(
 		textAlign = blockStyle.inlineText().TextAlignLast
 	}
 
+	textAlign = physicalAlign(blockStyle, textAlign)
+
 	// text-justify:none disables justification even when text-align asks for
 	// it (Chrome 143 justifies nothing and start-aligns the line).
 	if textAlign == cssTextAlignJustify && textJustifyMode(blockStyle) == textJustifyNone {
@@ -1131,6 +1136,7 @@ func (e *engine) emitLine(
 
 	leftX, justifyGap := e.lineOriginAndGap(textAlign, startX, availW, alignW, line, lastLine, blockStyle)
 	leftX -= hang + trimLead
+	leftX += rtlLastLineShift(textAlign, availW-alignW, lastLine, line, blockStyle)
 
 	e.emitLineItems(boxNode, line, leftX, baseline, lineH, lineY, justifyGap)
 

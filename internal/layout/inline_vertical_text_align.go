@@ -1,28 +1,16 @@
 package layout
 
 import (
-	"slices"
 	"strings"
 )
 
 // text-align along vertical columns, and the reordering that lets Hebrew,
 // Arabic and bidi-override text use the column path.
 
-// reorderColumnLine returns one broken column in display order, top to bottom:
-// an rtl override mirrors the items, other text reorders as a horizontal line
-// does (strut is the horizontal copy of the block style).
+// reorderColumnLine returns one broken column in display order, top to bottom,
+// reordered as a horizontal line is (strut is the horizontal copy of the block
+// style).
 func (e *engine) reorderColumnLine(line []inlineItem, strut *ResolvedStyle) []inlineItem {
-	overridden := func(item inlineItem) bool {
-		return item.style != nil && item.style.positioning().Direction == cssDirectionRTL &&
-			isOverrideBidi(item.style.inlineText().UnicodeBidi)
-	}
-
-	if slices.ContainsFunc(line, overridden) {
-		reverseInlineRange(line, 0)
-
-		return line
-	}
-
 	return e.reorderBidiLine(line, strut)
 }
 
@@ -36,14 +24,14 @@ func columnJustifies(block *ResolvedStyle) bool {
 // on the last column of the block or before a forced break.
 func columnAlign(block *ResolvedStyle, last bool) string {
 	if lastAlign := block.inlineText().TextAlignLast; last && lastAlign != "" && lastAlign != "auto" {
-		return lastAlign
+		return physicalAlign(block, lastAlign)
 	}
 
 	if last && block.TextAlign == cssTextAlignJustify {
 		return ""
 	}
 
-	return block.TextAlign
+	return physicalAlign(block, block.TextAlign)
 }
 
 // columnGapAfter reports a word gap between items i and i+1. A mirrored line
@@ -58,7 +46,13 @@ func columnGapAfter(line []inlineItem, i int) bool {
 // limits as horizontal justification.
 func (e *engine) justifyColumn(col *verticalColumn, block *ResolvedStyle, free float64) {
 	mode := textJustifyMode(block)
-	if free <= 0 || mode == textJustifyNone || mode == textJustifyInterCharacter {
+	if free <= 0 || mode == textJustifyNone {
+		return
+	}
+
+	if mode == textJustifyInterCharacter {
+		e.trackColumn(col, free)
+
 		return
 	}
 
