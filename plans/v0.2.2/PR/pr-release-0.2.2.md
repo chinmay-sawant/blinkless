@@ -97,4 +97,12 @@ No engine layout behavior changed in this PR. `npm --prefix frontend run build` 
 
 ## Diff stat by extension
 
-<!-- PENDING -->
+| Extension | Files | Insertions | Deletions |
+| --- | ---: | ---: | ---: |
+| `.html` | 1 | 1 | 1 |
+| `.js` | 1 | 13 | 13 |
+| `.json` | 1 | 49 | 1 |
+| `.md` | 14 | 290 | 299 |
+| `.ts` | 1 | 4 | 4 |
+| `.tsx` | 1 | 2 | 2 |
+| **Total** | **19** | **359** | **320** |
