@@ -221,6 +221,11 @@ type Options struct {
 	// left unfiltered. Leave it off for a painter that ignores groups.
 	HostFilters bool
 
+	// InsideBorders paints every border inside its border box, as browsers
+	// do on screen. Raster painters set it so 1px borders stay one crisp
+	// pixel; without it a uniform border is centred on the box edge.
+	InsideBorders bool
+
 	// KeepProjection keeps 3D projection in a paginated result, for a painter
 	// that draws projected paths, glyph bases and images itself. Without it
 	// every operation gets the affine flatten.

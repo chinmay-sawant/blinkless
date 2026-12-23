@@ -50,6 +50,11 @@ func (e *engine) paintInlineChrome(item *inlineItem, leftX, baseline, ascent, de
 			StrokeMask: cutStrokeMask(item.noLeft, item.noRight),
 		}
 		stampOneOpRadiiY(&stroke, radiiY)
+
+		if e.opts.InsideBorders {
+			insetStroke(&stroke)
+		}
+
 		e.add(stroke.withBorderAlpha(b))
 
 		return

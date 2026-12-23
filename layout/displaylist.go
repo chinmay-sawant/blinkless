@@ -899,6 +899,7 @@ func displayLayoutOptions(
 		NormalLineHeightRatio: options.NormalLineHeightRatio,
 		PaginatedPDF:          options.IncludePagination,
 		HostFilters:           options.HostFilters,
+		InsideBorders:         options.InsideBorders,
 	}
 }
 
