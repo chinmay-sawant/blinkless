@@ -221,6 +221,12 @@ type Options struct {
 	// left unfiltered. Leave it off for a painter that ignores groups.
 	HostFilters bool
 
+	// HostRoundedBackgrounds says the painter clips circular border-radius
+	// corners on OpImage itself (for example with a GPU shader), so layout
+	// attaches corner radii to eligible background image ops instead of
+	// decoding, upscaling, corner-masking, and re-encoding them as PNGs on CPU.
+	HostRoundedBackgrounds bool
+
 	// InsideBorders paints every border inside its border box, as browsers
 	// do on screen. Raster painters set it so 1px borders stay one crisp
 	// pixel; without it a uniform border is centred on the box edge.

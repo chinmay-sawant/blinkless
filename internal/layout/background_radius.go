@@ -16,7 +16,7 @@ const (
 	backgroundRadiusMaxPx = 1024
 )
 
-func maskBackgroundRadii(ops []Op, sty *ResolvedStyle, posX, posY, width, height float64) {
+func maskBackgroundRadii(ops []Op, sty *ResolvedStyle, posX, posY, width, height float64, hostRounded bool) {
 	radii, radiiY := usedBorderRadiiXY(sty, width, height)
 	if !hasRoundedRadii(radii) {
 		return
@@ -37,13 +37,23 @@ func maskBackgroundRadii(ops []Op, sty *ResolvedStyle, posX, posY, width, height
 			continue
 		}
 
-		srcW, srcH, ok := backgroundImageDims(op)
-		if !ok {
-			continue
+		if hostRounded {
+			if opRadii, ok := hostRoundedImageRadii(op, box, radii, radiiY); ok {
+				op.RadiusTopLeft = opRadii[0]
+				op.RadiusTopRight = opRadii[1]
+				op.RadiusBottomRight = opRadii[2]
+				op.RadiusBottomLeft = opRadii[3]
+				op.RadiusTopLeftY = opRadii[0]
+				op.RadiusTopRightY = opRadii[1]
+				op.RadiusBottomRightY = opRadii[2]
+				op.RadiusBottomLeftY = opRadii[3]
+
+				continue
+			}
 		}
 
-		dstW := backgroundRadiusTargetPx(op.W, srcW)
-		dstH := backgroundRadiusTargetPx(op.H, srcH)
+		dstW := backgroundRadiusTargetPx(op.W)
+		dstH := backgroundRadiusTargetPx(op.H)
 
 		cacheKey := makeClipPathMaskCacheKeyScaled(
 			op.Image, dstW, dstH, shape, op.X, op.Y, op.W, op.H, posX, posY, width, height,
@@ -77,23 +87,75 @@ func maskBackgroundRadii(ops []Op, sty *ResolvedStyle, posX, posY, width, height
 	}
 }
 
-func backgroundImageDims(op *Op) (int, int, bool) {
-	if op.ImgW > 0 && op.ImgH > 0 {
-		return op.ImgW, op.ImgH, true
+// hostRoundedImageRadii returns the per-corner circular radii a GPU/host
+// painter can clip directly on op without CPU PNG re-encoding. It returns
+// false when corners are elliptical, op carries a non-identity transform or
+// projection, or op cuts partway across a corner curve instead of sitting
+// flush with the box edges that own that corner.
+func hostRoundedImageRadii(op *Op, box clipRect, radii, radiiY [4]float64) ([4]float64, bool) {
+	if op.XformSet || (op.opExtra != nil && op.opExtra.HasProjective) {
+		return [4]float64{}, false
 	}
 
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(op.Image))
-	if err != nil || cfg.Width < 1 || cfg.Height < 1 {
-		return 0, 0, false
+	const eps = 1e-3
+	for i := range radii {
+		if math.Abs(radii[i]-radiiY[i]) > eps {
+			return [4]float64{}, false
+		}
 	}
 
-	return cfg.Width, cfg.Height, true
+	x0, y0, x1, y1 := op.X, op.Y, op.X+op.W, op.Y+op.H
+	bx0, by0, bx1, by1 := box.x, box.y, box.x+box.w, box.y+box.h
+	if x0 < bx0-eps || y0 < by0-eps || x1 > bx1+eps || y1 > by1+eps {
+		return [4]float64{}, false
+	}
+
+	flushL := math.Abs(x0-bx0) <= eps
+	flushR := math.Abs(x1-bx1) <= eps
+	flushT := math.Abs(y0-by0) <= eps
+	flushB := math.Abs(y1-by1) <= eps
+
+	var out [4]float64
+	checkCorner := func(idx int, flush bool, cx0, cy0, cx1, cy1 float64) bool {
+		r := radii[idx]
+		if r <= 0 {
+			return true
+		}
+
+		if flush {
+			// Radius must fit inside op's own edges so the host's per-op
+			// rounded clip matches the box's corner arc exactly.
+			if r > op.W+eps || r > op.H+eps {
+				return false
+			}
+
+			out[idx] = r
+
+			return true
+		}
+
+		// Not flush with this corner: op must stay completely outside the
+		// corner's rounded region, otherwise it slices partway across the arc.
+		return !(x0 < cx1-eps && x1 > cx0+eps && y0 < cy1-eps && y1 > cy0+eps)
+	}
+
+	if !checkCorner(0, flushL && flushT, bx0, by0, bx0+radii[0], by0+radii[0]) ||
+		!checkCorner(1, flushR && flushT, bx1-radii[1], by0, bx1, by0+radii[1]) ||
+		!checkCorner(2, flushR && flushB, bx1-radii[2], by1-radii[2], bx1, by1) ||
+		!checkCorner(3, flushL && flushB, bx0, by1-radii[3], bx0+radii[3], by1) {
+		return [4]float64{}, false
+	}
+
+	return out, true
 }
 
-func backgroundRadiusTargetPx(size float64, have int) int {
-	want := int(math.Ceil(size * backgroundRadiusScale))
+func backgroundRadiusTargetPx(size float64) int {
+	want := max(1, int(math.Ceil(size*backgroundRadiusScale)))
+	if want > backgroundRadiusMaxPx {
+		return backgroundRadiusMaxPx
+	}
 
-	return max(have, min(want, backgroundRadiusMaxPx))
+	return want
 }
 
 func encodeFastPNGImage(img image.Image) ([]byte, error) {

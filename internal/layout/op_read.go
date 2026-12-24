@@ -266,6 +266,35 @@ func effectiveOpOpacity(paintOp *Op) float64 {
 	return opacity
 }
 
+func imageBytesDigest(data []byte) uint64 {
+	const (
+		fnvOffset64 uint64 = 14695981039346656037
+		fnvPrime64  uint64 = 1099511628211
+	)
+
+	h := fnvOffset64
+	for i := range len(data) {
+		h = (h ^ uint64(data[i])) * fnvPrime64
+	}
+
+	return h
+}
+
+// ImageDigest returns the FNV-1a 64-bit digest of op's encoded image payload,
+// using the cached value populated by setImage/withImage when available.
+func (op *Op) ImageDigest() uint64 {
+	if op == nil || op.opExtra == nil {
+		return imageBytesDigest(nil)
+	}
+
+	extra := op.opExtra
+	if extra.imgDigestSet && extra.imgDigestLen == len(extra.Image) {
+		return extra.imgDigest
+	}
+
+	return imageBytesDigest(extra.Image)
+}
+
 func mixExtraImage(hash, prime uint64, extra *opExtra) uint64 {
 	if extra.ImgW == 0 && extra.ImgH == 0 && len(extra.Image) == 0 {
 		return hash
@@ -278,11 +307,12 @@ func mixExtraImage(hash, prime uint64, extra *opExtra) uint64 {
 	hash = (hash ^ uint64(extra.ImgH)) * prime
 	hash = (hash ^ uint64(len(extra.Image))) * prime
 
-	for i := range len(extra.Image) {
-		hash = (hash ^ uint64(extra.Image[i])) * prime
+	digest := extra.imgDigest
+	if !extra.imgDigestSet || extra.imgDigestLen != len(extra.Image) {
+		digest = imageBytesDigest(extra.Image)
 	}
 
-	return hash
+	return (hash ^ digest) * prime
 }
 
 func mixExtraTaggedStr(hash, prime, tag uint64, str string) uint64 {

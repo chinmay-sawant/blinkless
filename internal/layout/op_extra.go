@@ -10,11 +10,16 @@ var emptyExtra = &opExtra{}
 // record stays at 256 bytes.
 type opExtra struct {
 	// FootnoteCall and FootnoteRise mark a footnote call (footnote_flow.go).
-	FootnoteCall  int
-	FootnoteRise  float64
-	URI           string
-	Image         []byte
-	ImgW, ImgH    int
+	FootnoteCall int
+	FootnoteRise float64
+	URI          string
+	Image        []byte
+	ImgW, ImgH   int
+	// imgDigest caches the FNV-1a 64-bit hash of Image so MixExtraStamp runs in
+	// O(1) instead of rehashing megabytes of image payloads on every tick diff.
+	imgDigest     uint64
+	imgDigestLen  int
+	imgDigestSet  bool
 	Alt           string
 	Xform         Matrix2D
 	Projective    ProjectiveTransform
@@ -321,6 +326,9 @@ func (op *Op) setImage(data []byte, width, height int, alt string) {
 	extra.Image = data
 	extra.ImgW = width
 	extra.ImgH = height
+	extra.imgDigest = imageBytesDigest(data)
+	extra.imgDigestLen = len(data)
+	extra.imgDigestSet = true
 	extra.Alt = alt
 }
 
@@ -407,6 +415,9 @@ func (op Op) withImage(data []byte, width, height int, alt string) Op {
 	extra.Image = data
 	extra.ImgW = width
 	extra.ImgH = height
+	extra.imgDigest = imageBytesDigest(data)
+	extra.imgDigestLen = len(data)
+	extra.imgDigestSet = true
 	extra.Alt = alt
 	op.opExtra = extra
 
@@ -579,6 +590,21 @@ func decorateTextOp(paintOp Op, sty *ResolvedStyle) Op {
 func cloneOpExtraInto(dst, src *opExtra) {
 	*dst = *src
 	dst.Image = append([]byte(nil), src.Image...)
+	dst.Path.Points = append([]DisplayPoint(nil), src.Path.Points...)
+	dst.CornerPath = cloneCornerPath(src.CornerPath)
+}
+
+// cloneOpExtraIntoSharedImage copies src into dst while sharing the read-only
+// Image backing array (capped at cap == len so caller appends never alias src).
+// Used by batch relayout clones so hover patches do not re-copy megabytes of
+// immutable encoded images on every pointer move.
+func cloneOpExtraIntoSharedImage(dst, src *opExtra) {
+	*dst = *src
+	if len(src.Image) > 0 {
+		dst.Image = src.Image[:len(src.Image):len(src.Image)]
+	} else {
+		dst.Image = nil
+	}
 	dst.Path.Points = append([]DisplayPoint(nil), src.Path.Points...)
 	dst.CornerPath = cloneCornerPath(src.CornerPath)
 }
