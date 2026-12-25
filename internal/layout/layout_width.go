@@ -185,3 +185,13 @@ func clampBlockMaxWidth(eng *engine, style *ResolvedStyle, availW, width float64
 
 	return width
 }
+
+// clearResolvedWidthPercents drops the percentages a forced flex item width has
+// already honoured. A max-width left behind would resolve a second time,
+// against the item itself.
+func clearResolvedWidthPercents(style *ResolvedStyle) {
+	style.WidthPercent = -1
+	if style.geometry().MaxWidthPercent >= 0 {
+		style.editGeometry().MaxWidthPercent = -1
+	}
+}

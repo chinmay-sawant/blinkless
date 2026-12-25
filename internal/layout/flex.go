@@ -1538,7 +1538,7 @@ func (e *engine) forceFlexItemWidth(style *ResolvedStyle, forceW float64, clearF
 		style.Width = inner / e.scale
 	}
 
-	style.WidthPercent = -1
+	clearResolvedWidthPercents(style)
 	if clearFlexBasis {
 		style.editFlex().FlexBasis = -1
 		style.editFlex().FlexBasisPercent = -1

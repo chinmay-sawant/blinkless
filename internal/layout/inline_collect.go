@@ -1163,6 +1163,11 @@ func dropSpaceItem(items []inlineItem, idx int, out []inlineItem) bool {
 	if strings.TrimSpace(item.text) != "" {
 		return false
 	}
+	// Preserved white space is content: dropping it shifts the rest of the line.
+	if st := item.style; st != nil &&
+		(st.WhiteSpace == cssWhiteSpacePre || st.WhiteSpace == cssWhiteSpacePreWrap) {
+		return false
+	}
 	// Pure space item.
 	if dropBeforeNext(items, idx) {
 		return true
