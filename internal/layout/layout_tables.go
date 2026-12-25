@@ -73,12 +73,16 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		sides.outerLeft + sides.outerRight
 
 	tableHint := e.tableWidthHint(style, availW)
+	minTableW, maxTableW := e.tableMinMaxWidth(style, availW)
 	margL, margR := e.scalePt(style.MarginLeft), e.scalePt(style.MarginRight)
 	// An auto-width table fills what its margins leave. A percentage still
 	// resolves against the whole containing block.
 	fillW := availW
 	if tableHint < 0 {
 		fillW = max(availW-margL-margR, 0)
+		if maxTableW >= 0 && maxTableW < fillW {
+			fillW = maxTableW
+		}
 	}
 
 	capNode := e.tableCaptionNode(node)
@@ -99,6 +103,12 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		gridHint = chrome
 	default:
 		e.autoTableWidths(cellData, colW, colMin, gridAvail-chrome)
+		if minTableW > 0 {
+			sumMax, _ := columnWidthSums(colW, colMin, chrome)
+			if sumMax < minTableW {
+				gridHint = minTableW
+			}
+		}
 	}
 
 	colW, gridW := sizeTableColumns(tableColumnEnv{
@@ -717,6 +727,31 @@ func distributeSpanColumns(cell *box, page tcell, colW, colMin []float64, nCols 
 	}
 }
 
+// tableMinMaxWidth resolves the table's min-width and max-width constraints in
+// scaled points. maxW < 0 means no max-width; per CSS 2.1 §10.4, min-width
+// wins when minW > maxW.
+func (e *engine) tableMinMaxWidth(st ResolvedStyle, availW float64) (minW, maxW float64) {
+	g := st.geometry()
+	if g.MinWidthPercent >= 0 {
+		minW = availW * g.MinWidthPercent / 100
+	} else if g.MinWidth > 0 {
+		minW = e.scalePt(g.MinWidth)
+	}
+
+	maxW = -1
+	if g.MaxWidthPercent >= 0 {
+		maxW = availW * g.MaxWidthPercent / 100
+	} else if g.MaxWidth >= 0 {
+		maxW = e.scalePt(g.MaxWidth)
+	}
+
+	if maxW >= 0 && minW > maxW {
+		maxW = minW
+	}
+
+	return minW, maxW
+}
+
 // tableWidthHint resolves the definite table border-box width hint (-1 = auto).
 func (e *engine) tableWidthHint(st ResolvedStyle, availW float64) float64 {
 	var hint float64 = -1 // auto
@@ -726,6 +761,16 @@ func (e *engine) tableWidthHint(st ResolvedStyle, availW float64) float64 {
 		hint = e.scalePt(st.Width)
 		if hint > availW && availW > 0 {
 			hint = availW
+		}
+	}
+
+	if hint >= 0 {
+		minW, maxW := e.tableMinMaxWidth(st, availW)
+		if maxW >= 0 && hint > maxW {
+			hint = maxW
+		}
+		if minW > 0 && hint < minW {
+			hint = minW
 		}
 	}
 

@@ -60,6 +60,8 @@ func (e *engine) maskDescriptor(style ResolvedStyle) *MaskDescriptor {
 		},
 	}
 
+	hasResolved := false
+
 	for index, source := range images {
 		layer := MaskLayer{
 			Source:       strings.TrimSpace(source),
@@ -86,11 +88,23 @@ func (e *engine) maskDescriptor(style ResolvedStyle) *MaskDescriptor {
 			if layer.Mode == maskModeMatchSource {
 				layer.Mode = maskModeAlpha
 			}
+			hasResolved = true
 		} else if !strings.EqualFold(layer.Source, "none") {
 			layer = e.resolveMaskLayer(layer, style.effects().MaskType)
+			if len(layer.ImageBytes) == 0 {
+				// Unresolved or undecodable mask image URLs (such as empty or
+				// failed data: URIs) must not emit an invalid mask layer with
+				// nil ImageBytes.
+				continue
+			}
+			hasResolved = true
 		}
 
 		descriptor.Layers = append(descriptor.Layers, layer)
+	}
+
+	if !hasResolved || len(descriptor.Layers) == 0 {
+		return nil
 	}
 
 	// The current paint-list subset emits the first resolved layer as the
@@ -304,7 +318,7 @@ func (e *engine) resolveSVGMaskLayer(layer MaskLayer, resourceURL, fragment, mas
 
 func (e *engine) resolveRasterMaskLayer(layer MaskLayer, resourceURL string) MaskLayer {
 	ref := e.resolveImage(resourceURL)
-	if ref == nil || len(ref.data) == 0 {
+	if ref == nil || len(ref.data) == 0 || ref.w <= 0 || ref.h <= 0 {
 		return layer
 	}
 
