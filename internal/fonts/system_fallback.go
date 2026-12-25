@@ -39,6 +39,11 @@ const (
 	linuxScanDepth = 3
 	// systemFallbackScanMax bounds how many files the Linux scan keeps.
 	systemFallbackScanMax = 64
+	// systemFallbackMaxLoaded caps how many distinct system font files are
+	// loaded and retained in memory. Four faces cover Japanese, Simplified
+	// Chinese, Traditional Chinese, and Korean without pinning hundreds of
+	// megabytes of redundant weights on a single missing rune.
+	systemFallbackMaxLoaded = 4
 )
 
 // systemFallbackOff is the process-wide switch. It starts from the
@@ -112,13 +117,15 @@ func hostFontPlatform() fontPlatform {
 	}
 }
 
-// Windows font files, in preference order. Japanese faces come first, then
-// Simplified and Traditional Chinese, then Korean.
+// Windows font files, in preference order. One primary regular face per major
+// CJK script comes first (Japanese, Simplified Chinese, Traditional Chinese,
+// Korean), followed by alternate families and weights.
 var (
 	windowsRegularFonts = []string{
-		"YuGothR.ttc", "YuGothM.ttc", "meiryo.ttc", "msgothic.ttc",
-		"BIZ-UDGothicR.ttc", "YuGothL.ttc", "msyh.ttc", "msjh.ttc",
-		"simsun.ttc", "malgun.ttf", "mingliub.ttc", "gulim.ttc",
+		"YuGothR.ttc", "msyh.ttc", "msjh.ttc", "malgun.ttf",
+		"meiryo.ttc", "msgothic.ttc", "BIZ-UDGothicR.ttc",
+		"YuGothM.ttc", "YuGothL.ttc", "simsun.ttc",
+		"mingliub.ttc", "gulim.ttc",
 	}
 	windowsBoldFonts = []string{
 		"YuGothB.ttc", "meiryob.ttc", "BIZ-UDGothicB.ttc", "msyhbd.ttc",
@@ -303,6 +310,7 @@ func scanLinuxFonts(plat fontPlatform) []systemFontCandidate {
 // loadedSystemFont is one candidate file after its first read.
 type loadedSystemFont struct {
 	once  sync.Once
+	done  atomic.Bool
 	faces []*Font
 }
 
@@ -318,8 +326,9 @@ type systemFallback struct {
 	discovered   bool
 	// candidates and files are written once inside discoverOnce and read-only
 	// afterwards.
-	candidates []systemFontCandidate
-	files      []loadedSystemFont
+	candidates  []systemFontCandidate
+	files       []loadedSystemFont
+	loadedCount atomic.Int32
 	// results caches the answer per code point and boldness, including
 	// misses, so a document full of uncovered characters scans once.
 	results map[systemFallbackKey]*Font
@@ -401,7 +410,19 @@ func (s *systemFallback) scan(r rune, bold bool) *Font {
 		}
 
 		file := &s.files[i]
-		file.once.Do(func() { file.faces = loadSystemFontFile(cand.path) })
+		if !file.done.Load() {
+			if s.loadedCount.Load() >= systemFallbackMaxLoaded {
+				continue
+			}
+			file.once.Do(func() {
+				faces := loadSystemFontFile(cand.path)
+				file.faces = faces
+				if len(faces) > 0 {
+					s.loadedCount.Add(1)
+				}
+				file.done.Store(true)
+			})
+		}
 
 		for _, face := range file.faces {
 			if face.GlyphID(r) != 0 {
@@ -414,8 +435,9 @@ func (s *systemFallback) scan(r rune, bold bool) *Font {
 }
 
 // loadSystemFontFile reads one file and returns its usable TrueType faces.
-// Collections yield one face per member; unreadable, oversized, and CFF
-// files yield none.
+// Collections stop after the first usable TrueType member to avoid copying
+// shared glyph tables many times; unreadable, oversized, and CFF files yield
+// none.
 func loadSystemFontFile(path string) []*Font {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxFontBytes {
@@ -427,29 +449,23 @@ func loadSystemFontFile(path string) []*Font {
 		return nil
 	}
 
-	blobs := [][]byte{data}
-
 	if IsTTC(data) {
-		blobs, err = SplitTTC(data)
-		if err != nil {
+		face := extractFirstUsableTTCFace(data)
+		if face == nil {
 			return nil
 		}
-	}
-
-	var faces []*Font
-
-	for _, blob := range blobs {
-		face, err := ParseTTF(blob)
-		if err != nil {
-			continue
-		}
-
 		if face.PostScriptName == "" {
 			face.PostScriptName = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 		}
-
-		faces = append(faces, face)
+		return []*Font{face}
 	}
 
-	return faces
+	face, err := ParseTTF(data)
+	if err != nil {
+		return nil
+	}
+	if face.PostScriptName == "" {
+		face.PostScriptName = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	}
+	return []*Font{face}
 }

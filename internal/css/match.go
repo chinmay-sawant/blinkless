@@ -427,7 +427,13 @@ func matchPseudoWalk(state MatchState, sel Selector, node *html.Node) bool {
 		return false
 	}
 
-	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, new(chainFail), nil) != nil
+	if len(sel.Parts) == 1 {
+		return true
+	}
+
+	var fail chainFail
+
+	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, &fail, nil) != nil
 }
 
 // leftmostMatch walks the selector combinator chain right-to-left (same walk
@@ -451,9 +457,19 @@ func leftmostMatchWhere(state MatchState, sel Selector, node *html.Node, want fu
 		return nil
 	}
 
+	if len(sel.Parts) == 1 {
+		if want != nil && !want(node) {
+			return nil
+		}
+
+		return node
+	}
+
+	var fail chainFail
+
 	// Combinator is stored on the right-hand part of each pair (how that
 	// part attaches to the previous), so the walk uses Parts[i+1].Combinator.
-	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, new(chainFail), want)
+	return leftmostChain(state, sel.Parts, len(sel.Parts)-2, node, &fail, want)
 }
 
 // chainFail memoizes (part index, node) pairs that already failed to match
@@ -615,11 +631,14 @@ func matchLeftAdjacent(st MatchState, part SelectorPart, cur *html.Node) *html.N
 // final compound's pseudo-element is ignored: the selector index buckets
 // pseudo rules separately, so it is constant within one lookup.
 func SelectorIsElementLocal(sel Selector) bool {
-	if len(sel.Parts) != 1 {
-		return false
-	}
+	return len(sel.Parts) == 1 && SelectorPartIsElementLocal(sel.Parts[0])
+}
 
-	for _, pseudo := range sel.Parts[0].Pseudos {
+// SelectorPartIsElementLocal reports whether matching a single compound part
+// depends only on the element's own tag, id, classes, attributes, and
+// pass-constant match state.
+func SelectorPartIsElementLocal(part SelectorPart) bool {
+	for _, pseudo := range part.Pseudos {
 		if len(pseudo.Has) > 0 || len(pseudo.Not) > 0 || len(pseudo.Is) > 0 {
 			return false
 		}
@@ -633,6 +652,25 @@ func SelectorIsElementLocal(sel Selector) bool {
 	}
 
 	return true
+}
+
+// MatchesRightmost reports whether the rightmost compound of sel matches node
+// for the given pseudo-element (or "" for the element itself).
+func (s MatchState) MatchesRightmost(sel Selector, node *html.Node, pseudoElem string) bool {
+	if node == nil || node.Type != html.ElementNode || len(sel.Parts) == 0 {
+		return false
+	}
+
+	last := sel.Parts[len(sel.Parts)-1]
+	if pseudoElem != "" {
+		if last.PseudoElement != pseudoElem {
+			return false
+		}
+
+		last.PseudoElement = ""
+	}
+
+	return matchPart(s, last, node)
 }
 
 // matchPart matches one compound against an element.
