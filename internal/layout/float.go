@@ -249,7 +249,8 @@ func (f *floatState) extentCy(posY, cy float64) float64 {
 // that traps floats (CSS2.1 / Display 3). Descendants' floats do not affect
 // the parent BFC; the box's used height encloses its floats.
 func establishesBFC(sty *ResolvedStyle) bool {
-	if sty.Float != cssDisplayNone {
+	if sty.Float != cssDisplayNone ||
+		sty.Position == positionAbsolute || sty.Position == positionFixed {
 		return true
 	}
 
