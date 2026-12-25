@@ -9,6 +9,20 @@ and are not listed here.
 
 ## Unreleased
 
+## 0.2.3 (2026-12-25)
+
+### Added
+- `layout.Options.HostRoundedBackgrounds` for painters that clip `border-radius` on image ops themselves. Off by default.
+- `DisplayOp.ImageDigest()`.
+
+### Changed
+- Rounded background masks are cached and clipped at the corners only; `isArabicRune` has a fast path.
+- `CloneResultForBatch` shares read-only image bytes.
+
+### Fixed
+- Blank runs are kept under `white-space: pre` and `pre-wrap`.
+- A flex item's percentage `max-width` is resolved once.
+
 ## 0.2.2 (2026-12-23)
 
 Work after tag `v0.2.1`, across 20 merged pull requests (PR #84 through PR #103), covering 147 commits (116 non-merge commits, 357 files changed, +26,988 / -2,566 lines). All exported Go API changes are additive; no exported symbol was removed or had a signature break.
