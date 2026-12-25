@@ -52,8 +52,19 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 	}
 
 	ml := e.scalePt(sty.MarginLeft)
+	mr := e.scalePt(sty.MarginRight)
+	boxW := resolveUsedWidth(sty, availW, e)
+	if geom := sty.geometry(); (geom.MarginLeftAuto || geom.MarginRightAuto) && boxW < availW {
+		switch {
+		case geom.MarginLeftAuto && geom.MarginRightAuto:
+			ml = (availW - boxW) / two
+		case geom.MarginLeftAuto:
+			ml = max(0, availW-boxW-mr)
+		}
+	}
+
 	boxNode := e.allocBox(node, e.stylePtr(node), boxKindBlock, posX+ml, posY)
-	boxNode.w = resolveUsedWidth(sty, availW, e)
+	boxNode.w = boxW
 	contentX, contentW := e.contentBox(boxNode.x, boxNode.w, sty)
 
 	contentStart := len(e.ops)
@@ -76,10 +87,27 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 		}
 	}
 
-	// Intrinsic measure lite for min-content / max-content column mins.
+	nCols := max(len(colDefs), 1)
+	var placed []gridCell
+	if !masonryRows {
+		columnMajor, densePack := gridAutoFlowMode(sty.grid().GridAutoFlow)
+		explicitRows := len(parseGridTrackDefs(sty.grid().GridTemplateRows))
+		placed = placeGridItems(
+			e, kids, areas, newGridOccupation(nCols), nCols, columnMajor, densePack, explicitRows,
+		)
+		if e.err != nil {
+			return boxNode
+		}
+	}
+
+	// Intrinsic measure for min-content / max-content / auto / fit-content column tracks.
 	var colIntrinsics []trackIntrinsic
 	if gridDefsNeedIntrinsics(colDefs) {
-		colIntrinsics = measureTrackIntrinsics(e, kids, len(colDefs), true)
+		if masonryRows {
+			colIntrinsics = measureTrackIntrinsics(e, kids, len(colDefs), true)
+		} else {
+			colIntrinsics = measureTrackIntrinsicsPlaced(e, placed, len(colDefs), true)
+		}
 	}
 
 	cols := resolveGridTrackSizes(colDefs, contentW, columnGap, e, colIntrinsics)
@@ -99,29 +127,25 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 	}
 
 	return e.layoutStandardGrid(
-		boxNode, sty, kids, areas, cols, columnGap, rowGap, contentX, contentW, curY, posY, contentH, contentStart,
+		boxNode, sty, placed, areas, cols, columnGap, rowGap, contentX, contentW, curY, posY, contentH, contentStart,
 	)
 }
 
 func (e *engine) layoutStandardGrid(
-	boxNode *box, sty *ResolvedStyle, kids []*html.Node, areas gridTemplateAreasMap,
+	boxNode *box, sty *ResolvedStyle, placed []gridCell, areas gridTemplateAreasMap,
 	cols []float64, columnGap, rowGap, contentX, contentW, curY, posY, contentH float64,
 	contentStart int,
 ) *box {
-	columnMajor, densePack := gridAutoFlowMode(sty.grid().GridAutoFlow)
-	explicitRows := len(parseGridTrackDefs(sty.grid().GridTemplateRows))
-	placed := placeGridItems(
-		e, kids, areas, newGridOccupation(len(cols)), len(cols), columnMajor, densePack, explicitRows,
-	)
-
-	if e.err != nil {
-		return boxNode
+	// Default/normal align-content stretches auto rows to fill a definite
+	// container height or min-height. Send those grids through the general
+	// path so rows are stretched before item align-items/align-self offsets run.
+	minContentH := e.gridMinContentHeight(sty)
+	stretchH := contentH
+	if stretchH < 0 && minContentH > 0 {
+		stretchH = minContentH
 	}
 
-	// Default/normal align-content stretches auto rows to fill a definite
-	// container height. Send those grids through the general path so rows
-	// are stretched before item align-items/align-self offsets run.
-	rowStretch := contentH >= 0 && !e.gridHeightFromOverride(boxNode.node, sty) &&
+	rowStretch := stretchH >= 0 && !e.gridHeightFromOverride(boxNode.node, sty) &&
 		gridAlignContentStretches(sty.flex().AlignContent)
 
 	if !rowStretch && canBuildSingleColumnGrid(e, *sty, placed, cols) {
@@ -143,7 +167,7 @@ func (e *engine) layoutStandardGrid(
 	definiteRows := contentH >= 0 && rowTemplate != "" &&
 		strings.ToLower(rowTemplate) != cssDisplayNone
 
-	rows, numRows, lockRows := resolveGridRows(e, *sty, kids, numRows, contentH, rowGap, definiteRows)
+	rows, numRows, lockRows := resolveGridRows(e, *sty, placed, numRows, contentH, rowGap, definiteRows)
 
 	lockedRows := definiteRows || lockRows
 
@@ -166,7 +190,7 @@ func (e *engine) layoutStandardGrid(
 	}
 
 	if !lockedRows && rowStretch {
-		stretchAutoGridRows(rows, rowGap, contentH)
+		stretchAutoGridRows(rows, rowGap, stretchH)
 	}
 
 	if e.noEmit {
@@ -972,8 +996,40 @@ func gridStretchBuildHeightPtr(align string, cellH float64, cstate *ResolvedStyl
 	return -1
 }
 
-// resolveGridUsedHeight bumps the used height to the definite height and the
-// min border-box floor.
+// gridMinContentHeight returns the grid container's content-box min-height in
+// scaled pt, or 0 when min-height is unset or cyclic.
+func (e *engine) gridMinContentHeight(sty *ResolvedStyle) float64 {
+	geom := sty.geometry()
+	vChrome := e.scalePt(sty.PaddingTop) + e.scalePt(sty.PaddingBottom) +
+		e.scalePt(sty.borders().BorderTop.Width) + e.scalePt(sty.borders().BorderBottom.Width)
+
+	var minH float64
+	if geom.MinHeightPercent >= 0 {
+		cbH := e.containingBlockHeight()
+		if cbH < 0 || cbH >= 1e12 {
+			return 0
+		}
+
+		minH = cbH * geom.MinHeightPercent / oneHundred
+	} else if geom.MinHeight > 0 {
+		minH = e.scalePt(geom.MinHeight)
+	} else {
+		return 0
+	}
+
+	if geom.BoxSizing == borderBox {
+		minH -= vChrome
+	}
+
+	if minH < 0 {
+		return 0
+	}
+
+	return minH
+}
+
+// resolveGridUsedHeight bumps the used height to the definite height, the
+// min/max-height constraints, and the min border-box floor.
 func resolveGridUsedHeight(eng *engine, sty ResolvedStyle, usedH, contentH float64) float64 {
 	usedH = eng.borderBoxBottom(&sty, usedH)
 
@@ -999,6 +1055,12 @@ func resolveGridUsedHeight(eng *engine, sty ResolvedStyle, usedH, contentH float
 		usedH = minBorderH
 	}
 
+	cbH := eng.containingBlockHeight()
+	vChrome := eng.scalePt(sty.PaddingTop) + eng.scalePt(sty.PaddingBottom) +
+		eng.scalePt(sty.borders().BorderTop.Width) + eng.scalePt(sty.borders().BorderBottom.Width)
+	usedH = eng.clampBlockMaxHeight(&sty, usedH, cbH, vChrome)
+	usedH = eng.clampBlockMinHeight(&sty, usedH, cbH, vChrome)
+
 	return usedH
 }
 
@@ -1015,24 +1077,67 @@ func resolveUsedWidth(sty *ResolvedStyle, availW float64, engN *engine) float64 
 		width = 0
 	}
 
+	hChrome := engN.scalePt(sty.PaddingLeft) + engN.scalePt(sty.PaddingRight) +
+		engN.scalePt(sty.borders().BorderLeft.Width) + engN.scalePt(sty.borders().BorderRight.Width)
+	definiteAvail := availW > 0 && !math.IsInf(availW, 0) && availW < 1e12
+
 	if sty.WidthPercent >= 0 {
 		// Cyclic % -> auto (keep fill-remaining width).
-		if availW > 0 && !math.IsInf(availW, 0) && availW < 1e12 {
+		if definiteAvail {
 			width = availW * sty.WidthPercent / oneHundred
 		}
 	} else if sty.Width >= 0 {
 		width = engN.scalePt(sty.Width)
 		if sty.geometry().BoxSizing != borderBox {
-			width += engN.scalePt(sty.PaddingLeft) + engN.scalePt(sty.PaddingRight) +
-				engN.scalePt(sty.borders().BorderLeft.Width) + engN.scalePt(sty.borders().BorderRight.Width)
+			width += hChrome
 		}
 	} else if contentH := resolveContentHeight(sty, engN); contentH >= 0 {
 		if wPt, ok := aspectRatioAutoWidthPt(sty, contentH, engN); ok {
 			width = engN.scalePt(wPt)
 			if sty.geometry().BoxSizing != borderBox {
-				width += engN.scalePt(sty.PaddingLeft) + engN.scalePt(sty.PaddingRight) +
-					engN.scalePt(sty.borders().BorderLeft.Width) + engN.scalePt(sty.borders().BorderRight.Width)
+				width += hChrome
 			}
+		}
+	}
+
+	geom := sty.geometry()
+	if geom.MaxWidthPercent >= 0 && definiteAvail {
+		maxW := availW * geom.MaxWidthPercent / oneHundred
+		if geom.BoxSizing != borderBox {
+			maxW += hChrome
+		}
+
+		if width > maxW {
+			width = maxW
+		}
+	} else if geom.MaxWidth >= 0 {
+		maxW := engN.scalePt(geom.MaxWidth)
+		if geom.BoxSizing != borderBox {
+			maxW += hChrome
+		}
+
+		if width > maxW {
+			width = maxW
+		}
+	}
+
+	if geom.MinWidthPercent >= 0 && definiteAvail {
+		minW := availW * geom.MinWidthPercent / oneHundred
+		if geom.BoxSizing != borderBox {
+			minW += hChrome
+		}
+
+		if width < minW {
+			width = minW
+		}
+	} else if geom.MinWidth > 0 {
+		minW := engN.scalePt(geom.MinWidth)
+		if geom.BoxSizing != borderBox {
+			minW += hChrome
+		}
+
+		if width < minW {
+			width = minW
 		}
 	}
 

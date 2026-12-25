@@ -1135,6 +1135,12 @@ func distributeColumnHints(colW, colMin, colPct, colAbs []float64, tableW, chrom
 
 	used, autoMax := applyHintedColumns(colW, colMin, colPct, colAbs, inner)
 
+	// Percentages that ask for more than the table has, as 1% beside 100%
+	// does, give it back from what they hold above their minimum.
+	if used > inner {
+		used -= shrinkPercentColumns(colW, colMin, colPct, used-inner)
+	}
+
 	remain := inner - used
 	if remain < 0 {
 		remain = 0
@@ -1147,6 +1153,32 @@ func distributeColumnHints(colW, colMin, colPct, colAbs []float64, tableW, chrom
 		// All columns hinted — distribute leftover by % share, else evenly.
 		spreadRemainderOverHinted(colW, colPct, remain, nCols)
 	}
+}
+
+// shrinkPercentColumns narrows the percentage columns by up to excess, in
+// proportion to their width above the minimum, and returns what it took.
+func shrinkPercentColumns(colW, colMin, colPct []float64, excess float64) float64 {
+	slack := 0.0
+
+	for i := range colW {
+		if colPct[i] >= 0 {
+			slack += colW[i] - colMin[i]
+		}
+	}
+
+	if slack <= 0 {
+		return 0
+	}
+
+	take := min(excess, slack)
+
+	for i := range colW {
+		if colPct[i] >= 0 {
+			colW[i] -= take * (colW[i] - colMin[i]) / slack
+		}
+	}
+
+	return take
 }
 
 // applyHintedColumns sizes the hinted columns and returns the used width plus

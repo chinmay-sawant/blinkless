@@ -1831,6 +1831,12 @@ func gridTrackSizeAccepted(token string, depth int) bool {
 		return gridMinmaxTrackAccepted(tok)
 	}
 
+	if strings.HasPrefix(lower, "fit-content(") && strings.HasSuffix(tok, ")") {
+		inner := strings.TrimSpace(tok[len("fit-content(") : len(tok)-1])
+
+		return gridLengthOrPctTrackAccepted(strings.ToLower(inner))
+	}
+
 	if strings.HasPrefix(lower, "repeat(") && strings.HasSuffix(tok, ")") {
 		return gridRepeatTrackAccepted(tok, depth)
 	}
@@ -1879,9 +1885,11 @@ func gridRepeatCountAccepted(part string) bool {
 }
 
 // gridBareTrackSizeAccepted accepts one leaf track size: a keyword, a
-// non-negative fr coefficient, or a non-negative length or percentage. The
-// token is already lowercased by the caller.
+// non-negative fr coefficient, a CSS math function, or a non-negative length
+// or percentage. The token is already lowercased by the caller.
 func gridBareTrackSizeAccepted(token string) bool {
+	token = strings.TrimSpace(token)
+
 	switch token {
 	case overflowAuto, sizeMinContent, sizeMaxContent:
 		return true
@@ -1897,9 +1905,43 @@ func gridBareTrackSizeAccepted(token string) bool {
 		return ok
 	}
 
+	return gridLengthOrPctTrackAccepted(token)
+}
+
+// gridLengthOrPctTrackAccepted accepts a non-negative length, percentage, or
+// CSS math function (calc/min/max/clamp) for track sizing and fit-content().
+func gridLengthOrPctTrackAccepted(token string) bool {
+	token = strings.TrimSpace(token)
+	if token == "" || strings.HasPrefix(token, "-") {
+		return false
+	}
+
+	if isCSSMathFunc(token) {
+		_, ok := css.EvalMath(token, css.MathEnv{
+			FontSizePx: 16,
+			PercentPx:  1000,
+			ViewportW:  1000,
+			ViewportH:  1000,
+		})
+
+		return ok
+	}
+
 	length, ok := lengthBox(token, 0, 0, "")
 
 	return ok && length >= 0
+}
+
+// isCSSMathFunc reports whether a lowercased token is a calc/min/max/clamp call.
+func isCSSMathFunc(lower string) bool {
+	if !strings.HasSuffix(lower, ")") {
+		return false
+	}
+
+	return strings.HasPrefix(lower, "calc(") ||
+		strings.HasPrefix(lower, "min(") ||
+		strings.HasPrefix(lower, "max(") ||
+		strings.HasPrefix(lower, "clamp(")
 }
 
 // splitGridTrackTokens splits a track list on whitespace outside parentheses

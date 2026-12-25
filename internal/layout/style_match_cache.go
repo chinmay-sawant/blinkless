@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"hash/maphash"
 	"reflect"
 	"slices"
 	"strconv"
@@ -69,6 +70,9 @@ type sharedCompiled struct {
 	// matchSets holds the cross-layout matched-rule cache, one set per pass
 	// environment (see sharedMatchEnv). Guarded by mu.
 	matchSets map[sharedMatchEnv]*sharedMatchSet
+	// lists holds one copy of each distinct match list by content hash.
+	// Most signatures, and nearly every environment, match the same rules.
+	lists map[uint64]*matchCacheEntry
 	// styleSets holds the cross-layout resolved-style sets (see
 	// sharedStyleSet), one per environment. Guarded by mu.
 	styleSets map[sharedStyleEnv]*sharedStyleSet
@@ -103,6 +107,50 @@ const maxSharedMatchEnvs = 8
 // bound new signatures stay pass-local, so memory never grows with the
 // number of distinct elements a long-running document has shown.
 const maxSharedMatchEntries = 8192
+
+// maxInternedMatchLists bounds the distinct lists one bundle keeps.
+const maxInternedMatchLists = 16384
+
+var matchListSeed = maphash.MakeSeed()
+
+// intern returns the bundle's copy of entry, adding an exact-size one when
+// the content is new.
+func (b *sharedCompiled) intern(entry *matchCacheEntry) *matchCacheEntry {
+	var hash maphash.Hash
+
+	hash.SetSeed(matchListSeed)
+
+	for i, cand := range entry.cands {
+		maphash.WriteComparable(&hash, cand)
+		maphash.WriteComparable(&hash, entry.reusable[i])
+	}
+
+	sum := hash.Sum64()
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if old := b.lists[sum]; old != nil {
+		if slices.Equal(old.cands, entry.cands) && slices.Equal(old.reusable, entry.reusable) {
+			return old
+		}
+
+		return entry
+	}
+
+	if len(b.lists) >= maxInternedMatchLists {
+		return entry
+	}
+
+	if b.lists == nil {
+		b.lists = make(map[uint64]*matchCacheEntry)
+	}
+
+	kept := &matchCacheEntry{cands: slices.Clone(entry.cands), reusable: slices.Clone(entry.reusable)}
+	b.lists[sum] = kept
+
+	return kept
+}
 
 // sharedMatchSet is the signature map of one environment. Entries are
 // immutable after publication, so readers need the lock only for the map.
@@ -849,6 +897,10 @@ func (ctx *styleContext) scanMatches(
 	ctx.ruleHits = hits
 
 	if entry != nil {
+		if ctx.bundle != nil {
+			entry = ctx.bundle.intern(entry)
+		}
+
 		ctx.storeMatchEntry(key, entry)
 
 		if set := ctx.sharedMatches(); set != nil {

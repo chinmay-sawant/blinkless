@@ -1,5 +1,10 @@
 package layout
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 // text-spacing-trim: normal (and trim-all) also trim between two adjacent
 // fullwidth punctuation marks: a closing bracket or stop followed by
 // another bracket or stop keeps only half its advance, and an opening
@@ -42,22 +47,25 @@ func (e *engine) splitTextSpacingTrim(out *[]inlineItem, start int) {
 		return
 	}
 
+	// Copy the items only once one of them splits; most text never does.
 	var rebuilt []inlineItem
 
 	changed := false
 
 	for idx := start; idx < len(*out); idx++ {
-		item := (*out)[idx]
-		pieces, split := e.trimPieces(item)
+		pieces, split := e.trimPieces((*out)[idx])
 
-		if !split {
-			rebuilt = append(rebuilt, item)
+		switch {
+		case split:
+			if !changed {
+				changed = true
+				rebuilt = append(rebuilt, (*out)[start:idx]...)
+			}
 
-			continue
+			rebuilt = append(rebuilt, pieces...)
+		case changed:
+			rebuilt = append(rebuilt, (*out)[idx])
 		}
-
-		changed = true
-		rebuilt = append(rebuilt, pieces...)
 	}
 
 	if changed {
@@ -68,6 +76,11 @@ func (e *engine) splitTextSpacingTrim(out *[]inlineItem, start int) {
 func (e *engine) trimPieces(item inlineItem) ([]inlineItem, bool) {
 	if item.style == nil || item.img || item.svgBox != nil || item.blockBox != nil || item.noSplit ||
 		item.rubyAnnot || item.text == "" || !textSpacingTrimAdjacent(item.style.inlineText().TextSpacingTrim) {
+		return nil, false
+	}
+
+	// Only full-width punctuation trims, so ASCII text needs no rune slice.
+	if !strings.ContainsFunc(item.text, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return nil, false
 	}
 

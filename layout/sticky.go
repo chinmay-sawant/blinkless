@@ -2,7 +2,6 @@ package layout
 
 import (
 	"math"
-	"slices"
 
 	ilayout "github.com/chinmay-sawant/blinkless/internal/layout"
 )
@@ -68,6 +67,15 @@ func HasViewportSticky(display *Display) bool {
 // ancestors retain their normal layout geometry. A fixed descendant is excluded
 // from its sticky ancestor's translation.
 func StickyView(display *Display, scrollX, scrollY, viewportW, viewportH float64) *Display {
+	return StickyViewInto(nil, display, scrollX, scrollY, viewportW, viewportH)
+}
+
+// StickyViewInto is StickyView writing into dst, an earlier view of the same
+// display, so scrolling reuses its buffers instead of copying into new ones.
+// Keeping the pointer and the backing arrays also keeps a renderer's plan for
+// dst usable. dst must not be display itself; nil or a mismatched size
+// allocates a new view.
+func StickyViewInto(dst, display *Display, scrollX, scrollY, viewportW, viewportH float64) *Display {
 	if !HasViewportSticky(display) || !validStickyViewport(scrollX, scrollY, viewportW, viewportH) {
 		return display
 	}
@@ -98,11 +106,23 @@ func StickyView(display *Display, scrollX, scrollY, viewportW, viewportH float64
 		}
 
 		if view == nil {
-			snapshot := *display
-			view = &snapshot
+			var (
+				ops   []DisplayOp
+				boxes []Box
+			)
+
+			view = dst
+			if view == nil || view == display || len(view.Ops) != len(display.Ops) ||
+				len(view.Boxes) != len(display.Boxes) {
+				view = new(Display)
+			} else {
+				ops, boxes = view.Ops[:0], view.Boxes[:0]
+			}
+
+			*view = *display
 			view.result = nil
-			view.Ops = slices.Clone(display.Ops)
-			view.Boxes = slices.Clone(display.Boxes)
+			view.Ops = append(ops, display.Ops...)
+			view.Boxes = append(boxes, display.Boxes...)
 			opDeltas = make(map[uint64][2]float64, len(box.OperationIDs))
 		}
 

@@ -994,9 +994,10 @@ func gridPartHasAreaString(part string) bool {
 }
 
 // splitGridTemplateSlash splits rows/areas from columns on the first `/`
-// outside quotes. CSS grid-template has at most one such slash.
+// outside quotes and parentheses. CSS grid-template has at most one such slash.
 func splitGridTemplateSlash(value string) (string, string, bool) {
 	inQuote := byte(0)
+	depth := 0
 
 	for idx := range len(value) {
 		char := value[idx]
@@ -1008,14 +1009,19 @@ func splitGridTemplateSlash(value string) (string, string, bool) {
 			continue
 		}
 
-		if char == '"' || char == '\'' {
+		switch char {
+		case '"', '\'':
 			inQuote = char
-
-			continue
-		}
-
-		if char == '/' {
-			return strings.TrimSpace(value[:idx]), strings.TrimSpace(value[idx+1:]), true
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case '/':
+			if depth == 0 {
+				return strings.TrimSpace(value[:idx]), strings.TrimSpace(value[idx+1:]), true
+			}
 		}
 	}
 
@@ -1803,6 +1809,7 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "font-size", Value: "larger"},
 	},
 	"center": {
+		{Prop: "display", Value: "block"},
 		{Prop: "text-align", Value: "center"},
 	},
 	"title": {
