@@ -561,6 +561,22 @@ func (e *engine) flexAspectContentWidth(node *html.Node, style *ResolvedStyle, c
 	return width
 }
 
+// flexFlooredBaseWidth is the base size raised to the item's minimum size.
+// It skips measuring content when the minimum cannot exceed the base: the
+// automatic minimum is at most the specified width (CSS Flexbox §4.5).
+func (e *engine) flexFlooredBaseWidth(item flexMeas, mainSize float64) float64 {
+	cstate := e.stylePtr(item.n)
+	if !cstate.geometry().MinWidthSet && e.flexSpecifiedMinWidth(cstate, mainSize) <= item.baseW {
+		pad := e.scalePt(cstate.PaddingLeft) + e.scalePt(cstate.PaddingRight) +
+			e.scalePt(cstate.borders().BorderLeft.Width) + e.scalePt(cstate.borders().BorderRight.Width)
+		if spec := e.flexSpecifiedWidthSuggestion(cstate, mainSize, pad); spec >= 0 && spec <= item.baseW {
+			return item.baseW
+		}
+	}
+
+	return math.Max(item.baseW, e.flexMinMainSize(item, mainSize))
+}
+
 // flexHypotheticalMainSize is the size used when deciding whether an item
 // belongs on the current flex line. Wrapping is based on the hypothetical
 // main size, not the raw flex base size: min-width:auto contributes the
@@ -568,12 +584,7 @@ func (e *engine) flexAspectContentWidth(node *html.Node, style *ResolvedStyle, c
 // clamp, cards with long inline tokens incorrectly remain on a single line;
 // fixture-56's D02 source cards are the concrete regression.
 func (e *engine) flexHypotheticalMainSize(item flexMeas, mainSize float64) float64 {
-	size := item.baseW
-	minSize := e.flexMinMainSize(item, mainSize)
-
-	if size < minSize {
-		size = minSize
-	}
+	size := e.flexFlooredBaseWidth(item, mainSize)
 
 	if maxSize, ok := e.flexSpecifiedMaxWidth(e.stylePtr(item.n)); ok && size > maxSize {
 		size = maxSize

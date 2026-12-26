@@ -673,7 +673,7 @@ func emitPatchedAncestors(
 
 		if node, need := ancNeedText[ancIdx]; need {
 			var text string
-			if spliced, ok := spliceUniqueText(textOf(ancIdx), oldSubtreeText, newSubtreeText); ok {
+			if spliced, ok := SpliceUniqueText(textOf(ancIdx), oldSubtreeText, newSubtreeText); ok {
 				text = spliced
 			} else {
 				text = node.TextContent()
@@ -685,20 +685,9 @@ func emitPatchedAncestors(
 	}
 }
 
-// SpliceOrNodeText updates an ancestor's cached text by splicing a unique
-// child-text replacement when possible, falling back to node.TextContent().
-func SpliceOrNodeText(ancOld, oldSub, newSub string, node *html.Node) string {
-	if spliced, ok := spliceUniqueText(ancOld, oldSub, newSub); ok {
-		return spliced
-	}
-	if node == nil {
-		return ""
-	}
-
-	return node.TextContent()
-}
-
-func spliceUniqueText(ancOld, oldSub, newSub string) (string, bool) {
+// SpliceUniqueText updates an ancestor's cached text by replacing a child's
+// text, when the old child text occurs exactly once.
+func SpliceUniqueText(ancOld, oldSub, newSub string) (string, bool) {
 	if oldSub == "" || len(ancOld) < len(oldSub) {
 		return "", false
 	}

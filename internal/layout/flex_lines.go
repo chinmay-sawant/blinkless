@@ -134,10 +134,7 @@ type flexLineRun struct {
 // flexRunExtent returns an item's floored main size plus its row margins, and
 // whether the item is rigid for the line-run shortcut.
 func (e *engine) flexRunExtent(item flexMeas, contentW float64) (float64, bool) {
-	size := item.baseW
-	if floor := e.flexMinMainSize(item, contentW); floor > size {
-		size = floor
-	}
+	size := e.flexFlooredBaseWidth(item, contentW)
 
 	style := e.stylePtr(item.n)
 	simple := item.grow <= 0 && style != nil && style.geometry().MaxWidth < 0
