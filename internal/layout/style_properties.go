@@ -606,20 +606,21 @@ func setWidthValue(style *ResolvedStyle, value string, fsize float64, ctx *style
 	if style.positioning().AnchorWidth != "" {
 		style.editPositioning().AnchorWidth = ""
 	}
+	if style.geometry().WidthOffset != 0 {
+		style.editGeometry().WidthOffset = 0
+	}
 	if value == "max-content" {
 		style.Width = widthMaxContent
 		style.WidthPercent = -1
 	} else if value == "min-content" {
 		style.Width = widthMinContent
 		style.WidthPercent = -1
-	} else if calcPercent, calcAbsolute, ok := calcFlexWidth(value, fsize); ok {
-		if calcPercent >= 0 {
-			style.WidthPercent = calcPercent
-			style.Width = -1
-		} else {
-			style.Width = calcAbsolute
-			style.WidthPercent = -1
+	} else if calcPercent, offset, ok := calcFlexWidth(value, fsize); ok {
+		style.WidthPercent = calcPercent
+		if offset != 0 {
+			style.editGeometry().WidthOffset = offset
 		}
+		style.Width = -1
 	} else if value == overflowAuto {
 		style.Width = -1
 		style.WidthPercent = -1
@@ -639,6 +640,8 @@ func setWidthValue(style *ResolvedStyle, value string, fsize float64, ctx *style
 	return true
 }
 
+// calcFlexWidth reads calc(P%), calc(P% +/- length), and calc(length + P%)
+// as a percentage and a length in points to add to it.
 func calcFlexWidth(value string, fsize float64) (float64, float64, bool) {
 	if len(value) < len("calc()") || !strings.EqualFold(value[:5], "calc(") || value[len(value)-1] != ')' {
 		return -1, 0, false
@@ -655,20 +658,23 @@ func calcFlexWidth(value string, fsize float64) (float64, float64, bool) {
 		return -1, 0, false
 	}
 
-	for _, part := range []string{parts[0], parts[2]} {
-		if _, unit, ok := css.ParseLength(part); ok && unit == "%" {
-			other := parts[2]
-			if part == parts[2] {
-				other = parts[0]
-			}
-			absolute, parsed := lengthBox(other, fsize, 0, overflowAuto)
-			if parsed {
-				return -1, absolute, true
-			}
-		}
+	sign, share, other := 1.0, parts[0], parts[2]
+	if parts[1] == "-" {
+		sign = -1
+	} else if !strings.HasSuffix(share, "%") {
+		share, other = other, share
 	}
 
-	return -1, 0, false
+	percent, unit, ok := css.ParseLength(share)
+	if !ok || unit != "%" || percent < 0 {
+		return -1, 0, false
+	}
+	length, ok := lengthBox(other, fsize, 0, overflowAuto)
+	if !ok {
+		return -1, 0, false
+	}
+
+	return percent, sign * length, true
 }
 
 func setHeightValue(style *ResolvedStyle, value string, fsize float64, ctx *styleContext) bool {

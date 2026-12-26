@@ -260,6 +260,11 @@ func (e *engine) buildFlex(node *html.Node, sty *ResolvedStyle, availW, x, posY 
 		}
 	}
 
+	// margin: auto centers or pushes a flex container as it does a block.
+	if geom := sty.geometry(); (geom.MarginLeftAuto || geom.MarginRightAuto) && boxNode.w < availW && availW < indefiniteContentCap {
+		boxNode.x = x + e.usedMarginLeft(node, sty, true, boxNode.w, availW, ml, e.scalePt(sty.MarginRight))
+	}
+
 	contentX, contentW := e.contentBox(boxNode.x, boxNode.w, sty)
 	if sty.geometry().AspectRatio > 0 {
 		sty = e.flexAspectRatioStyle(sty, contentW)
@@ -932,7 +937,7 @@ func (e *engine) flexMinMainSizeUncached(item flexMeas, mainSize float64) float6
 func (e *engine) flexSpecifiedWidthSuggestion(style *ResolvedStyle, mainSize, pad float64) float64 {
 	switch {
 	case style.WidthPercent >= 0 && mainSize >= 0:
-		return e.flexBoxSized(style, mainSize*style.WidthPercent/oneHundred, pad)
+		return e.flexBoxSized(style, max(0, mainSize*style.WidthPercent/oneHundred+e.scalePt(style.geometry().WidthOffset)), pad)
 	case style.Width >= 0:
 		return e.flexBoxSized(style, e.scalePt(style.Width), pad)
 	}
@@ -1451,9 +1456,11 @@ func (e *engine) measureFlexCrossMax(
 	maxX := startX
 
 	for idx, it := range items {
-		cb := e.build(it.n, widths[idx], maxX, topY+curY)
+		// Measure at the flexed width, as the placement pass does; the item's own
+		// width would give a stale height for content that scales with width.
+		itemStyle := e.flexMeasStyle(it)
+		cb := e.buildFlexRowItem(it.n, itemStyle, false, 0, widths[idx], maxX, topY+curY)
 		if cb != nil {
-			itemStyle := e.stylePtr(it.n)
 			itemH := cb.height + e.scalePt(itemStyle.MarginTop) + e.scalePt(itemStyle.MarginBottom)
 			if itemH > maxH {
 				maxH = itemH

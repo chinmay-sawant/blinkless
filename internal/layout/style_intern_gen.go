@@ -1335,6 +1335,7 @@ func styleInternEqualGeometry(a, b *styleGeometry) bool {
 		a.MinWidthSet == b.MinWidthSet &&
 		a.MaxWidth == b.MaxWidth &&
 		a.MaxWidthPercent == b.MaxWidthPercent &&
+		a.WidthOffset == b.WidthOffset &&
 		a.MinHeight == b.MinHeight &&
 		a.MinHeightPercent == b.MinHeightPercent &&
 		a.MinHeightSet == b.MinHeightSet &&
@@ -1371,6 +1372,7 @@ func computeStyleHashGeometry(s *styleGeometry) uint64 {
 	h = styleInternHashBool(h, s.MinWidthSet)
 	h = styleInternHashFloat64(h, s.MaxWidth)
 	h = styleInternHashFloat64(h, s.MaxWidthPercent)
+	h = styleInternHashFloat64(h, s.WidthOffset)
 	h = styleInternHashFloat64(h, s.MinHeight)
 	h = styleInternHashFloat64(h, s.MinHeightPercent)
 	h = styleInternHashBool(h, s.MinHeightSet)
@@ -2027,7 +2029,7 @@ func styleInternGroupFields() map[string][]string {
 		"flexGroup":          strings.Fields("IsWebkitBox FlexDirection FlexWrap JustifyContent AlignItems AlignContent AlignSelf JustifyItems JustifySelf Gap RowGap ColumnGap ColumnGapNormal FlexGrow FlexShrink FlexBasis FlexBasisPercent FlexOrder"),
 		"fontGroup":          strings.Fields("FontLanguageOverride FontOpticalSizing FontPalette FontVariationSettings FontFeatureSettings FontKerning FontSizeAdjust FontSizeAdjustSet FontWidth FontSynthesisWeight FontSynthesisStyle FontSynthesisSmallCaps FontSynthesisPosition FontVariantCaps FontVariantLigatures FontVariantNumeric FontVariantPosition FontVariantEastAsian FontVariantAlternates FontVariantEmoji"),
 		"fragmentationGroup": strings.Fields("BorderCollapse BorderSpacing BorderSpacingV TableLayout CaptionSide PageBreakBefore PageBreakAfter PageBreakInside MarginBreak PageName Orphans Widows EmptyCells FlowInto FlowIntoElement FlowFrom RegionFragment"),
-		"geometryGroup":      strings.Fields("BoxSizing MinWidth MinWidthPercent MinWidthSet MaxWidth MaxWidthPercent MinHeight MinHeightPercent MinHeightSet MaxHeight MaxHeightPercent OverflowX OverflowY MarginTopAuto MarginBottomAuto MarginLeftAuto MarginRightAuto MarginTrim AspectRatio Zoom EffectiveZoom"),
+		"geometryGroup":      strings.Fields("BoxSizing MinWidth MinWidthPercent MinWidthSet MaxWidth MaxWidthPercent WidthOffset MinHeight MinHeightPercent MinHeightSet MaxHeight MaxHeightPercent OverflowX OverflowY MarginTopAuto MarginBottomAuto MarginLeftAuto MarginRightAuto MarginTrim AspectRatio Zoom EffectiveZoom"),
 		"gridGroup":          strings.Fields("GridTemplateColumns GridTemplateRows GridTemplateAreas GridArea GridAutoFlow GridAutoColumns GridAutoRows GridColumnSpan GridColumnStart GridRowSpan GridRowStart GridColumnEnd GridRowEnd FlowTolerancePt FlowToleranceInfinite"),
 		"imagesGroup":        strings.Fields("ImageOrientation ImageOrientationAngle ImageResolution ImageResolutionDPI ObjectViewBox ObjectFit ObjectPositionX ObjectPositionY ImageRendering"),
 		"inlineTextGroup":    strings.Fields("InitialLetterSize InitialLetterSink InitialLetterAlign InitialLetterWrap TextAlignLast TextTransform VerticalAlign VerticalAlignShift WhiteSpaceCollapse WhiteSpaceTrim TextWrap TextWrapMode TextWrapStyle TabSize Hyphens HyphenateCharacter HyphenateLimitMinWord HyphenateLimitMinBefore HyphenateLimitMinAfter HyphenateLimitLast HyphenateLimitLines HyphenateLimitZonePt HyphenateLimitZonePct HangingPunctuation TextJustify LineBreak OverflowWrap WordBreak TextDecoration TextDecorationLine TextDecorationColor TextDecorationColorSet TextDecorationColorClear TextDecorationStyle TextDecorationThickness TextUnderlineOffset TextUnderlinePosition TextShadowX TextShadowY TextShadowBlur TextShadowColor TextShadowSet LetterSpacing WordSpacing WordSpaceTransform TextIndent LinePadding TextOverflow LineClamp MaxLines TextDecorationSkipInk TextCombineUpright TextDecorationInset TextDecorationSkip TextDecorationSkipBox TextDecorationSkipSelf TextDecorationSkipSpaces TextOrientation UnicodeBidi TextBoxTrim TextBoxEdgeOver TextBoxEdgeUnder LineFitEdge TextAutospace TextSpacing TextSpacingTrim TextGroupAlign TextFit DominantBaseline AlignmentBaseline BaselineSource Continue TextStrokeWidth TextStrokeColor TextStrokeColorSet TextStrokeColorClear TextFillColor TextFillClear TextFillSet TextColorWins ColorClear ContinueLines InlineSizing WrapBefore WrapAfter WrapInside"),

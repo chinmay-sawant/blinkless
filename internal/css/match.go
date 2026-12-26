@@ -675,6 +675,12 @@ func (s MatchState) MatchesRightmost(sel Selector, node *html.Node, pseudoElem s
 
 // matchPart matches one compound against an element.
 func matchPart(state MatchState, part SelectorPart, node *html.Node) bool {
+	// The parser's root is stored as an element, but it is not one to CSS:
+	// without this, "* html" (an Internet Explorer 6 hack) matches.
+	if node != nil && node.Name == "#document" {
+		return false
+	}
+
 	if node.Type != html.ElementNode {
 		return false
 	}

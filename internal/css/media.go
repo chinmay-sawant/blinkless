@@ -143,6 +143,10 @@ func mediaFeatureMatches(inner string, widthPt, heightPt float64) bool {
 		return matchOrientation(low, widthPt, heightPt)
 	}
 
+	if matched, known := matchPreference(low); known {
+		return matched
+	}
+
 	feat, ok := parseSizeFeature(inner)
 	if !ok {
 		return false
@@ -157,6 +161,35 @@ func mediaFeatureMatches(inner string, widthPt, heightPt float64) bool {
 		// Unknown feature → false (documented policy).
 		return false
 	}
+}
+
+// matchPreference answers the user and device queries for a desktop with a
+// mouse, a light theme, and no preference about motion or contrast. A bare
+// feature such as (hover) asks whether the device has it at all.
+func matchPreference(low string) (bool, bool) {
+	name, value, _ := strings.Cut(low, ":")
+	name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+
+	var actual string
+
+	switch name {
+	case "prefers-reduced-motion", "prefers-contrast", "prefers-reduced-transparency", "prefers-reduced-data":
+		actual = "no-preference"
+
+		if value == "" {
+			return false, true
+		}
+	case "prefers-color-scheme":
+		actual = "light"
+	case "hover", "any-hover":
+		actual = "hover"
+	case "pointer", "any-pointer":
+		actual = "fine"
+	default:
+		return false, false
+	}
+
+	return value == "" || value == actual, true
 }
 
 func matchOrientation(low string, widthPt, heightPt float64) bool {

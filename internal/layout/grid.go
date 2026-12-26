@@ -75,7 +75,11 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 	areas := parseGridTemplateAreas(sty.grid().GridTemplateAreas)
 	colDefs := gridColumnDefs(sty.grid().GridTemplateColumns, areas.cols)
 
-	kids := collectGridKids(e, node)
+	// Absolute and fixed children are not grid items: they are placed against
+	// the container after it has a size, as in a flex container.
+	// shortcut: their grid-column and grid-row lines do not narrow the
+	// containing block to a grid area.
+	kids, deferred, _ := e.partitionFlexOutOfFlow(collectGridKids(e, node))
 	colDefs = expandGridColumnDefsForExplicitPlacement(colDefs, kids, areas, e, sty.grid().GridAutoColumns)
 	colDefs = expandGridColumnDefsForColumnFlow(colDefs, sty, areas, len(kids))
 
@@ -122,13 +126,18 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 		usedH = resolveGridUsedHeight(e, *sty, usedH, contentH)
 		boxNode.height = usedH
 		e.prependChrome(contentStart, boxNode, sty, boxNode.x, posY, boxNode.w, boxNode.height)
-
-		return boxNode
+	} else {
+		boxNode = e.layoutStandardGrid(
+			boxNode, sty, placed, areas, cols, columnGap, rowGap, contentX, contentW, curY, posY, contentH, contentStart,
+		)
 	}
 
-	return e.layoutStandardGrid(
-		boxNode, sty, placed, areas, cols, columnGap, rowGap, contentX, contentW, curY, posY, contentH, contentStart,
-	)
+	if len(deferred) > 0 {
+		flowBottom := boxNode.height - e.scalePt(sty.PaddingBottom)
+		e.flushFlexDeferredOutOfFlow(boxNode, sty, nil, deferred, contentX, contentW, flowBottom, posY)
+	}
+
+	return boxNode
 }
 
 func (e *engine) layoutStandardGrid(
@@ -1084,7 +1093,7 @@ func resolveUsedWidth(sty *ResolvedStyle, availW float64, engN *engine) float64 
 	if sty.WidthPercent >= 0 {
 		// Cyclic % -> auto (keep fill-remaining width).
 		if definiteAvail {
-			width = availW * sty.WidthPercent / oneHundred
+			width = max(0, availW*sty.WidthPercent/oneHundred+engN.scalePt(sty.geometry().WidthOffset))
 		}
 	} else if sty.Width >= 0 {
 		width = engN.scalePt(sty.Width)

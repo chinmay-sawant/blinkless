@@ -1752,7 +1752,7 @@ func (e *engine) measurePlainTextWidth(cssSheet string, sty *ResolvedStyle, prim
 		total += wstyle * float64(spaceCount)
 	}
 
-	return (total + e.uprightAdjustment(cssSheet, sty, primary, size) + e.textKerningAdjustment(cssSheet, sty, primary, size, true)) * fontWidthScale(sty)
+	return (total + e.indicAdjustment(cssSheet, sty, primary, size) + e.uprightAdjustment(cssSheet, sty, primary, size) + e.textKerningAdjustment(cssSheet, sty, primary, size, true)) * fontWidthScale(sty)
 }
 
 func (e *engine) accumulateTextFaceWidth(

@@ -19,7 +19,7 @@ func resolveDefiniteWidth(
 	case style.WidthPercent >= 0:
 		// Cyclic % honesty: indefinite containing block → treat as auto.
 		if availW > 0 && availW < 1e12 {
-			*width = availW * style.WidthPercent / oneHundred
+			*width = max(0, availW*style.WidthPercent/oneHundred+eng.scalePt(style.geometry().WidthOffset))
 		} else {
 			definiteW = false
 		}

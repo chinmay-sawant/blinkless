@@ -770,6 +770,10 @@ func parseTransformLength(cssS string, fontSize float64) (float64, float64, bool
 		return 0, 0, false, true
 	}
 
+	if strings.Contains(cssS, "(") {
+		return parseTransformMath(cssS, fontSize)
+	}
+
 	val, unit, ok := css.ParseLength(cssS)
 	if !ok {
 		// bare number = px per CSS Transforms for matrix e/f; for translate too historically
@@ -790,6 +794,34 @@ func parseTransformLength(cssS string, fontSize float64) (float64, float64, bool
 
 	if pt, ok := lengthToPt(val, unit, fontSize); ok {
 		return pt, 0, false, true
+	}
+
+	return 0, 0, false, false
+}
+
+// parseTransformMath evaluates calc(), min(), max(), and clamp() translate
+// values that come to either a length or a percentage. A mix of the two, or a
+// viewport unit, is not supported: the box size is not known here.
+func parseTransformMath(expression string, fontSize float64) (float64, float64, bool, bool) {
+	low := strings.ToLower(expression)
+	for _, unit := range []string{"vw", "vh", "vmin", "vmax", "vi", "vb"} {
+		if strings.Contains(low, unit) {
+			return 0, 0, false, false
+		}
+	}
+
+	// Evaluated against 0 and then 100, the difference is the percentage.
+	length, ok := mathLength(expression, fontSize, 0)
+	whole, wholeOK := mathLength(expression, fontSize, 100)
+	percent := whole - length
+
+	switch {
+	case !ok || !wholeOK:
+		return 0, 0, false, false
+	case math.Abs(percent) < 1e-9:
+		return length, 0, false, true
+	case math.Abs(length) < 1e-9:
+		return 0, percent, true, true
 	}
 
 	return 0, 0, false, false

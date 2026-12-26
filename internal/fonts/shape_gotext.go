@@ -563,3 +563,40 @@ func cmapRuneScore(r rune) int {
 		return 1
 	}
 }
+
+// ShapedAdvance returns the width in points of s at size as OpenType shaping
+// lays it out, where marks and conjuncts differ from the sum of per-rune
+// advances. It reports false when the font cannot be shaped.
+func ShapedAdvance(s string, fnt *Font, size float64) (float64, bool) {
+	face, ok := fnt.gotextFace()
+	if !ok || len(s) > maxShapeRunBytes {
+		return 0, false
+	}
+
+	seg, segOK := segmenterPool.Get().(*shaping.Segmenter)
+	shaper, shaperOK := shaperPool.Get().(*shaping.HarfbuzzShaper)
+
+	if !segOK || !shaperOK {
+		return 0, false
+	}
+
+	defer segmenterPool.Put(seg)
+	defer shaperPool.Put(shaper)
+
+	// Shape at one 26.6 unit per font unit, so advances come back in font units.
+	upem := float64(face.Upem())
+	total := 0.0
+
+	for _, input := range seg.Split(shapingInput([]rune(s), face, nil, ""), singleFaceMap{face}) {
+		input.Size = 0
+		for range face.Upem() {
+			input.Size++
+		}
+
+		for _, g := range shaper.Shape(input).Glyphs {
+			total += float64(g.Advance)
+		}
+	}
+
+	return total / upem * size, true
+}

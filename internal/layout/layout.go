@@ -1971,6 +1971,7 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	boxNode := e.buildDisplayBox(node, sty, availW, posX, posY, underXformCB)
 
 	if boxNode != nil {
+		e.addBoxLink(node, sty, boxNode)
 		boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
 		e.finishBuiltBox(boxNode, sty, availW, underXformCB)
 	}
@@ -1986,6 +1987,25 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	}
 
 	return boxNode
+}
+
+// addBoxLink covers the border box of an <a href> that has its own box, such as
+// a block, flex item, or grid item. Inline anchors get their link areas from
+// their text and image items instead.
+func (e *engine) addBoxLink(node *html.Node, sty *ResolvedStyle, boxNode *box) {
+	if node.Name != cssTagA ||
+		sty.Visibility == overflowHidden || boxNode.w <= 0 || boxNode.height <= 0 {
+		return
+	}
+
+	href := strings.TrimSpace(node.Attribute("href"))
+	if !isLinkHref(href) {
+		return
+	}
+
+	e.add((Op{ //nolint:exhaustruct // intentional zero fields
+		Kind: OpLinkURI, X: boxNode.x, Y: boxNode.y, W: boxNode.w, H: boxNode.height,
+	}).withURI(href))
 }
 
 // buildDisplayBox runs the display dispatch for build: replaced elements,
