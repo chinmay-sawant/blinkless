@@ -67,17 +67,56 @@ func (e *engine) buildInlineSVG(node *html.Node, sty ResolvedStyle, posX, posY f
 
 	if paint && drawRef.data != nil && !e.noEmit &&
 		sty.Visibility != overflowHidden && sty.Visibility != borderCollapseValue {
-		imgX := posX + borderL + padL
-		imgY := posY + borderT + padT
+		imgX, imgY, imgW, imgH := svgViewportFit(node, drawRef,
+			posX+borderL+padL, posY+borderT+padT, size.w, size.h)
 		opStart := len(e.ops)
 		e.add((Op{
-			Kind: OpImage, X: imgX, Y: imgY, W: size.w, H: size.h,
+			Kind: OpImage, X: imgX, Y: imgY, W: imgW, H: imgH,
 		}).withImage(drawRef.data, drawRef.w, drawRef.h, "").
 			withImageRendering(ref.rendering(sty.images().ImageRendering)))
 		e.prependChrome(opStart, boxNode, &sty, posX, posY, boxNode.w, boxNode.height)
 	}
 
 	return boxNode
+}
+
+// svgViewportFit places a viewBox drawing inside its viewport. Unless
+// preserveAspectRatio is "none", it scales evenly and is aligned, by default
+// centered, instead of stretching. "slice" is not cropped and still fills.
+func svgViewportFit(node *html.Node, ref *imageRef, x, y, w, h float64) (float64, float64, float64, float64) {
+	aspect := strings.Fields(node.Attribute("preserveAspectRatio"))
+	align, mode := "xMidYMid", ""
+	if len(aspect) > 0 {
+		align = aspect[0]
+	}
+
+	if len(aspect) > 1 {
+		mode = aspect[1]
+	}
+
+	if node.Attribute("viewBox") == "" || align == "none" || mode == "slice" ||
+		ref.w <= 0 || ref.h <= 0 || w <= 0 || h <= 0 {
+		return x, y, w, h
+	}
+
+	scale := math.Min(w/float64(ref.w), h/float64(ref.h))
+	fitW, fitH := float64(ref.w)*scale, float64(ref.h)*scale
+
+	switch {
+	case strings.HasPrefix(align, "xMid"):
+		x += (w - fitW) / 2
+	case strings.HasPrefix(align, "xMax"):
+		x += w - fitW
+	}
+
+	switch {
+	case strings.HasSuffix(align, "YMid"):
+		y += (h - fitH) / 2
+	case strings.HasSuffix(align, "YMax"):
+		y += h - fitH
+	}
+
+	return x, y, fitW, fitH
 }
 
 // usedInlineSVGSize prefers width/height attributes (CSS px), then the
@@ -88,8 +127,8 @@ func (e *engine) usedInlineSVGSize(node *html.Node, sty ResolvedStyle, ref *imag
 	hAttr := e.scalePt(parseSVGLengthPx(node.Attribute("height")))
 	if sty.Width >= 0 {
 		wAttr = e.scalePt(sty.Width)
-	} else if sty.WidthPercent >= 0 && e.opts.Width > 0 {
-		wAttr = e.opts.Width * sty.WidthPercent / 100
+	} else if cw := e.imageContainingWidth(); sty.WidthPercent >= 0 && cw > 0 {
+		wAttr = cw * sty.WidthPercent / 100
 	}
 	if sty.Height >= 0 {
 		hAttr = e.scalePt(sty.Height)
