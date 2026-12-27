@@ -196,9 +196,14 @@ func setZIndexValue(style *ResolvedStyle, value string) {
 	}
 }
 
+// invisibleOpacity stands for opacity 0. Operations read a zero paint opacity
+// as "not set", which would paint an invisible element solid. The ops are kept,
+// so hit testing and transitions still find them.
+const invisibleOpacity = 1.0 / 1024
+
 func setOpacityValue(style *ResolvedStyle, value string) {
 	if v, ok := parseOpacityValue(value); ok {
-		style.Opacity = v
+		style.Opacity = max(v, invisibleOpacity)
 	}
 }
 
@@ -208,7 +213,7 @@ func setFilterValue(style *ResolvedStyle, value string) {
 	}
 	style.editEffects().Filter = value
 	if v, ok := parseFilterOpacity(value); ok {
-		style.Opacity *= v
+		style.Opacity = max(style.Opacity*v, invisibleOpacity)
 	}
 }
 
