@@ -349,6 +349,20 @@ func (e *engine) contentEnvAt(target *html.Node, pseudo string) *contentEnv {
 	}
 
 	ctx := e.pseudoStyleContext()
+
+	// One pass over the document records the environment of every
+	// pseudo-element that needs one. A walk per target is quadratic.
+	if root := documentRoot(target); e.counterCache.envRoot != root {
+		e.counterCache.envRoot = root
+		all := defaultContentEnv()
+		all.quotes = e.quotesFor(ctx, root)
+		e.walkContentEnv(ctx, root, nil, "", all)
+
+		if cached, ok := e.counterCache.envs[key]; ok {
+			return cached.cloneContentEnv()
+		}
+	}
+
 	env.quotes = e.quotesFor(ctx, target)
 	e.walkContentEnv(ctx, documentRoot(target), target, pseudo, env)
 	e.counterCache.envs[key] = env
@@ -359,6 +373,8 @@ func (e *engine) contentEnvAt(target *html.Node, pseudo string) *contentEnv {
 // counterCaches memoizes counter state for one Layout run.
 type counterCaches struct {
 	envs map[contentEnvKey]*contentEnv
+	// envRoot is the tree whose environments were recorded in one pass.
+	envRoot *html.Node
 	// ordinals holds every list item's number in the tree under ordinalRoot.
 	ordinals    map[*html.Node]int
 	ordinalRoot *html.Node
@@ -531,7 +547,7 @@ func (e *engine) walkContentEnv(
 		return true
 	}
 
-	applyGeneratedQuotes(ctx, node, pseudoBefore, env)
+	e.applyGeneratedQuotes(ctx, node, pseudoBefore, target, env)
 
 	if e.walkContentChildren(ctx, node, target, pseudo, env) {
 		return true
@@ -541,7 +557,7 @@ func (e *engine) walkContentEnv(
 		return true
 	}
 
-	applyGeneratedQuotes(ctx, node, pseudoAfter, env)
+	e.applyGeneratedQuotes(ctx, node, pseudoAfter, target, env)
 	env.counters.pop(pushes)
 	env.counters.listSteps = env.counters.listSteps[:depth]
 
@@ -560,10 +576,32 @@ func (e *engine) walkContentChildren(
 	return false
 }
 
-func applyGeneratedQuotes(ctx *styleContext, node *html.Node, pseudo string, env *contentEnv) {
-	best := selectContentDecl(ctx, node, pseudo)
+// applyGeneratedQuotes advances env past one pseudo-element. A nil target
+// records the environment on the way, for contentEnvAt.
+func (e *engine) applyGeneratedQuotes(
+	ctx *styleContext, node *html.Node, pseudo string, target *html.Node, env *contentEnv,
+) {
+	if !e.mayHavePseudoContent(node, pseudo) {
+		return
+	}
+
+	best := e.cachedContentDecl(ctx, node, pseudo)
 	if best == nil {
 		return
+	}
+
+	// A pseudo-element can count too: citation back-links increment on ::before.
+	raw := cascadePseudoRaw(ctx, node, pseudo)
+	pushes := env.counters.applyReset(raw[cssPropCounterReset])
+	env.counters.applyIncrement(raw[cssPropCounterIncrement])
+	env.counters.applySet(raw[cssPropCounterSet])
+
+	defer env.counters.pop(pushes)
+
+	if target == nil && (contentNeedsEnv(best.value) || containsVarFunc(best.value)) {
+		snapshot := env.cloneContentEnv()
+		snapshot.quotes = e.quotesFor(ctx, node)
+		e.counterCache.envs[contentEnvKey{target: node, pseudo: pseudo}] = snapshot
 	}
 
 	// Quote tokens mutate env.quoteDepth; the generated string is discarded.

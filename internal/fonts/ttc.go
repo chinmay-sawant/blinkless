@@ -59,6 +59,44 @@ func SplitTTC(data []byte) ([][]byte, error) {
 	return members, nil
 }
 
+// isCFFFlavor reports whether the SFNT header at offset uses CFF outlines
+// ('OTTO'), which ParseTTF rejects. Checking before extraction avoids copying
+// tens of megabytes of shared tables from CFF TrueType collections.
+func isCFFFlavor(data []byte, offset int) bool {
+	return offset >= 0 && offset+4 <= len(data) && bytes.Equal(data[offset:offset+4], []byte("OTTO"))
+}
+
+// extractFirstUsableTTCFace extracts members of a TrueType collection one at a
+// time, skipping CFF members without copying, and stops as soon as ParseTTF
+// accepts one face. System fallback collections (e.g. Noto CJK) pack 6–10
+// regional variants that share the same glyph table, so extracting all members
+// multiplies memory usage by 10x for no fallback coverage gain.
+func extractFirstUsableTTCFace(data []byte) *Font {
+	if !IsTTC(data) {
+		return nil
+	}
+	count := int(binary.BigEndian.Uint32(data[8:12]))
+	if count < 1 || count > maxTTCMembers || ttcHeaderSize+4*count > len(data) {
+		return nil
+	}
+	for i := range count {
+		offset := int(binary.BigEndian.Uint32(data[ttcHeaderSize+4*i:]))
+		if isCFFFlavor(data, offset) {
+			continue
+		}
+		blob, err := extractTTCMember(data, offset)
+		if err != nil {
+			continue
+		}
+		face, err := ParseTTF(blob)
+		if err != nil {
+			continue
+		}
+		return face
+	}
+	return nil
+}
+
 // extractTTCMember rebuilds the face whose offset table starts at offset.
 func extractTTCMember(data []byte, offset int) ([]byte, error) {
 	if offset < 0 || offset+sfntHeaderSize > len(data) {

@@ -5,21 +5,24 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 )
 
-// System CJK fallback.
+// System CJK, Indic, and emoji fallback.
 //
-// The bundled faces (Liberation, DejaVu) carry no Han, kana, or Hangul. When
+// The bundled faces (Liberation, DejaVu) carry no Han, kana, Hangul, Indic
+// scripts, or most emoji. When
 // layout meets such a character and no CSS family, bundled face, or opt-in
 // registry face covers it, this file lends a face from the operating system's
 // own font files instead of leaving a missing-glyph box.
 //
 // It is on by default and deliberately narrow:
-//   - it only runs for CJK and fullwidth code points (see systemFallbackRune),
+//   - it only runs for CJK, fullwidth, Indic, symbol, and emoji code points (see
+//     systemFallbackRune), and each group reads only its own candidate files,
 //     so Latin documents never touch the file system;
 //   - it reads a short per-OS candidate list, never a whole font directory
 //     tree on Windows or macOS;
@@ -39,6 +42,11 @@ const (
 	linuxScanDepth = 3
 	// systemFallbackScanMax bounds how many files the Linux scan keeps.
 	systemFallbackScanMax = 64
+	// systemFallbackMaxLoaded caps how many distinct system font files are
+	// loaded and retained in memory. Four faces cover Japanese, Simplified
+	// Chinese, Traditional Chinese, and Korean without pinning hundreds of
+	// megabytes of redundant weights on a single missing rune.
+	systemFallbackMaxLoaded = 4
 )
 
 // systemFallbackOff is the process-wide switch. It starts from the
@@ -58,11 +66,42 @@ func SetSystemFallback(enabled bool) { systemFallbackOff.Store(!enabled) }
 // SystemFallbackEnabled reports whether the fallback is on.
 func SystemFallbackEnabled() bool { return !systemFallbackOff.Load() }
 
+// fontClass groups code points with the candidate files that can serve them.
+type fontClass uint8
+
+const (
+	classCJK fontClass = iota
+	classIndic
+	classEmoji
+)
+
+// indicRune reports whether r is in the Devanagari through Lao blocks, which
+// covers the Indic scripts, Sinhala, and Thai.
+func indicRune(r rune) bool { return r >= 0x0900 && r <= 0x0EFF }
+
+// emojiRune reports whether r is a symbol, pictograph, or regional indicator.
+func emojiRune(r rune) bool {
+	return r >= 0x2300 && r <= 0x2BFF || r >= 0x1F000 && r <= 0x1FAFF
+}
+
+func classOf(r rune) fontClass {
+	switch {
+	case indicRune(r):
+		return classIndic
+	case emojiRune(r):
+		return classEmoji
+	default:
+		return classCJK
+	}
+}
+
 // systemFallbackRune reports whether r is a code point the system fallback
 // serves: CJK ideographs and symbols, kana, Hangul, compatibility and
 // fullwidth forms. Emoji and general symbols are not served here.
 func systemFallbackRune(r rune) bool {
 	switch {
+	case indicRune(r), emojiRune(r):
+		return true
 	case r >= 0x2E80 && r <= 0x9FFF: // radicals, CJK symbols, kana, Bopomofo, Han
 		return true
 	case r >= 0xAC00 && r <= 0xD7AF: // Hangul syllables
@@ -82,8 +121,9 @@ func systemFallbackRune(r rune) bool {
 
 // systemFontCandidate is one font file the fallback may read.
 type systemFontCandidate struct {
-	path string
-	bold bool
+	path  string
+	bold  bool
+	class fontClass
 }
 
 // fontPlatform is what candidate discovery needs from the host. Tests supply
@@ -112,17 +152,39 @@ func hostFontPlatform() fontPlatform {
 	}
 }
 
-// Windows font files, in preference order. Japanese faces come first, then
-// Simplified and Traditional Chinese, then Korean.
+// Windows font files, in preference order. One primary regular face per major
+// CJK script comes first (Japanese, Simplified Chinese, Traditional Chinese,
+// Korean), followed by alternate families and weights.
 var (
 	windowsRegularFonts = []string{
-		"YuGothR.ttc", "YuGothM.ttc", "meiryo.ttc", "msgothic.ttc",
-		"BIZ-UDGothicR.ttc", "YuGothL.ttc", "msyh.ttc", "msjh.ttc",
-		"simsun.ttc", "malgun.ttf", "mingliub.ttc", "gulim.ttc",
+		"YuGothR.ttc", "msyh.ttc", "msjh.ttc", "malgun.ttf",
+		"meiryo.ttc", "msgothic.ttc", "BIZ-UDGothicR.ttc",
+		"YuGothM.ttc", "YuGothL.ttc", "simsun.ttc",
+		"mingliub.ttc", "gulim.ttc",
 	}
 	windowsBoldFonts = []string{
 		"YuGothB.ttc", "meiryob.ttc", "BIZ-UDGothicB.ttc", "msyhbd.ttc",
 		"msjhbd.ttc", "malgunbd.ttf",
+	}
+)
+
+// Indic font files. Nirmala UI covers every Indic script on Windows; older
+// releases ship it as single .ttf files.
+var (
+	windowsIndicRegularFonts = []string{"Nirmala.ttc", "Nirmala.ttf", "LeelawUI.ttf"}
+	windowsIndicBoldFonts    = []string{"NirmalaB.ttf"}
+	darwinIndicFonts         = []string{
+		"/System/Library/Fonts/Kohinoor.ttc",
+		"/System/Library/Fonts/Supplemental/Devanagari Sangam MN.ttc",
+	}
+	// Segoe UI Emoji carries monochrome outlines beside its color layers.
+	windowsEmojiFonts  = []string{"seguiemj.ttf", "seguisym.ttf"}
+	darwinEmojiFonts   = []string{"/System/Library/Fonts/Apple Symbols.ttf"}
+	linuxEmojiKeywords = []string{"notoemoji", "symbola", "notosanssymbols"}
+	linuxIndicKeywords = []string{
+		"notosansdevanagari", "notosansbengali", "notosanstamil",
+		"notosanstelugu", "notosansgujarati", "notosanskannada",
+		"notosansmalayalam", "notosansgurmukhi", "notosansthai", "lohit",
 	}
 )
 
@@ -169,9 +231,10 @@ const wslWindowsFonts = "/mnt/c/Windows/Fonts"
 func systemFontCandidates(plat fontPlatform) []systemFontCandidate {
 	var out []systemFontCandidate
 
+	class := classCJK
 	add := func(path string, bold bool) {
 		if plat.exists(path) {
-			out = append(out, systemFontCandidate{path: path, bold: bold})
+			out = append(out, systemFontCandidate{path: path, bold: bold, class: class})
 		}
 	}
 
@@ -197,6 +260,10 @@ func systemFontCandidates(plat fontPlatform) []systemFontCandidate {
 		}
 
 		addNamed(filepath.Join(root, "Fonts"), windowsRegularFonts, windowsBoldFonts)
+		class = classIndic
+		addNamed(filepath.Join(root, "Fonts"), windowsIndicRegularFonts, windowsIndicBoldFonts)
+		class = classEmoji
+		addNamed(filepath.Join(root, "Fonts"), windowsEmojiFonts, nil)
 	case "darwin", "ios":
 		for _, p := range darwinRegularFonts {
 			add(p, false)
@@ -205,12 +272,28 @@ func systemFontCandidates(plat fontPlatform) []systemFontCandidate {
 		for _, p := range darwinBoldFonts {
 			add(p, true)
 		}
+
+		class = classIndic
+
+		for _, p := range darwinIndicFonts {
+			add(p, false)
+		}
+
+		class = classEmoji
+
+		for _, p := range darwinEmojiFonts {
+			add(p, false)
+		}
 	case "linux", "android", "freebsd", "openbsd", "netbsd":
 		out = append(out, scanLinuxFonts(plat)...)
 
 		// WSL sees the Windows fonts, so a Linux build running there can
 		// still render Japanese.
 		addNamed(wslWindowsFonts, windowsRegularFonts, windowsBoldFonts)
+		class = classIndic
+		addNamed(wslWindowsFonts, windowsIndicRegularFonts, windowsIndicBoldFonts)
+		class = classEmoji
+		addNamed(wslWindowsFonts, windowsEmojiFonts, nil)
 	}
 
 	return out
@@ -221,6 +304,19 @@ type fontHit struct {
 	path     string
 	priority int
 	bold     bool
+	class    fontClass
+}
+
+// linuxClass maps a keyword priority to the list it came from.
+func linuxClass(priority int) fontClass {
+	switch {
+	case priority < len(linuxFontKeywords):
+		return classCJK
+	case priority < len(linuxFontKeywords)+len(linuxIndicKeywords):
+		return classIndic
+	default:
+		return classEmoji
+	}
 }
 
 // scanLinuxFonts walks the font roots for files whose name matches a CJK
@@ -261,12 +357,14 @@ func scanLinuxFonts(plat fontPlatform) []systemFontCandidate {
 				continue
 			}
 
-			for priority, keyword := range linuxFontKeywords {
+			keywords := slices.Concat(linuxFontKeywords, linuxIndicKeywords, linuxEmojiKeywords)
+			for priority, keyword := range keywords {
 				if strings.Contains(strings.ReplaceAll(low, "-", ""), keyword) {
 					hits = append(hits, fontHit{
 						path:     path,
 						priority: priority,
 						bold:     strings.Contains(low, "bold"),
+						class:    linuxClass(priority),
 					})
 
 					break
@@ -294,7 +392,7 @@ func scanLinuxFonts(plat fontPlatform) []systemFontCandidate {
 
 	out := make([]systemFontCandidate, 0, len(hits))
 	for _, h := range hits {
-		out = append(out, systemFontCandidate{path: h.path, bold: h.bold})
+		out = append(out, systemFontCandidate{path: h.path, bold: h.bold, class: h.class})
 	}
 
 	return out
@@ -303,6 +401,7 @@ func scanLinuxFonts(plat fontPlatform) []systemFontCandidate {
 // loadedSystemFont is one candidate file after its first read.
 type loadedSystemFont struct {
 	once  sync.Once
+	done  atomic.Bool
 	faces []*Font
 }
 
@@ -318,8 +417,9 @@ type systemFallback struct {
 	discovered   bool
 	// candidates and files are written once inside discoverOnce and read-only
 	// afterwards.
-	candidates []systemFontCandidate
-	files      []loadedSystemFont
+	candidates  []systemFontCandidate
+	files       []loadedSystemFont
+	loadedCount atomic.Int32
 	// results caches the answer per code point and boldness, including
 	// misses, so a document full of uncovered characters scans once.
 	results map[systemFallbackKey]*Font
@@ -337,7 +437,7 @@ func newSystemFallback(plat fontPlatform) *systemFallback {
 var hostSystemFallback = newSystemFallback(hostFontPlatform())
 
 // FindSystemGlyph returns an operating-system face with a glyph for r, or nil
-// when the fallback is off, r is outside the CJK set, or no installed face
+// when the fallback is off, r is outside the served sets, or no installed face
 // covers it. The first call that needs a file reads it; later calls are
 // memory lookups.
 func FindSystemGlyph(r rune, weight int, _ bool) *Font {
@@ -396,12 +496,24 @@ func (s *systemFallback) find(r rune, bold bool) *Font {
 // the result lock).
 func (s *systemFallback) scan(r rune, bold bool) *Font {
 	for i, cand := range s.candidates {
-		if cand.bold != bold {
+		if cand.bold != bold || cand.class != classOf(r) {
 			continue
 		}
 
 		file := &s.files[i]
-		file.once.Do(func() { file.faces = loadSystemFontFile(cand.path) })
+		if !file.done.Load() {
+			if s.loadedCount.Load() >= systemFallbackMaxLoaded {
+				continue
+			}
+			file.once.Do(func() {
+				faces := loadSystemFontFile(cand.path)
+				file.faces = faces
+				if len(faces) > 0 {
+					s.loadedCount.Add(1)
+				}
+				file.done.Store(true)
+			})
+		}
 
 		for _, face := range file.faces {
 			if face.GlyphID(r) != 0 {
@@ -414,8 +526,9 @@ func (s *systemFallback) scan(r rune, bold bool) *Font {
 }
 
 // loadSystemFontFile reads one file and returns its usable TrueType faces.
-// Collections yield one face per member; unreadable, oversized, and CFF
-// files yield none.
+// Collections stop after the first usable TrueType member to avoid copying
+// shared glyph tables many times; unreadable, oversized, and CFF files yield
+// none.
 func loadSystemFontFile(path string) []*Font {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxFontBytes {
@@ -427,29 +540,23 @@ func loadSystemFontFile(path string) []*Font {
 		return nil
 	}
 
-	blobs := [][]byte{data}
-
 	if IsTTC(data) {
-		blobs, err = SplitTTC(data)
-		if err != nil {
+		face := extractFirstUsableTTCFace(data)
+		if face == nil {
 			return nil
 		}
-	}
-
-	var faces []*Font
-
-	for _, blob := range blobs {
-		face, err := ParseTTF(blob)
-		if err != nil {
-			continue
-		}
-
 		if face.PostScriptName == "" {
 			face.PostScriptName = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 		}
-
-		faces = append(faces, face)
+		return []*Font{face}
 	}
 
-	return faces
+	face, err := ParseTTF(data)
+	if err != nil {
+		return nil
+	}
+	if face.PostScriptName == "" {
+		face.PostScriptName = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	}
+	return []*Font{face}
 }

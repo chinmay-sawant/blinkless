@@ -425,6 +425,7 @@ type styleGeometry struct {
 	MinWidthSet      bool    // true when min-width was explicitly declared, including 0
 	MaxWidth         float64
 	MaxWidthPercent  float64 // >=0 means % of containing block / img clamp context
+	WidthOffset      float64 // pt added to WidthPercent, from calc(100% - 2rem)
 	MinHeight        float64
 	MinHeightPercent float64 // >=0 means % of CB height; indefinite → ignore
 	MinHeightSet     bool    // true when min-height was explicitly declared (non-auto), including 0

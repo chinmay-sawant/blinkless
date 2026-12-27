@@ -446,12 +446,10 @@ func resolveBackgroundPosition(
 		}
 	}
 
-	// Two-value keyword order may put the vertical keyword first
-	// ("bottom right"), and a lone vertical keyword ("top") leaves the
-	// implied center in the Y slot. Normalize the pair before the axis
-	// switches so those forms land on the intended axes.
-	if (specX == "top" || specX == "bottom") &&
-		(specY == "left" || specY == "right" || specY == "center" || specY == "") {
+	// Two-value keyword order may put the vertical keyword first ("bottom
+	// right") or the horizontal one last ("center right"), and a lone vertical
+	// keyword ("top") leaves the implied center in the Y slot.
+	if specX == "top" || specX == "bottom" || specY == "left" || specY == "right" {
 		specX, specY = specY, specX
 	}
 

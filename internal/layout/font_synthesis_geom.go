@@ -85,7 +85,7 @@ func synthesizeSmallCapsRuns(sty *ResolvedStyle, text string) ([]smallCapsTextRu
 	}
 
 	if _, active := syntheticSmallCapsMode(sty); !active {
-		return []smallCapsTextRun{{text: text, scale: 1}}, false
+		return nil, false // no runs: this is on every text measure
 	}
 
 	var (

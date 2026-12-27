@@ -80,6 +80,10 @@ func (e *engine) paintInlineImageItem(item *inlineItem, leftX, top, imgX, imgY, 
 		sty = *item.style
 	}
 
+	if item.svgBox != nil {
+		imgX, imgY, imgW, imgH = svgViewportFit(item.svgBox.node, item.imgRef, imgX, imgY, imgW, imgH)
+	}
+
 	imgData, isJPEG, pixW, pixH, fitX, fitY, fitW, fitH := e.objectFitPaintForImage(
 		item.imgRef, item.imgRef.data, item.imgRef.isJPEG, sty,
 		imgX, imgY, imgW, imgH, leftX, top, item.w, item.h,

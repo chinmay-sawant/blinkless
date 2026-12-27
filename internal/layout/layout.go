@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -1971,6 +1972,7 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	boxNode := e.buildDisplayBox(node, sty, availW, posX, posY, underXformCB)
 
 	if boxNode != nil {
+		e.addBoxLink(node, sty, boxNode)
 		boxNode.opStart, boxNode.opEnd = start, len(e.ops)-1
 		e.finishBuiltBox(boxNode, sty, availW, underXformCB)
 	}
@@ -1986,6 +1988,25 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	}
 
 	return boxNode
+}
+
+// addBoxLink covers the border box of an <a href> that has its own box, such as
+// a block, flex item, or grid item. Inline anchors get their link areas from
+// their text and image items instead.
+func (e *engine) addBoxLink(node *html.Node, sty *ResolvedStyle, boxNode *box) {
+	if node.Name != cssTagA ||
+		sty.Visibility == overflowHidden || boxNode.w <= 0 || boxNode.height <= 0 {
+		return
+	}
+
+	href := strings.TrimSpace(node.Attribute("href"))
+	if !isLinkHref(href) {
+		return
+	}
+
+	e.add((Op{ //nolint:exhaustruct // intentional zero fields
+		Kind: OpLinkURI, X: boxNode.x, Y: boxNode.y, W: boxNode.w, H: boxNode.height,
+	}).withURI(href))
 }
 
 // buildDisplayBox runs the display dispatch for build: replaced elements,
@@ -2311,6 +2332,26 @@ func resolveUsedHeight(sty *ResolvedStyle, cbH float64, engN *engine) (float64, 
 	return height, true
 }
 
+// viewportTopAttr lets a host that paints its own toolbar over the top of the
+// window say where the page's viewport starts, in CSS pixels. Fixed boxes
+// inside the element are placed against that smaller viewport.
+const viewportTopAttr = "data-bl-viewport-top"
+
+func (e *engine) viewportTop(node *html.Node) float64 {
+	for n := node; n != nil; n = n.Parent {
+		if v, ok := n.AttrValue(viewportTopAttr); ok {
+			px, err := strconv.ParseFloat(v, 64)
+			if err != nil || px <= 0 {
+				return 0
+			}
+
+			return e.scalePt(px * 0.75)
+		}
+	}
+
+	return 0
+}
+
 // buildOutOfFlow places absolute (viewportFixed=false) or fixed
 // (viewportFixed=true) boxes. Fixed under a transformed ancestor is absolute
 // (caller passes viewportFixed=false). Fixed ops are marked by build().
@@ -2324,7 +2365,7 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	}
 
 	if viewportFixed {
-		cbX, cbY = 0, 0
+		cbX, cbY = 0, e.viewportTop(node)
 
 		cbW = e.opts.Width
 		if cbW <= 0 {
@@ -2340,7 +2381,7 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	e.absCBHeightUnknown = false
 
 	if viewportFixed {
-		cbH, heightKnown = e.opts.Height, true
+		cbH, heightKnown = e.opts.Height-cbY, true
 	}
 
 	// Percentage offsets resolve against the containing-block padding box.

@@ -212,7 +212,7 @@ func (e *engine) flexSpecifiedBaseWidth(style *ResolvedStyle, mainSize, pad floa
 	case style.flex().FlexBasis >= 0:
 		return e.flexBoxSized(style, e.scalePt(style.flex().FlexBasis), pad), true
 	case style.WidthPercent >= 0 && mainSize >= 0:
-		return e.flexBoxSized(style, mainSize*style.WidthPercent/oneHundred, pad), true
+		return e.flexBoxSized(style, max(0, mainSize*style.WidthPercent/oneHundred+e.scalePt(style.geometry().WidthOffset)), pad), true
 	case style.Width >= 0:
 		return e.flexBoxSized(style, e.scalePt(style.Width), pad), true
 	}

@@ -193,8 +193,22 @@ func (o *gridOccupation) mark(row, col, rowSpan, colSpan int) {
 	}
 }
 
-// placeGridItems runs CSS Grid auto-placement over the collected kids and
-// returns the placed cells, growing the implicit row band as needed.
+// gridPendingItem holds precomputed span info for one child during CSS Grid
+// §8.5 multi-pass placement.
+type gridPendingItem struct {
+	idx      int
+	kid      *html.Node
+	style    *ResolvedStyle
+	rowStart int
+	colStart int
+	rowSpan  int
+	colSpan  int
+	definite bool
+}
+
+// placeGridItems runs CSS Grid §8.5 auto-placement over the collected kids in
+// three passes (definite items, row-locked items, remaining auto/column-locked
+// items) while preserving DOM order in the returned slice.
 func placeGridItems(
 	eng *engine,
 	kids []*html.Node,
@@ -211,48 +225,88 @@ func placeGridItems(
 	// results are coordinates, so nothing escapes.
 	defer occ.release()
 
-	placed := make([]gridCell, 0, len(kids))
+	pending := make([]gridPendingItem, len(kids))
+	for i, kid := range kids {
+		style := eng.stylePtr(kid)
+		rowStart, colStart, rowSpan, colSpan, definite := gridItemSpansPtr(style, areas, nCols)
+		pending[i] = gridPendingItem{
+			idx: i, kid: kid, style: style,
+			rowStart: rowStart, colStart: colStart,
+			rowSpan: rowSpan, colSpan: colSpan, definite: definite,
+		}
+	}
+
+	placed := make([]gridCell, len(kids))
 	cursorRow, cursorCol := 0, 0
 	remainingCells := maxGridCells
 
-	for _, kid := range kids {
-		style := eng.stylePtr(kid)
-		rowStart, colStart, rowSpan, colSpan, definite := gridItemSpansPtr(style, areas, nCols)
-
-		if !gridExtentWithinBudget(rowStart, colStart, rowSpan, colSpan, remainingCells) {
+	placeOne := func(item gridPendingItem, advanceCursor bool) bool {
+		if !gridExtentWithinBudget(item.rowStart, item.colStart, item.rowSpan, item.colSpan, remainingCells) {
 			eng.err = errGridExtentExceeded
 
-			return nil
+			return false
 		}
 
 		row, col, rowSpan, colSpan := planGridItemPlacementResolved(
-			style, rowStart, colStart, rowSpan, colSpan, definite, occ, nCols, cursorRow, cursorCol,
-			columnMajor, densePack, minRows,
+			item.style, item.rowStart, item.colStart, item.rowSpan, item.colSpan, item.definite,
+			occ, nCols, cursorRow, cursorCol, columnMajor, densePack, minRows,
 		)
 
 		if occ.err != nil {
 			eng.err = occ.err
 
-			return nil
+			return false
 		}
 
 		if !gridExtentWithinBudget(row, col, rowSpan, colSpan, remainingCells) {
 			eng.err = errGridExtentExceeded
 
-			return nil
+			return false
 		}
 
 		remainingCells -= rowSpan * colSpan
 		occ.mark(row, col, rowSpan, colSpan)
 
-		cell := gridCell{n: kid, col: col, colSpan: colSpan, row: row, rowSpan: rowSpan}
-		placed = append(placed, cell)
+		cell := gridCell{n: item.kid, col: col, colSpan: colSpan, row: row, rowSpan: rowSpan}
+		placed[item.idx] = cell
 
-		// Per CSS Grid §8.5 Step 2, items locked to a definite row with an auto
-		// column do not advance the sparse auto-placement cursor, so subsequent
-		// auto-placed items still fill earlier rows.
-		if !(rowStart >= 0 && colStart < 0) {
+		if advanceCursor {
 			cursorRow, cursorCol = nextGridCursor(cell, columnMajor, implicitRows, nCols)
+		}
+
+		return true
+	}
+
+	// Pass 1 (CSS Grid §8.5 Step 1): items with a definite row and column.
+	for _, item := range pending {
+		if !item.definite {
+			continue
+		}
+
+		if !placeOne(item, false) {
+			return nil
+		}
+	}
+
+	// Pass 2 (CSS Grid §8.5 Step 2): items locked to a definite row with auto column.
+	for _, item := range pending {
+		if item.definite || item.rowStart < 0 || item.colStart >= 0 {
+			continue
+		}
+
+		if !placeOne(item, false) {
+			return nil
+		}
+	}
+
+	// Pass 3 (CSS Grid §8.5 Step 4): column-locked and fully auto-placed items.
+	for _, item := range pending {
+		if item.definite || (item.rowStart >= 0 && item.colStart < 0) {
+			continue
+		}
+
+		if !placeOne(item, true) {
+			return nil
 		}
 	}
 

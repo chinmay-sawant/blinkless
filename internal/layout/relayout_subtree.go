@@ -1367,7 +1367,35 @@ func relayoutPaintOnlyWindow(
 		return false
 	}
 
+	if !sameDescendantText(target.box, newBox) {
+		return false
+	}
+
 	return samePaintOnlyOpWindow(prev.Ops[start:start+oldCount], newOps)
+}
+
+// sameDescendantText reports whether every box below the two roots holds the
+// same text. A paint-only patch refreshes the reused box text of the patched
+// element and its ancestors only, so a changed descendant needs the splice that
+// refreshes the subtree. The caller has matched the two box shapes.
+func sameDescendantText(left, right *box) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+
+	for index := range left.children {
+		before, after := left.children[index], right.children[index]
+		if before != nil && after != nil && before.node != nil && after.node != nil &&
+			before.node != after.node && before.node.TextContent() != after.node.TextContent() {
+			return false
+		}
+
+		if !sameDescendantText(before, after) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // sameBoxGeometry compares the placed geometry of two box subtrees: the border

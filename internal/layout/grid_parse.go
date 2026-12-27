@@ -22,12 +22,15 @@ const (
 	trackAuto
 	trackMinContent
 	trackMaxContent
+	trackCalc
+	trackFitContent
 )
 
 // gridTrackSize is one side of a track (min or max).
 type gridTrackSize struct {
 	kind trackSizeKind
 	val  float64 // pt for fixed (pre-scale raw pt), or fr coefficient
+	expr string  // raw calc()/min()/max()/clamp() or fit-content() limit expression
 }
 
 // gridTrackDef is minmax(min, max); a bare size is stored as minmax(size, size)
@@ -199,16 +202,29 @@ func isTrackWhitespace(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
 
-// tokenizeGridTracks splits on whitespace but keeps function calls intact.
+// tokenizeGridTracks splits on whitespace while keeping function calls intact
+// and skipping bracketed [line names] tokens.
 func tokenizeGridTracks(raw string) []string {
 	toks := make([]string, 0, 4)
 	depth := 0
+	bracketDepth := 0
 	start := -1
 
 	for i := range len(raw) {
 		ch := raw[i]
 
 		switch {
+		case ch == '[' && depth == 0:
+			if start >= 0 && bracketDepth == 0 {
+				toks = append(toks, raw[start:i])
+				start = -1
+			}
+
+			bracketDepth++
+		case ch == ']' && depth == 0 && bracketDepth > 0:
+			bracketDepth--
+		case bracketDepth > 0:
+			continue
 		case ch == '(':
 			if start < 0 {
 				start = i
@@ -254,11 +270,21 @@ func parseOneTrackDef(tok string) gridTrackDef {
 			minS := parseTrackSize(strings.TrimSpace(parts[0]))
 			maxS := parseTrackSize(strings.TrimSpace(parts[1]))
 			// Spec: if max < min for fixed/fixed, use min for both (lite).
-			if minS.kind == trackFixed && maxS.kind == trackFixed && maxS.val < minS.val {
+			if minS.kind == trackFixed && maxS.kind == trackFixed &&
+				minS.val >= 0 && maxS.val >= 0 && maxS.val < minS.val {
 				maxS = minS
 			}
 
 			return gridTrackDef{min: minS, max: maxS}
+		}
+	}
+
+	if strings.HasPrefix(lower, "fit-content(") && strings.HasSuffix(tok, ")") {
+		inner := strings.TrimSpace(tok[len("fit-content(") : len(tok)-1])
+
+		return gridTrackDef{
+			min: gridTrackSize{kind: trackAuto},
+			max: gridTrackSize{kind: trackFitContent, expr: inner},
 		}
 	}
 
@@ -292,7 +318,8 @@ func gridAutoTrackDef(raw string) gridTrackDef {
 	}
 
 	def := parseOneTrackDef(raw)
-	if def.min.kind == trackFixed || def.max.kind == trackFr || def.min.kind == trackAuto {
+	if def.min.kind == trackFixed || def.max.kind == trackFr || def.min.kind == trackAuto ||
+		def.min.kind == trackCalc || def.max.kind == trackCalc || def.max.kind == trackFitContent {
 		return def
 	}
 
@@ -346,6 +373,14 @@ func parseTrackSize(tok string) gridTrackSize {
 		return size
 	}
 
+	if isCSSMathFunc(lower) {
+		return gridTrackSize{kind: trackCalc, expr: tok}
+	}
+
+	if isTrackViewportLength(lower) {
+		return gridTrackSize{kind: trackCalc, expr: "calc(" + tok + ")"}
+	}
+
 	if val, ok := lengthBox(tok, trackDefaultFontPt, 0, overflowAuto); ok && val >= 0 {
 		// Percentages are re-resolved in resolveGridTrackSizes against the
 		// definite container; store raw % as a sentinel via kind+val.
@@ -357,6 +392,20 @@ func parseTrackSize(tok string) gridTrackSize {
 	}
 
 	return gridTrackSize{kind: trackAuto}
+}
+
+// isTrackViewportLength reports whether a lowercased track token uses a
+// viewport-relative length unit that must resolve at layout time.
+func isTrackViewportLength(lower string) bool {
+	for _, unit := range []string{"vw", "vh", "dvh", "svh", "lvh", "vmin", "vmax"} {
+		if num, ok := strings.CutSuffix(lower, unit); ok {
+			if _, valid := parseFiniteFloat(num); valid {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // --- Areas + auto-flow placement (kept separate from track parsing) ---------

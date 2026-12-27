@@ -4,6 +4,7 @@ import (
 	"math"
 	"sync/atomic"
 
+	"github.com/chinmay-sawant/blinkless/internal/css"
 	"github.com/chinmay-sawant/blinkless/internal/html"
 )
 
@@ -49,12 +50,13 @@ func getGridTrackDefs(count int) []gridTrackDef {
 	return make([]gridTrackDef, 0, max(count, gridTrackDefPoolCap))
 }
 
-// putGridTrackDefs returns a track-def scratch. Defs hold no pointers.
+// putGridTrackDefs returns a track-def scratch, clearing string pointers first.
 func putGridTrackDefs(defs []gridTrackDef) {
 	if cap(defs) == 0 || cap(defs) > maxPooledFlexScratch {
 		return
 	}
 
+	clear(defs)
 	gridTrackDefPool.put(defs[:0])
 }
 
@@ -81,7 +83,7 @@ func putGridInts(values []int) {
 func resolveGridRows(
 	eng *engine,
 	sty ResolvedStyle,
-	kids []*html.Node,
+	placed []gridCell,
 	numRows int,
 	contentH, rowGap float64,
 	definiteRows bool,
@@ -105,7 +107,7 @@ func resolveGridRows(
 
 			var rowIntrinsics []trackIntrinsic
 			if gridDefsNeedIntrinsics(padded) {
-				rowIntrinsics = measureTrackIntrinsics(eng, kids, len(padded), false)
+				rowIntrinsics = measureTrackIntrinsicsPlaced(eng, placed, len(padded), false)
 			}
 
 			rows = resolveGridTrackSizes(padded, contentH, rowGap, eng, rowIntrinsics)
@@ -113,7 +115,7 @@ func resolveGridRows(
 		} else {
 			var rowIntrinsics []trackIntrinsic
 			if gridDefsNeedIntrinsics(rowDefs) {
-				rowIntrinsics = measureTrackIntrinsics(eng, kids, len(rowDefs), false)
+				rowIntrinsics = measureTrackIntrinsicsPlaced(eng, placed, len(rowDefs), false)
 			}
 
 			rows = resolveGridTrackSizes(rowDefs, contentH, rowGap, eng, rowIntrinsics)
@@ -218,12 +220,65 @@ type trackIntrinsic struct {
 func gridDefsNeedIntrinsics(defs []gridTrackDef) bool {
 	for _, def := range defs {
 		if def.min.kind == trackAuto || def.min.kind == trackMinContent || def.min.kind == trackMaxContent ||
-			def.max.kind == trackMinContent || def.max.kind == trackMaxContent {
+			def.max.kind == trackMinContent || def.max.kind == trackMaxContent || def.max.kind == trackFitContent {
 			return true
 		}
 	}
 
 	return false
+}
+
+// measureTrackIntrinsicsPlaced estimates min/max-content contributions per
+// track using each item's resolved grid placement (skipping multi-track
+// spanning items so they do not bloat a single track).
+func measureTrackIntrinsicsPlaced(eng *engine, placed []gridCell, nTracks int, axisColumns bool) []trackIntrinsic {
+	if nTracks < 1 {
+		return nil
+	}
+
+	out := make([]trackIntrinsic, nTracks)
+	if eng == nil || len(placed) == 0 {
+		return out
+	}
+
+	if !trackIntrBypass.Load() && eng.trackKidMemo == nil {
+		eng.trackKidMemo = make(map[trackKidKey]trackKidVal, min(len(placed), maxTrackKidMemoEntries))
+	}
+
+	wasIndefinite := eng.imgCBIndefinite
+
+	if axisColumns {
+		eng.imgCBIndefinite = true
+	}
+
+	for _, cell := range placed {
+		var tidx, span int
+		if axisColumns {
+			tidx, span = cell.col, cell.colSpan
+		} else {
+			tidx, span = cell.row, cell.rowSpan
+		}
+
+		if span != 1 || tidx < 0 || tidx >= nTracks || cell.n == nil {
+			continue
+		}
+
+		minVal, maxVal := eng.trackKidContribution(cell.n, axisColumns)
+
+		if minVal > out[tidx].minContent {
+			out[tidx].minContent = minVal
+		}
+
+		if maxVal > out[tidx].maxContent {
+			out[tidx].maxContent = maxVal
+		}
+	}
+
+	if axisColumns {
+		eng.imgCBIndefinite = wasIndefinite
+	}
+
+	return out
 }
 
 // measureTrackIntrinsics estimates min/max-content contributions per track
@@ -324,8 +379,36 @@ func (e *engine) trackKidContributionUncached(kid *html.Node, axisColumns bool) 
 		// fr track is min-content, while auto/max-content maxes grow to
 		// max-content. Using max-content for both sized 1fr tracks from
 		// their content instead of the equal free-space share (C2).
-		minVal, maxVal := e.measureCellMinMax(kid, cstate)
 		margins := e.gridItemMargins(cstate)
+		hChrome := e.scalePt(cstate.PaddingLeft) + e.scalePt(cstate.PaddingRight) +
+			e.scalePt(cstate.borders().BorderLeft.Width) + e.scalePt(cstate.borders().BorderRight.Width)
+
+		var minVal, maxVal float64
+		if cstate.Width >= 0 && !isIntrinsicWidth(cstate.Width) {
+			w := e.scalePt(cstate.Width)
+			if cstate.geometry().BoxSizing != borderBox {
+				w += hChrome
+			}
+
+			minVal, maxVal = w, w
+		} else {
+			minVal, maxVal = e.measureCellMinMax(kid, cstate)
+		}
+
+		if cstate.geometry().MinWidth > 0 {
+			minW := e.scalePt(cstate.geometry().MinWidth)
+			if cstate.geometry().BoxSizing != borderBox {
+				minW += hChrome
+			}
+
+			if minVal < minW {
+				minVal = minW
+			}
+
+			if maxVal < minW {
+				maxVal = minW
+			}
+		}
 
 		return minVal + margins.left + margins.right, maxVal + margins.left + margins.right
 	}
@@ -419,10 +502,17 @@ func applyAutoSoftLimit(limit []float64, def gridTrackDef, intr trackIntrinsic, 
 	}
 }
 
-// distributeGridTracks shares leftover space between fr tracks, or between
-// growable auto tracks when no fr tracks exist. space is the grid content box
-// minus the track gaps.
+// distributeGridTracks implements CSS Grid L1 §11.6–§11.8:
+//  1. Maximize Tracks (§11.6): grow non-flex tracks with finite growth limits
+//     (e.g. minmax(0, 60em), minmax(100px, 300px), fit-content()) up to limit.
+//  2. Expand Flexible Tracks (§11.7): share remaining space among fr tracks.
+//  3. Stretch auto Tracks (§11.8): when no fr tracks exist, share any leftover
+//     space equally among tracks with an auto max sizing function.
 func distributeGridTracks(defs []gridTrackDef, base, limit, frCoef []float64, frSum, space float64) []float64 {
+	if space > 0 {
+		maximizeGridTracks(base, limit, frCoef, space)
+	}
+
 	if frSum > 0 {
 		return distributeFrGridTracks(base, limit, frCoef, space)
 	}
@@ -438,6 +528,62 @@ func distributeGridTracks(defs []gridTrackDef, base, limit, frCoef []float64, fr
 	}
 
 	return distributeAutoGridTracks(defs, base, limit, free, frSum)
+}
+
+// maximizeGridTracks grows non-flex tracks whose finite growth limit exceeds
+// their base size (CSS Grid L1 §11.6), freezing tracks as they hit their limit
+// and redistributing remaining free space to the unfrozen tracks.
+func maximizeGridTracks(base, limit, frCoef []float64, space float64) {
+	bases := 0.0
+	for i := range base {
+		bases += base[i]
+	}
+
+	free := space - bases
+	if free <= 0 {
+		return
+	}
+
+	growable := getFlexBools(len(base))
+	defer putFlexBools(growable)
+
+	count := 0
+	for i := range base {
+		if frCoef[i] == 0 && !math.IsInf(limit[i], 1) && limit[i] > base[i] {
+			growable[i] = true
+			count++
+		}
+	}
+
+	for count > 0 && free > layoutEpsilon {
+		share := free / float64(count)
+		capped := false
+
+		for i := range base {
+			if !growable[i] {
+				continue
+			}
+
+			room := limit[i] - base[i]
+			if room <= share {
+				base[i] = limit[i]
+				free -= room
+				growable[i] = false
+				count--
+				capped = true
+			}
+		}
+
+		if !capped {
+			for i := range base {
+				if growable[i] {
+					base[i] += share
+				}
+			}
+
+			return
+		}
+	}
 }
 
 // distributeFrGridTracks sizes flexible tracks with the CSS Grid "find the
@@ -655,9 +801,66 @@ func resolveTrackSide(
 		}
 
 		return math.Inf(1)
+	case trackCalc:
+		return resolveTrackCalcSide(size.expr, contentSize, definite, eng)
+	case trackFitContent:
+		lim := resolveTrackFitContentLimit(size.expr, contentSize, definite, eng)
+		if isMin {
+			return intr.minContent
+		}
+
+		if intr.maxContent <= 0 {
+			return intr.minContent
+		}
+
+		return min(intr.maxContent, max(intr.minContent, lim))
 	}
 
 	return 0
+}
+
+// resolveTrackCalcSide evaluates a calc()/min()/max()/clamp() or viewport
+// length track side against the definite container size and viewport.
+func resolveTrackCalcSide(expr string, contentSize float64, definite bool, eng *engine) float64 {
+	scale := 1.0
+	vpW, vpH := 0.0, 0.0
+	if eng != nil {
+		if eng.scale > 0 {
+			scale = eng.scale
+		}
+
+		vpW = ptToPx(eng.opts.Width)
+		vpH = ptToPx(eng.opts.Height)
+	}
+
+	pctPx := 0.0
+	if definite && contentSize > 0 {
+		pctPx = ptToPx(contentSize / scale)
+	}
+
+	px, ok := css.EvalMath(expr, css.MathEnv{
+		FontSizePx: ptToPx(trackDefaultFontPt),
+		PercentPx:  pctPx,
+		ViewportW:  vpW,
+		ViewportH:  vpH,
+	})
+	if !ok || px < 0 {
+		return 0
+	}
+
+	pt := pxToPt(px)
+	if eng != nil {
+		return eng.scalePt(pt)
+	}
+
+	return pt
+}
+
+// resolveTrackFitContentLimit resolves the argument of fit-content(<len|%>).
+func resolveTrackFitContentLimit(expr string, contentSize float64, definite bool, eng *engine) float64 {
+	parsed := parseTrackSize(expr)
+
+	return resolveTrackSide(parsed, contentSize, definite, eng, trackIntrinsic{}, false)
 }
 
 // resolveTrackFixedSide resolves a fixed (or percentage) track side.

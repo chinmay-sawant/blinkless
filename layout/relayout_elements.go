@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/chinmay-sawant/blinkless/css"
+	ihtml "github.com/chinmay-sawant/blinkless/internal/html"
 	ilayout "github.com/chinmay-sawant/blinkless/internal/layout"
 	"github.com/chinmay-sawant/blinkless/internal/pubstate"
 )
@@ -144,6 +145,11 @@ func relayoutElementsReady(ctx context.Context, doc *css.Document, prev *Display
 func applyPaintOnlyBoxTexts(display *Display, texts []ilayout.PaintOnlyText) {
 	boxes := display.Boxes
 
+	// Ancestors whose text cannot be spliced are rebuilt once, after every
+	// patch: the nodes already hold the new text, and a rebuild walks the whole
+	// subtree.
+	stale := map[int]*ihtml.Node{}
+
 	for index := range texts {
 		boxIndex := display.boxIndexByID(texts[index].ID)
 		if boxIndex < 0 || len(texts[index].Texts) == 0 {
@@ -160,24 +166,8 @@ func applyPaintOnlyBoxTexts(display *Display, texts []ilayout.PaintOnlyText) {
 				continue
 			}
 
-			prevOld, prevNew := oldSub, newSub
-			parent := boxes[boxIndex].ParentIndex
-			for _, ancNode := range texts[index].AncestorNodes {
-				if parent < 0 || parent >= len(boxes) {
-					break
-				}
-
-				curOld := boxes[parent].Text
-				if curOld == prevOld {
-					boxes[parent].Text = prevNew
-				} else {
-					curNew := ilayout.SpliceOrNodeText(curOld, oldSub, newSub, ancNode)
-					boxes[parent].Text = curNew
-					prevOld, prevNew = curOld, curNew
-				}
-
-				parent = boxes[parent].ParentIndex
-			}
+			spliceAncestorTexts(boxes, stale, boxes[boxIndex].ParentIndex,
+				oldSub, newSub, texts[index].AncestorNodes)
 
 			continue
 		}
@@ -191,5 +181,49 @@ func applyPaintOnlyBoxTexts(display *Display, texts []ilayout.PaintOnlyText) {
 			boxes[parent].Text = chain[step]
 			parent = boxes[parent].ParentIndex
 		}
+	}
+
+	for index, node := range stale {
+		boxes[index].Text = node.TextContent()
+	}
+}
+
+// spliceAncestorTexts replaces oldSub with newSub in each ancestor's text. From
+// the first ancestor where that is ambiguous, it and every box above it are
+// recorded in stale instead.
+func spliceAncestorTexts(
+	boxes []Box, stale map[int]*ihtml.Node, parent int,
+	oldSub, newSub string, nodes []*ihtml.Node,
+) {
+	prevOld, prevNew := oldSub, newSub
+	rebuild := false
+
+	for _, node := range nodes {
+		if parent < 0 || parent >= len(boxes) {
+			return
+		}
+
+		if _, done := stale[parent]; done {
+			return // an earlier patch recorded this box and all above it
+		}
+
+		curOld := boxes[parent].Text
+
+		switch {
+		case rebuild:
+			stale[parent] = node
+		case curOld == prevOld:
+			boxes[parent].Text = prevNew
+		default:
+			if spliced, ok := ilayout.SpliceUniqueText(curOld, oldSub, newSub); ok {
+				boxes[parent].Text = spliced
+				prevOld, prevNew = curOld, spliced
+			} else {
+				stale[parent] = node
+				rebuild = true
+			}
+		}
+
+		parent = boxes[parent].ParentIndex
 	}
 }

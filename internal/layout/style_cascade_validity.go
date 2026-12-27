@@ -39,6 +39,12 @@ func cascadeCandidateValid(prop, winner, value string) bool {
 	}
 
 	trimmed := strings.TrimSpace(value)
+	// color: currentColor means inherit. It changes nothing without a parent,
+	// so trying it on a blank style would wrongly call it ignored.
+	if prop == "color" && isCurrentColor(trimmed) {
+		return true
+	}
+
 	if cssWideKeyword(trimmed) || containsVarFunc(trimmed) ||
 		strings.HasPrefix(trimmed, maskShorthandDeferredPrefix) ||
 		strings.HasPrefix(trimmed, maskBorderDeferredPrefix) ||

@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"hash/maphash"
 	"reflect"
 	"slices"
 	"strconv"
@@ -69,6 +70,9 @@ type sharedCompiled struct {
 	// matchSets holds the cross-layout matched-rule cache, one set per pass
 	// environment (see sharedMatchEnv). Guarded by mu.
 	matchSets map[sharedMatchEnv]*sharedMatchSet
+	// lists holds one copy of each distinct match list by content hash.
+	// Most signatures, and nearly every environment, match the same rules.
+	lists map[uint64]*matchCacheEntry
 	// styleSets holds the cross-layout resolved-style sets (see
 	// sharedStyleSet), one per environment. Guarded by mu.
 	styleSets map[sharedStyleEnv]*sharedStyleSet
@@ -103,6 +107,50 @@ const maxSharedMatchEnvs = 8
 // bound new signatures stay pass-local, so memory never grows with the
 // number of distinct elements a long-running document has shown.
 const maxSharedMatchEntries = 8192
+
+// maxInternedMatchLists bounds the distinct lists one bundle keeps.
+const maxInternedMatchLists = 16384
+
+var matchListSeed = maphash.MakeSeed()
+
+// intern returns the bundle's copy of entry, adding an exact-size one when
+// the content is new.
+func (b *sharedCompiled) intern(entry *matchCacheEntry) *matchCacheEntry {
+	var hash maphash.Hash
+
+	hash.SetSeed(matchListSeed)
+
+	for i, cand := range entry.cands {
+		maphash.WriteComparable(&hash, cand)
+		maphash.WriteComparable(&hash, entry.reusable[i])
+	}
+
+	sum := hash.Sum64()
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	if old := b.lists[sum]; old != nil {
+		if slices.Equal(old.cands, entry.cands) && slices.Equal(old.reusable, entry.reusable) {
+			return old
+		}
+
+		return entry
+	}
+
+	if len(b.lists) >= maxInternedMatchLists {
+		return entry
+	}
+
+	if b.lists == nil {
+		b.lists = make(map[uint64]*matchCacheEntry)
+	}
+
+	kept := &matchCacheEntry{cands: slices.Clone(entry.cands), reusable: slices.Clone(entry.reusable)}
+	b.lists[sum] = kept
+
+	return kept
+}
 
 // sharedMatchSet is the signature map of one environment. Entries are
 // immutable after publication, so readers need the lock only for the map.
@@ -319,16 +367,15 @@ type matchCacheKey struct {
 	pseudo string
 }
 
-// matchCacheEntry is one cached signature: the sorted source-order candidates
-// for the signature, which candidate positions are reusable from the cache
-// (see selectorReusable), and the reusable hits among them in candidate
-// order. A replay walks cands in order, resolves reusable positions from
-// hits, and evaluates the rest fresh, so the merged sequence keeps the order
-// a fresh walk produced.
+// matchCacheEntry is one cached signature: the pruned source-order candidates
+// for the signature and which positions are guaranteed reusable hits (see
+// selectorReusable). Candidates whose static gate, element-local selector, or
+// element-local rightmost compound failed are omitted so replay never touches
+// them again. A replay walks cands in order, emits reusable hits directly, and
+// evaluates the remaining contextual candidates fresh.
 type matchCacheEntry struct {
 	cands    []style.RuleSel
 	reusable []bool
-	hits     []style.RuleSel
 }
 
 // matchSignature builds the cache key for node in the pseudoElem pass. The
@@ -798,43 +845,62 @@ func (ctx *styleContext) scanMatches(
 	hits := ctx.ruleHits[:0]
 
 	var entry *matchCacheEntry
-
 	if cache {
-		entry = &matchCacheEntry{
-			cands: slices.Clone(ctx.ruleCands),
-		}
-		if len(entry.cands) > 0 {
-			entry.reusable = make([]bool, len(entry.cands))
-		}
+		entry = &matchCacheEntry{}
 	}
 
-	for idx, cand := range ctx.ruleCands {
+	for _, cand := range ctx.ruleCands {
 		if ctx.pollContext() {
 			return nil
 		}
 
 		rule := cand.Rule
-		if !ctx.ruleGatesMatch(rule, node) {
+		if !ctx.staticGateMatches(rule) {
 			continue
 		}
 
 		sel := rule.Selectors[cand.Sel]
+
+		if entry != nil {
+			if ctx.selectorReusable(rule, sel) {
+				if ctx.containerGateMatches(node, rule) && ctx.selectorMatches(sel, node, pseudoElem) {
+					a, b, c := css.Specificity(sel)
+					hits = append(hits, ctx.hitFor(cand, a, b, c))
+					entry.cands = append(entry.cands, cand)
+					entry.reusable = append(entry.reusable, true)
+				}
+
+				continue
+			}
+
+			if len(sel.Parts) > 0 && css.SelectorPartIsElementLocal(sel.Parts[len(sel.Parts)-1]) &&
+				!ctx.state.MatchesRightmost(sel, node, pseudoElem) {
+				continue
+			}
+
+			entry.cands = append(entry.cands, cand)
+			entry.reusable = append(entry.reusable, false)
+		}
+
+		if !ctx.containerGateMatches(node, rule) {
+			continue
+		}
+
 		if !ctx.selectorMatches(sel, node, pseudoElem) {
 			continue
 		}
 
 		a, b, c := css.Specificity(sel)
 		hits = append(hits, ctx.hitFor(cand, a, b, c))
-
-		if entry != nil && ctx.selectorReusable(rule, sel) {
-			entry.reusable[idx] = true
-			entry.hits = append(entry.hits, cand)
-		}
 	}
 
 	ctx.ruleHits = hits
 
 	if entry != nil {
+		if ctx.bundle != nil {
+			entry = ctx.bundle.intern(entry)
+		}
+
 		ctx.storeMatchEntry(key, entry)
 
 		if set := ctx.sharedMatches(); set != nil {
@@ -879,37 +945,32 @@ func (ctx *styleContext) releaseMatchCache() {
 	ctx.matchCache = nil
 }
 
-// replayMatches replays a cached signature: reusable candidates resolve from
-// the stored hits and contextual candidates evaluate fresh. Both sides walk
-// the stored source-order candidates, so the merged sequence (and therefore
-// the cascade) is identical to a fresh scan.
+// replayMatches replays a cached signature: reusable hits emit directly and
+// remaining contextual candidates evaluate fresh. Both sides walk the stored
+// source-order candidates, so the merged sequence (and therefore the cascade)
+// is identical to a fresh scan.
 func (ctx *styleContext) replayMatches(
 	entry *matchCacheEntry, node *html.Node, pseudoElem string,
 ) []ruleHit {
 	hits := ctx.ruleHits[:0]
-	next := 0
 
 	for i, cand := range entry.cands {
 		if ctx.pollContext() {
 			return nil
 		}
 
-		if entry.reusable[i] {
-			if next < len(entry.hits) && entry.hits[next] == cand {
-				sel := cand.Rule.Selectors[cand.Sel]
-				a, b, c := css.Specificity(sel)
-				hits = append(hits, ctx.hitFor(cand, a, b, c))
-				next++
-			}
-
-			continue
-		}
-
-		if !ctx.ruleGatesMatch(cand.Rule, node) {
-			continue
-		}
-
 		sel := cand.Rule.Selectors[cand.Sel]
+		if entry.reusable[i] {
+			a, b, c := css.Specificity(sel)
+			hits = append(hits, ctx.hitFor(cand, a, b, c))
+
+			continue
+		}
+
+		if !ctx.containerGateMatches(node, cand.Rule) {
+			continue
+		}
+
 		if !ctx.selectorMatches(sel, node, pseudoElem) {
 			continue
 		}
@@ -935,16 +996,6 @@ func (ctx *styleContext) selectorReusable(rule *css.Rule, sel css.Selector) bool
 	}
 
 	return css.SelectorIsElementLocal(sel)
-}
-
-// ruleGatesMatch reports whether one rule passes the non-selector gates the
-// cascade applies before matching a selector.
-func (ctx *styleContext) ruleGatesMatch(rule *css.Rule, node *html.Node) bool {
-	if !ctx.staticGateMatches(rule) {
-		return false
-	}
-
-	return ctx.containerGateMatches(node, rule)
 }
 
 // staticGateMatches reports whether one rule passes the node-independent

@@ -783,7 +783,7 @@ func (e *engine) collectInlineElementInner(node *html.Node, sty *ResolvedStyle, 
 	// block-level element inside inline context: lay out at a throwaway
 	// offset, then shift its ops into the line when placed.
 	opStart := len(e.ops)
-	cblock := e.build(node, availWForInline(), 0, 0)
+	cblock := e.build(node, e.availWForInline(), 0, 0)
 	opEnd := len(e.ops)
 
 	if cblock != nil {
@@ -1008,8 +1008,15 @@ func (e *engine) containmentInlineBlockAvail(sty *ResolvedStyle) float64 {
 	return intr
 }
 
-// inlineMeasureWidth is a generous width for block-in-inline measurement.
-func availWForInline() float64 { return inlineMeasureWidth }
+// availWForInline lays a block-in-inline out in its containing block. A larger
+// stand-in would become the base of percentage widths inside the block.
+func (e *engine) availWForInline() float64 {
+	if e.inlineCBW > 0 {
+		return e.inlineCBW
+	}
+
+	return inlineMeasureWidth
+}
 
 func (e *engine) textItem(text string, style *ResolvedStyle) inlineItem {
 	text = transformWordSpaceText(text, style)

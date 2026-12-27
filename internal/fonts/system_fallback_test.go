@@ -9,13 +9,13 @@ import (
 )
 
 func TestSystemFallbackRune(t *testing.T) {
-	for _, r := range []rune{'か', 'ナ', '漢', '한', '，', 'Ａ', '〒', '𠀀'} {
+	for _, r := range []rune{'か', 'ナ', '漢', '한', '，', 'Ａ', '〒', '𠀀', '😀'} {
 		if !systemFallbackRune(r) {
 			t.Errorf("U+%04X should use the system fallback", r)
 		}
 	}
 
-	for _, r := range []rune{'a', 'é', 'ж', '→', '😀', ' '} {
+	for _, r := range []rune{'a', 'é', 'ж', '→', ' '} {
 		if systemFallbackRune(r) {
 			t.Errorf("U+%04X must not touch the system fallback", r)
 		}
