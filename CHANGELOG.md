@@ -9,6 +9,30 @@ and are not listed here.
 
 ## Unreleased
 
+## 0.2.4 (2026-12-27)
+
+### Added
+- `layout.StickyViewInto(dst, display, scrollX, scrollY, viewportW, viewportH)` to project sticky elements into a reusable `*layout.Display` buffer without per-scroll allocations.
+- `data-bl-viewport-top` attribute on page containers so a host painting a top toolbar can offset the viewport top edge for `position: fixed` boxes.
+
+### Changed
+- Capped CJK fallback font memory, pruned dead style match-cache candidates, shared identical style match results, and skipped unnecessary text copies.
+- Collected generated-content counter environments in a single pass.
+- Batched paint-only patches rebuild each ambiguous ancestor's text once per batch instead of once per patched element.
+- Text measurement skips small-caps run allocation when small caps are off, and fixed-width flex items skip content measurement when their minimum size cannot exceed their base size.
+
+### Fixed
+- `opacity: 0` renders invisible instead of opaque.
+- Inline SVGs preserve their `viewBox` aspect ratio and resolve percentage dimensions against their container.
+- Paint-only relayout patches refresh descendant box text via subtree splicing when child boxes change.
+- Wrapped flex items are measured as they are laid out for accurate cross-axis heights.
+- System font fallback supports Indic, Thai, and emoji scripts, and joined runs are sized by their shaped advance.
+- CSS Grid area parsing, track sizing, placement, and absolutely positioned grid children are handled more accurately.
+- Tables clamp min/max widths and cap percentage column widths at the table width.
+- Absolute and fixed positioned elements establish a block formatting context (BFC).
+- Unresolved `mask-image` descriptors are skipped, `background-position` keywords are accepted in either order, and counters declared on `::before` and `::after` are counted.
+- Additional cascade, media preference, `calc()`, `currentColor`, and `transform` fixes.
+
 ## 0.2.3 (2026-12-25)
 
 ### Added
