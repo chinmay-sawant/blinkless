@@ -656,7 +656,7 @@ func SelectorPartIsElementLocal(part SelectorPart) bool {
 
 // MatchesRightmost reports whether the rightmost compound of sel matches node
 // for the given pseudo-element (or "" for the element itself).
-func (s MatchState) MatchesRightmost(sel Selector, node *html.Node, pseudoElem string) bool {
+func (st MatchState) MatchesRightmost(sel Selector, node *html.Node, pseudoElem string) bool {
 	if node == nil || node.Type != html.ElementNode || len(sel.Parts) == 0 {
 		return false
 	}
@@ -670,7 +670,7 @@ func (s MatchState) MatchesRightmost(sel Selector, node *html.Node, pseudoElem s
 		last.PseudoElement = ""
 	}
 
-	return matchPart(s, last, node)
+	return matchPart(st, last, node)
 }
 
 // matchPart matches one compound against an element.

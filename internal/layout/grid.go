@@ -1013,16 +1013,17 @@ func (e *engine) gridMinContentHeight(sty *ResolvedStyle) float64 {
 		e.scalePt(sty.borders().BorderTop.Width) + e.scalePt(sty.borders().BorderBottom.Width)
 
 	var minH float64
-	if geom.MinHeightPercent >= 0 {
+	switch {
+	case geom.MinHeightPercent >= 0:
 		cbH := e.containingBlockHeight()
 		if cbH < 0 || cbH >= 1e12 {
 			return 0
 		}
 
 		minH = cbH * geom.MinHeightPercent / oneHundred
-	} else if geom.MinHeight > 0 {
+	case geom.MinHeight > 0:
 		minH = e.scalePt(geom.MinHeight)
-	} else {
+	default:
 		return 0
 	}
 

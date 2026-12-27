@@ -119,10 +119,12 @@ func StickyViewInto(dst, display *Display, scrollX, scrollY, viewportW, viewport
 				ops, boxes = view.Ops[:0], view.Boxes[:0]
 			}
 
+			ops = append(ops, display.Ops...)
+			boxes = append(boxes, display.Boxes...)
 			*view = *display
 			view.result = nil
-			view.Ops = append(ops, display.Ops...)
-			view.Boxes = append(boxes, display.Boxes...)
+			view.Ops = ops
+			view.Boxes = boxes
 			opDeltas = make(map[uint64][2]float64, len(box.OperationIDs))
 		}
 

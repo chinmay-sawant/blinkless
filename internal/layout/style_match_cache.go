@@ -998,16 +998,6 @@ func (ctx *styleContext) selectorReusable(rule *css.Rule, sel css.Selector) bool
 	return css.SelectorIsElementLocal(sel)
 }
 
-// ruleGatesMatch reports whether one rule passes the non-selector gates the
-// cascade applies before matching a selector.
-func (ctx *styleContext) ruleGatesMatch(rule *css.Rule, node *html.Node) bool {
-	if !ctx.staticGateMatches(rule) {
-		return false
-	}
-
-	return ctx.containerGateMatches(node, rule)
-}
-
 // staticGateMatches reports whether one rule passes the node-independent
 // gates: the media query and the @supports condition. Both read only
 // pass-constant state, so the outcome is memoized per rule for the pass and
