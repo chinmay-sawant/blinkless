@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- The padding of an image in a line is room around the picture, instead of stretching it.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
