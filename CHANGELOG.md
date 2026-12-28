@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- A `box-shadow` layer with a fully transparent color paints nothing instead of opaque black.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
