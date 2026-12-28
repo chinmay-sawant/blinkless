@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Floats and other boxes that fit their content count the `min-width` of an inline-block, blocks inside one, and all items of a flex row.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

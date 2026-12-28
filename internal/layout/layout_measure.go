@@ -440,7 +440,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 
 		return
 	}
-	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline || childCS.Display == "inline-block") {
+	if nodeN != m.root && childCS.Display == cssDisplayInlineBlock {
+		m.measureInlineBlock(nodeN, childCS, nowrap)
+
+		return
+	}
+	if nodeN != m.root && !blockish && childCS.Display == cssDisplayInline {
 		// Horizontal margins, padding and borders of an inline element add to
 		// the line it sits on, so a shrink-to-fit parent is wide enough.
 		eng := m.engine
@@ -460,6 +465,26 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+}
+
+// measureInlineBlock adds an inline-block to the line as one unit: whatever
+// lines and blocks it holds, the line it sits on goes on after it.
+func (m *cellMeasure) measureInlineBlock(node *html.Node, style *ResolvedStyle, nowrap bool) {
+	eng := m.engine
+	minW, maxW := eng.measureCellMinMax(node, style)
+
+	// A percentage has nothing to refer to here.
+	if geometry := style.geometry(); geometry.MinWidth > 0 && geometry.MinWidthPercent < 0 {
+		floor := eng.flexBoxSized(style, eng.scalePt(geometry.MinWidth), style.horizontalChrome(eng))
+		minW, maxW = max(minW, floor), max(maxW, floor)
+	}
+
+	margins := eng.scalePt(style.MarginLeft) + eng.scalePt(style.MarginRight)
+	m.noteWord(minW + margins)
+	m.lineW += m.space + maxW + margins
+	m.space = 0
+	m.lineHasInk = m.lineHasInk || maxW > 0
+	m.lineOnlyNowrap = m.lineOnlyNowrap && nowrap
 }
 
 // walkIndented measures a nested block, list or table: its horizontal
