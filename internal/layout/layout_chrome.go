@@ -1194,7 +1194,7 @@ func (e *engine) applyColorAdjustPaintPolicy(root *box) {
 	}
 
 	rootScheme := rootStyle.containment().ColorScheme
-	dark := colorSchemeHasDark(rootScheme)
+	dark := colorSchemeUsesDark(rootScheme)
 	if !dark {
 		rootScheme = colorSchemeNormal
 	}

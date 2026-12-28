@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `color-scheme: light dark` paints the light scheme, the preference `prefers-color-scheme` reports, instead of the dark one.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
