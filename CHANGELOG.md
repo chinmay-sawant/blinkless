@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- A `var()` in `margin`, `padding`, `inset`, `border-width`, `border-style` or `border-color` can stand for several sides.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
