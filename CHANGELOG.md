@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `input`, `select`, `textarea`, `meter` and `progress` keep their face and text with a flex or grid `display`. They were laid out as empty containers.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
