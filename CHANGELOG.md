@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `margin: auto` centers a box that `max-width` alone keeps narrower than its container.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
