@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- The width and height of a button include its padding and border.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

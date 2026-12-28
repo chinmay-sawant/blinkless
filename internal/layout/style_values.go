@@ -1737,6 +1737,7 @@ var uaDecls = map[string][]css.Declaration{
 		{Prop: "border", Value: "1px solid #767676"},
 		{Prop: "background-color", Value: "#efefef"},
 		{Prop: "text-align", Value: "center"},
+		{Prop: "box-sizing", Value: "border-box"},
 	},
 	"select": {
 		{Prop: "display", Value: "inline-block"},
