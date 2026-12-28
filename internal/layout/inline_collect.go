@@ -932,6 +932,7 @@ func (e *engine) collectInlineSpanPtr(node *html.Node, sty *ResolvedStyle, out *
 	// The element's own unicode-bidi value orders the items it collected,
 	// including text in nested elements that declare no scope of their own.
 	e.applyBidiScope(sty, *out, before)
+	holdNowrapItems(sty, *out, before)
 }
 
 // inlineBlockAvail returns the containing-block width used to lay out an

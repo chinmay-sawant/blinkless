@@ -80,6 +80,8 @@ type inlineItem struct {
 	avoidBefore bool
 	avoidAfter  bool
 	avoidInside bool
+	keepBefore  bool // no break before it: a nowrap element holds the pair (nowrap_hold.go)
+	wrapsAround bool // box inside an element that wraps, whatever is around that
 	// bidiScoped marks an item owned by a unicode-bidi scope (embed, isolate,
 	// override, plaintext). The run-order heuristic and reverseInlineRange
 	// leave scoped runs alone; the scope owner already ordered them.
@@ -143,6 +145,10 @@ func (e *engine) collectAndPrepareInlineItems(
 
 	items = e.applyWhiteSpaceTrim(items, blockStyle)
 	markSliceChrome(items)
+
+	if blockStyle != nil && keepsOneLine(blockStyle) {
+		holdNowrapItems(blockStyle, items, 0)
+	}
 
 	return items
 }

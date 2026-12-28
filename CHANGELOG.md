@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `white-space: nowrap` keeps images and inline-blocks on one line, not only words.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
