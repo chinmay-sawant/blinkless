@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- The `background` shorthand resets the longhands it does not name, so `background: none` clears an earlier `background-color`. Values without a color or image, such as `background: 0 0`, are accepted.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

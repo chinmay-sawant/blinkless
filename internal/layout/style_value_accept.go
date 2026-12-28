@@ -1016,7 +1016,7 @@ func backgroundValueAccepted(value string) bool {
 		return true
 	}
 
-	return hasBackgroundImage(value)
+	return hasBackgroundImage(value) || backgroundLayersAccepted(value)
 }
 
 // backgroundImageValueAccepted mirrors applyBackgroundImageValue and the
