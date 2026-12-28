@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Boxes sized by content with `white-space: nowrap` no longer count collapsed spaces and line breaks.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
