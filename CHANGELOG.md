@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Logical and physical `margin`, `padding` and inset sides compete by cascade order instead of the physical one always winning.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
