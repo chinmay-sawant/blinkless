@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `initial`, `unset` and `revert` reset the position, border, background and color of an element, where they gave wrong values.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
