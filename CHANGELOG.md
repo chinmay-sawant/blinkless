@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `position: fixed` boxes without offsets stay where they would be in the flow, not in the corner of the viewport.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
