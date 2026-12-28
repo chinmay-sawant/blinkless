@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `url()` addresses written with CSS escapes, such as `\"` in an inline SVG, are read.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
