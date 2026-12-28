@@ -294,6 +294,19 @@ const maxHasVisits = 1 << 20
 // hasBudget is shared across a match and the :has() walks it starts.
 type hasBudget struct {
 	left int
+	// lists is set for a selector that leads through several nesting levels.
+	lists listMemo `exhaustruct:"optional"`
+}
+
+// newMatchBudget returns what a match shares between its walks. chain is that
+// of the selector.
+func newMatchBudget(chain uint8) *hasBudget {
+	budget := &hasBudget{left: maxHasVisits}
+	if chain >= memoChain {
+		budget.lists = listMemo{}
+	}
+
+	return budget
 }
 
 // MatchState carries the runtime state stateful pseudo-classes need: the ids
@@ -366,8 +379,8 @@ func (st MatchState) ensureHasBudget() MatchState {
 func (st MatchState) Matches(sel Selector, node *html.Node) bool {
 	// Keep budget nil when the selector needs no :has(): nil means unlimited
 	// and avoids one allocation per match. Allocate only when :has() may run.
-	if st.budget == nil && selectorContainsHas(sel) {
-		st.budget = &hasBudget{left: maxHasVisits}
+	if st.budget == nil && (sel.chain >= memoChain || selectorContainsHas(sel)) {
+		st.budget = newMatchBudget(sel.chain)
 	}
 
 	return leftmostMatch(st, sel, node) != nil
@@ -405,8 +418,8 @@ func (st MatchState) MatchesPseudo(sel Selector, count *html.Node, pseudo string
 		return false
 	}
 
-	if st.budget == nil && selectorContainsHas(sel) {
-		st.budget = &hasBudget{left: maxHasVisits}
+	if st.budget == nil && (sel.chain >= memoChain || selectorContainsHas(sel)) {
+		st.budget = newMatchBudget(sel.chain)
 	}
 
 	return matchPseudoWalk(st, sel, count)
@@ -972,6 +985,10 @@ func matchPseudo(state MatchState, pseudo PseudoClass, node *html.Node) bool {
 	case condKindNot:
 		return matchNone(state, pseudo.Not, node)
 	case pseudoClassIs, pseudoClassWhere:
+		if state.budget != nil && state.budget.lists != nil {
+			return state.budget.lists.match(state, pseudo.Is, node)
+		}
+
 		return matchAnySelector(state, pseudo.Is, node)
 	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo,
 		emptyPseudo, "root",

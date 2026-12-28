@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- CSS nesting: style rules inside style rules, `&`, and `@media`, `@supports`, `@container` and `@layer` inside a style rule. Such rules were dropped before, with the declaration after them.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
