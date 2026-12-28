@@ -280,6 +280,14 @@ func (e *engine) textareaPlaceholder(node *html.Node) *html.Node {
 // memoHintKey is what picks a node's user-agent and hint declarations besides
 // its name, so the style memo does not share one face between control kinds.
 func memoHintKey(node *html.Node) string {
+	if uaHidden(node) {
+		return "hidden;" + controlHintKey(node)
+	}
+
+	return controlHintKey(node)
+}
+
+func controlHintKey(node *html.Node) string {
 	switch {
 	case node.Name == htmlInput:
 		return strings.ToLower(node.Attribute("type"))

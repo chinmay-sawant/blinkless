@@ -1608,6 +1608,9 @@ var uaDecls = map[string][]css.Declaration{
 	"summary": {
 		{Prop: "display", Value: "block"},
 	},
+	"dialog": {
+		{Prop: "display", Value: "block"},
+	},
 	"p": {
 		{Prop: "display", Value: "block"},
 		{Prop: "margin", Value: "1em 0"},

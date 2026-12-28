@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Elements with the `hidden` attribute and dialogs without `open` are not displayed, and an open `dialog` is a block.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
