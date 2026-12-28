@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `currentColor` in the paint attributes of an inline SVG is the element's color instead of black.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
