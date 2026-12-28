@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Boxes sized by their content make room for the `min-width` of the boxes inside.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

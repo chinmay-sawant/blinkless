@@ -44,6 +44,10 @@ func (e *engine) measureFlexItemMaxContent(node *html.Node, style *ResolvedStyle
 		}
 
 		childW := e.measureFlexItemMaxContent(child, childStyle)
+		if (rowFlex || childStyle.Display != cssDisplayInline) && !isOutOfFlowNode(child, childStyle) {
+			childW = max(childW, e.flexSpecifiedMinWidth(childStyle, -1))
+		}
+
 		childW += e.scalePt(childStyle.MarginLeft) + e.scalePt(childStyle.MarginRight)
 		if rowFlex {
 			rowContentW += childW
@@ -188,6 +192,8 @@ func (e *engine) accumulateIntrinsicElementWidth(
 	} else {
 		contribution = e.measureFlexItemMaxContent(child, childStyle)
 	}
+
+	contribution = max(contribution, e.flexSpecifiedMinWidth(childStyle, -1))
 
 	contribution += e.scalePt(childStyle.MarginLeft) + e.scalePt(childStyle.MarginRight)
 
