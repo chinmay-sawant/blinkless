@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- A math function that gives a negative padding clamps to zero, and a plain negative padding is dropped.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

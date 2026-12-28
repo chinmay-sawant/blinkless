@@ -559,10 +559,10 @@ func marginLengthValueAccepted(value string) bool {
 }
 
 // paddingLengthValueAccepted mirrors the padding appliers, which take lengths
-// only. marginLen maps auto to 0, but auto is not a padding value, so the
-// declaration is rejected instead of resetting the side.
+// only. auto (0 to marginLen) and a plain negative length are not padding
+// values, so the declaration is rejected instead of resetting the side.
 func paddingLengthValueAccepted(value string) bool {
-	if value == overflowAuto {
+	if value == overflowAuto || negativePlainLength(value) {
 		return false
 	}
 
