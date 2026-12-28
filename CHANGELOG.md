@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Text beside a float ends at that float, also when a later float of the same side sits below it.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

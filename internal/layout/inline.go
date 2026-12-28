@@ -287,7 +287,7 @@ func (e *engine) layoutInlineFloatsGeneric(
 
 	// Sample a shape-outside contour across the line height, not just at the
 	// line top (float.go band).
-	if floats != nil && blockStyle != nil && (floats.leftShape != nil || floats.rightShape != nil) {
+	if floats != nil && blockStyle != nil && (floats.leftShape != nil || floats.rightShape != nil || len(floats.above) > 0) {
 		prevBand := floats.band
 		floats.band = e.lineHeightOf(blockStyle) * e.scale
 
