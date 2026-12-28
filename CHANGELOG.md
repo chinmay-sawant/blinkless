@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `inline-flex` boxes are as wide as their items and the gaps between them.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
