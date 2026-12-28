@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `:any-link` matches like `:link`; it used to match nothing.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

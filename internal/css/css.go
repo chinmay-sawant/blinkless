@@ -56,6 +56,7 @@ const (
 	pseudoClassIs           = "is"
 	pseudoClassWhere        = "where"
 	pseudoClassLink         = "link"
+	pseudoClassAnyLink      = "any-link"
 	pseudoClassVisited      = "visited"
 	pseudoClassChecked      = "checked"
 	pseudoClassFocus        = "focus"

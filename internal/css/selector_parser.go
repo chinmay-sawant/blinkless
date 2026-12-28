@@ -503,8 +503,8 @@ func appendSimplePseudo(part *SelectorPart, name, arg string) bool {
 	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo, emptyPseudo,
 		firstOfTypePseudo, lastOfTypePseudo, nthOfTypePseudo, nthLastOfTypePseudo:
 		part.Pseudos = append(part.Pseudos, pseudoClass(name, arg, nil, nil))
-	case pseudoClassLink, pseudoClassVisited:
-		// Print semantics: both mean "a[href]" (no browsing history).
+	case pseudoClassLink, pseudoClassAnyLink, pseudoClassVisited:
+		// Print semantics: all mean "a[href]" (no browsing history).
 		part.Pseudos = append(part.Pseudos, pseudoClass(name, "", nil, nil))
 	case pseudoClassHover, pseudoClassActive, pseudoClassFocus, "target":
 		// Accepted for parse/cascade structure but never match in print

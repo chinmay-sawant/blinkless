@@ -644,7 +644,7 @@ func SelectorPartIsElementLocal(part SelectorPart) bool {
 		}
 
 		switch pseudo.Name {
-		case pseudoClassLink, pseudoClassVisited, pseudoClassChecked,
+		case pseudoClassLink, pseudoClassAnyLink, pseudoClassVisited, pseudoClassChecked,
 			pseudoClassFocus, pseudoClassFocusVisible, pseudoClassHover, pseudoClassActive:
 		default:
 			return false
@@ -956,8 +956,8 @@ func matchPseudo(state MatchState, pseudo PseudoClass, node *html.Node) bool {
 	switch pseudo.Name {
 	case pseudoClassFocus, pseudoClassFocusVisible, pseudoClassHover, pseudoClassActive:
 		return matchStatePseudo(state, pseudo.Name, node)
-	case pseudoClassLink, pseudoClassVisited:
-		// Print has no link history, so both match any anchor with an href.
+	case pseudoClassLink, pseudoClassAnyLink, pseudoClassVisited:
+		// Print has no link history, so all three match any anchor with an href.
 		return isLinkAnchor(node)
 	case pseudoClassChecked:
 		return matchChecked(node)
