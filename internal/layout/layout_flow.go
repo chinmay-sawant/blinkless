@@ -135,6 +135,9 @@ func (e *engine) decodeImageRef(src string, data []byte) *imageRef {
 	ref := &imageRef{src: src, sourceData: data, data: data}
 	if png, pw, ph, err := svg.RasterizeContext(e.rasterContext(), data, svgRasterMaxDim); err == nil {
 		ref.data, ref.w, ref.h = png, pw, ph
+		if w, h, sized := svg.IntrinsicSize(data); sized {
+			ref.w, ref.h = w, h
+		}
 	} else if w, h, jpeg, ok := imageDims(data); ok {
 		ref.w, ref.h, ref.isJPEG = w, h, jpeg
 	}

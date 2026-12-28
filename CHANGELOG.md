@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- An SVG file used as an image takes its size from its `width` and `height`, not from its `viewBox`.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
