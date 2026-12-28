@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `margin: auto` centers a block-level `img` or `svg`, and a block-level `svg` keeps its left margin.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
