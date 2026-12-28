@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `initial`, `unset` and `revert` on `top`, `right`, `bottom`, `left` and `inset` mean `auto`, not 0.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
