@@ -537,7 +537,7 @@ func (e *engine) flexAspectContentWidth(node *html.Node, style *ResolvedStyle, c
 		}
 	}
 
-	for _, child := range node.Children {
+	for _, child := range e.boxChildren(node) {
 		if child.Type != html.ElementNode {
 			continue
 		}
@@ -1396,7 +1396,7 @@ func (e *engine) isFlexItemNode(node *html.Node) bool {
 		return false
 	}
 
-	parentStyle := e.stylePtr(node.Parent)
+	parentStyle := e.stylePtr(e.boxParent(node))
 	if parentStyle == nil {
 		return false
 	}
@@ -2086,7 +2086,7 @@ func (e *engine) minIntrinsicDescendantHeightSavings(node *html.Node) float64 {
 	}
 
 	total := 0.0
-	for _, child := range node.Children {
+	for _, child := range e.boxChildren(node) {
 		if child.Type != html.ElementNode {
 			continue
 		}

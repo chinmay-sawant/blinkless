@@ -203,6 +203,7 @@ func bidiScopeReverses(sty *ResolvedStyle, items []inlineItem, start int) bool {
 
 func (e *engine) collectInlineNode(node *html.Node, out *[]inlineItem) {
 	sty := e.stylePtr(node)
+	start := len(*out)
 
 	switch node.Type {
 	case html.TextNode:
@@ -211,6 +212,10 @@ func (e *engine) collectInlineNode(node *html.Node, out *[]inlineItem) {
 		e.collectInlineElement(node, sty, out)
 	case html.CommentNode, html.DoctypeNode, html.NodeUnknown:
 		return
+	}
+
+	if len(e.contentsKids) > 0 {
+		e.linkBoxlessItems(node, (*out)[start:])
 	}
 }
 
@@ -230,7 +235,7 @@ type inlineTextCtx struct {
 func (e *engine) resolveInlineTextCtx(node *html.Node) inlineTextCtx {
 	var ctx inlineTextCtx
 
-	parent := node.Parent
+	parent := e.boxParent(node)
 	if parent == nil || parent.Type != html.ElementNode {
 		return ctx
 	}
@@ -240,8 +245,8 @@ func (e *engine) resolveInlineTextCtx(node *html.Node) inlineTextCtx {
 	ctx.vertical = isVerticalWritingMode(ctx.parentStyle.positioning().WritingMode)
 
 	var container *html.Node
-	if parent.Parent != nil && parent.Parent.Type == html.ElementNode {
-		container = parent.Parent
+	if up := e.boxParent(parent); up != nil && up.Type == html.ElementNode {
+		container = up
 		ctx.containerStyle = e.stylePtr(container)
 	}
 

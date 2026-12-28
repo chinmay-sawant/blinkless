@@ -21,7 +21,7 @@ func (e *engine) inlineRunEdges(parent *box, run []*html.Node) runEdges {
 		return runEdges{}
 	}
 
-	children := parent.node.Children
+	children := e.boxChildren(parent.node)
 	first := slices.Index(children, run[0])
 	last := slices.Index(children, run[len(run)-1])
 
@@ -52,18 +52,20 @@ func (e *engine) lineTrimFlags(block *ResolvedStyle, firstLine, lastLine bool) (
 // start or end edge: node is the first or last content at every level up to
 // that ancestor, with no padding or border between, as in Chrome.
 func (e *engine) ancestorTrims(node *html.Node, start bool) bool {
-	for ; node.Parent != nil && e.passesTextBoxTrim(node, start); node = node.Parent {
-		siblings := node.Parent.Children
+	for parent := e.boxParent(node); parent != nil && e.passesTextBoxTrim(node, start); parent = e.boxParent(node) {
+		siblings := e.boxChildren(parent)
 		at := slices.Index(siblings, node)
 
 		if at < 0 || e.hasContentBeside(siblings, at, start) {
 			return false
 		}
 
-		trimStart, trimEnd := textBoxTrimFlags(e.stylePtr(node.Parent), start, !start)
+		trimStart, trimEnd := textBoxTrimFlags(e.stylePtr(parent), start, !start)
 		if trimStart || trimEnd {
 			return true
 		}
+
+		node = parent
 	}
 
 	return false

@@ -56,7 +56,7 @@ func (e *engine) hasHardBreak(nodes []*html.Node, sty *ResolvedStyle) bool {
 			continue
 		}
 
-		if node.Name == "br" || e.hasHardBreak(node.Children, e.stylePtr(node)) {
+		if node.Name == "br" || e.hasHardBreak(e.boxChildren(node), e.stylePtr(node)) {
 			return true
 		}
 	}

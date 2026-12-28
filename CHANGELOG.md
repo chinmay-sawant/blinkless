@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- `display: contents`. The element has no box, and its children and generated content take part in the layout of the parent, in block, inline, flex, grid, table and multi-column layout.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

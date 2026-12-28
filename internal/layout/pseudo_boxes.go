@@ -22,7 +22,7 @@ const (
 // generated boxes of its ::before and ::after, with stray table cells inside
 // their anonymous table.
 func (e *engine) kids(node *html.Node) []*html.Node {
-	return e.withFootnoteMarker(node, e.withPseudoBoxes(node, node.Children))
+	return e.withFootnoteMarker(node, e.withPseudoBoxes(node, e.boxChildren(node)))
 }
 
 // withPseudoBoxes wraps children with the pseudo-element boxes of host.
@@ -154,7 +154,12 @@ func (e *engine) newPseudoBox(host *html.Node, pseudoEl string) *html.Node {
 	}
 
 	used := *style
-	blockifyPseudo(&used, hostStyle)
+	container := hostStyle
+	if hostStyle.Display == displayContents {
+		container = e.stylePtr(e.boxParent(host))
+	}
+
+	blockifyPseudo(&used, container)
 
 	name := pseudoBoxBeforeName
 	if pseudoEl == pseudoAfter {
@@ -173,7 +178,7 @@ func (e *engine) newPseudoBox(host *html.Node, pseudoEl string) *html.Node {
 	}
 
 	// A cell outside a row has the anonymous table's margins: none.
-	if used.Display == displayTableCell && hostStyle.Display != displayTableRow && !outOfFlowStyle(&used) {
+	if used.Display == displayTableCell && container.Display != displayTableRow && !outOfFlowStyle(&used) {
 		used.MarginTop, used.MarginRight, used.MarginBottom, used.MarginLeft = 0, 0, 0, 0
 	}
 
