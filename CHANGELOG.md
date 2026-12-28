@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Bare text in a flex container no longer repeats the container's shadow, gradient, outline, opacity, filter or mask.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
