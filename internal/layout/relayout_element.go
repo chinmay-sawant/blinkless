@@ -523,6 +523,10 @@ func applyOverrides(
 			return err
 		}
 
+		if styleCtx != nil {
+			value = usedViewportUnits(prop, value, styleCtx.viewportW, styleCtx.viewportH)
+		}
+
 		if prop == fontSizeProperty {
 			fontSizes = append(fontSizes, value)
 

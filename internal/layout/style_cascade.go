@@ -1832,6 +1832,8 @@ func engineSupportsPropertyUncached(prop, value string) bool {
 		effectiveValue = remapWebkitValue(prop, value)
 	}
 
+	effectiveValue = usedViewportUnits(effectiveProp, effectiveValue, probeViewportWidth, probeViewportWidth)
+
 	var scratch ResolvedStyle
 
 	scratchCtx := styleContext{}

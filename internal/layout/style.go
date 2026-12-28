@@ -874,6 +874,7 @@ func applyRawToUsed(
 
 	sty.CustomProps = mergeCustomProps(parentProps, raw, registered)
 	raw = resolveRawVars(raw, sty.CustomProps)
+	resolveRawViewportUnits(raw, ctx)
 	settleListStyle(raw)
 
 	parentSize := sty.FontSize

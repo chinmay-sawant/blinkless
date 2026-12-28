@@ -879,12 +879,12 @@ container.go:103), `lengthBox` `style_values.go:734` (width/height/min/max),
 | `em` | Implemented | relative to element font-size (font-size, margins, lengths) |
 | `rem` | Implemented | 16 px reference (`internal/css/container.go:102,127`; layout margin path at `style_values.go:903`) |
 | `%` | Implemented | containing block for box/margins; parent font-size for `font-size` |
-| `vw`, `vh` | Partial | resolved from the containing block in box, margin, and padding lengths (`lengthBoxFromUnit`, `style_values.go:767-770`; `marginLenFromUnit`, `style_values.go:901-902`); not resolved for `font-size` |
-| `dvh`, `svh`, `lvh` | Partial | viewport-height variants in box lengths (`viewportHeightUnitPt`, `style_values.go:789-802`) |
+| `vw`, `vh` | Implemented | the layout viewport, in every length and inside math functions (`viewportUnitsToPx`, `viewport_units.go`). Test `TestViewportUnitsInEveryLength` |
+| `svw`, `svh`, `lvw`, `lvh`, `dvw`, `dvh` | Implemented | same as `vw` and `vh`: the viewport has one size |
 | `ex` | Partial | Resolved as 0.5em (`internal/css/container.go:126-129`, `exChToEmFactor` at `container.go:103`). Not font-metric x-height. |
 | `ch` | Partial | Resolved as 0.5em (`chLengthPt`, `style_ch.go:26-28`), the same fallback `css.LengthToPt` uses. Not the font's digit-zero advance. |
 | `calc()`, `min()`, `max()`, `clamp()` | Partial | Evaluated by `css.EvalMath` (`internal/css/math_expr.go:29`) from `calcLength` (`style_values.go:914`, call at `:929`): `+ - * /`, parentheses, comma arguments, nesting, and mixed units. Other functions stay invalid so a fallback can win. Test `TestMathLengthMinMaxClamp`. |
-| `vmin`, `vmax` | Partial | Layout `vminVmaxPt` (`style_values.go:693`) on box and margin lengths (`style_properties.go:598,651`). `css.ParseLength` rejects them; used values are parsed in layout. Test `TestVminVmax`. |
+| `vmin`, `vmax` | Implemented | same path as `vw` and `vh`, also with the `sv`, `lv` and `dv` prefixes. Test `TestVminVmax` |
 | `dpi`-style | Not implemented | rejected at parse |
 
 ## 4. Supported selector syntax (cascade)
