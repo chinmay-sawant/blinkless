@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Media and container size queries accept lengths written with `calc()`, `min()`, `max()` and `clamp()`.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
