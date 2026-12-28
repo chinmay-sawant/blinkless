@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Rules inside `@layer` beat the browser defaults, so a reset in a layer takes effect.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
