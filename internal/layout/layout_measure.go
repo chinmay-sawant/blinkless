@@ -649,6 +649,9 @@ func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS *ResolvedStyle
 
 		if child.Type == html.ElementNode {
 			childStyle = m.engine.stylePtr(child)
+			if isOutOfFlowNode(child, childStyle) {
+				continue // it takes no room in its parent
+			}
 		}
 
 		m.walk(child, childStyle, childNowrap || childStyle.WhiteSpace == cssWhiteSpaceNowrap ||

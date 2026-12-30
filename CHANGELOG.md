@@ -21,6 +21,7 @@ and are not listed here.
 - Text beside a float ends at that float, also when a later float of the same side sits below it.
 - Media and container size queries accept lengths written with `calc()`, `min()`, `max()` and `clamp()`.
 - `url()` addresses written with CSS escapes, such as `\"` in an inline SVG, are read.
+- Boxes, flex items and table columns sized by their content no longer make room for absolutely positioned descendants.
 
 ## 0.2.4 (2026-12-27)
 

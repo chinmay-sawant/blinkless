@@ -39,7 +39,7 @@ func (e *engine) measureFlexItemMaxContent(node *html.Node, style *ResolvedStyle
 		}
 
 		childStyle := e.stylePtr(child)
-		if childStyle.Display == cssDisplayNone {
+		if childStyle.Display == cssDisplayNone || isOutOfFlowNode(child, childStyle) {
 			continue
 		}
 

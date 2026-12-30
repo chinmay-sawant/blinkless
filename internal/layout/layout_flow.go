@@ -1699,11 +1699,30 @@ func (e *engine) floatIntrinsicAvail(node *html.Node, style *ResolvedStyle, avai
 			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
 	}
 
-	if intr > 0 && intr < avail {
+	if intr < avail && (intr > 0 || e.onlyOutOfFlow(node)) {
 		return intr
 	}
 
 	return avail
+}
+
+// onlyOutOfFlow reports an element whose content, and there is some, takes no
+// room in it.
+func (e *engine) onlyOutOfFlow(node *html.Node) bool {
+	found := false
+
+	for _, child := range e.kids(node) {
+		style := e.stylePtr(child)
+
+		switch {
+		case isOutOfFlowNode(child, style):
+			found = true
+		case !isSkippableFlowNode(child, style):
+			return false
+		}
+	}
+
+	return found
 }
 
 // floatsPackRoom is the horizontal room left beside existing floats for a
