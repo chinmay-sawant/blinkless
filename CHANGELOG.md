@@ -48,6 +48,7 @@ and are not listed here.
 - `auto` grid columns take the width of their content before free space is shared, and stay that wide when `justify-content` places the rest.
 - Boxes sized by their content are as wide as all the columns of a grid inside, not as its widest item.
 - The margins of images, SVGs and checkboxes count in the width of boxes sized by their content.
+- A flex row aligns and stretches its items in the height that `min-height` gives it.
 
 ## 0.2.4 (2026-12-27)
 
