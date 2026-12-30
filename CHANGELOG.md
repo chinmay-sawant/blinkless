@@ -19,6 +19,7 @@ and are not listed here.
 - Bare text in a flex container no longer repeats the container's shadow, gradient, outline, opacity, filter or mask.
 - Logical and physical `margin`, `padding` and inset sides compete by cascade order instead of the physical one always winning.
 - A math function that gives a negative padding clamps to zero, and a plain negative padding is dropped.
+- `color-scheme: light dark` paints the light scheme, the preference `prefers-color-scheme` reports, instead of the dark one.
 
 ## 0.2.4 (2026-12-27)
 
