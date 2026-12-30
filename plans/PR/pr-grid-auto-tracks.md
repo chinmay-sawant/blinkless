@@ -8,7 +8,7 @@
 
 A common button is a centred grid of `min-content minmax(0, auto) min-content` for icon, label and arrow. The free space went to the three columns alike, so the label ran over the arrow and the icon stood apart from it.
 
-The cause: `distributeAutoGridTracks` (`internal/layout/grid_tracks.go:688` on master) gives an equal share to `auto`, `min-content` and `max-content` columns, starting from the minimum. CSS Grid 1 grows columns to their limit first (11.6) and stretches only `auto` ones, and only for `justify-content: normal` or `stretch` (11.8).
+The cause: `distributeAutoGridTracks` (`internal/layout/grid_tracks.go:688` on master) gives an equal share to `auto`, `min-content` and `max-content` columns, starting from the minimum. What the last two cannot take is lost. CSS Grid 1 grows columns to their limit first (11.6) and stretches only `auto` ones, and only for `justify-content: normal` or `stretch` (11.8).
 
 Example:
 
@@ -25,12 +25,12 @@ Example:
 
 ### Fix
 
-- `internal/layout/grid_tracks.go`: `resolveGridColumnSizes` caps `auto` columns at their max-content width, then shares what is left between them.
+- `internal/layout/grid_tracks.go`: `resolveGridColumnSizes` caps `auto` columns at their max-content width, then shares what is left between them. `growSpannedColumns` makes room for the items over several columns.
 - `internal/layout/grid.go`: columns go through it. Rows do not change.
 
 ### Tests
 
-- `internal/layout/grid_auto_columns_test.go`: twelve lists of columns with and without `justify-content`.
+- `internal/layout/grid_auto_columns_test.go`: twelve lists of columns with and without `justify-content`, and items over several columns.
 
 The new tests fail on `master` and pass with the fix.
 
@@ -42,7 +42,7 @@ The new tests fail on `master` and pass with the fix.
 |------|--------|
 | **Performance** | Not benchmarked. Columns with an `auto` maximum and a fixed minimum are now measured, which they were not. |
 | **Memory** | None |
-| **Behavior / correctness** | `min-content` and `max-content` columns no longer stretch. `auto` columns of different content are no longer equally wide when there is room, and do not stretch when `justify-content` is set. |
+| **Behavior / correctness** | `auto` columns get the whole free space, also beside `min-content` and `max-content` columns, whose share of it was lost. `auto` columns of different content are no longer equally wide when there is room, and do not stretch when `justify-content` is set. |
 | **API / CLI** | None |
 | **Dependencies** | None |
 | **Binary size / build time** | None |
@@ -121,8 +121,8 @@ The drawing-list tests (`make golden`) pass unchanged.
 
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
-| `.go` | 3 | 98 | 2 |
+| `.go` | 3 | 183 | 2 |
 | `.md` | 2 | 131 | 0 |
-| **Total** | **5** | **229** | **2** |
+| **Total** | **5** | **314** | **2** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
