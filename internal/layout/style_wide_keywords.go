@@ -42,6 +42,11 @@ func settleWideKeywords(wins map[string]cascadeWin, node *html.Node) {
 					wins[prop] = cascadeWin{value: d.Value, order: cascadeUAOrder}
 				}
 			}
+
+			// The hidden attribute and a closed dialog are user-agent rules too.
+			if prop == "display" && uaHidden(node) {
+				wins[prop] = cascadeWin{value: cssDisplayNone, order: cascadeUAOrder}
+			}
 		}
 	}
 }
