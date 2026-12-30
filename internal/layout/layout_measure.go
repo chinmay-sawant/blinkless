@@ -307,10 +307,35 @@ func (m *cellMeasure) measureText(text string, cstate *ResolvedStyle, nowrap boo
 		return
 	}
 
+	// nowrap keeps the text on one line, but its white space collapses as usual.
+	trailing := 0.0
+
+	if cstate.WhiteSpace == cssWhiteSpaceNowrap {
+		if !hasNonHTMLSpace(text) {
+			if text != "" && m.lineW > 0 {
+				m.space = eng.measureTextFace(" ", cstate)
+			}
+
+			return
+		}
+
+		if isHTMLSpace(text[len(text)-1]) {
+			trailing = eng.measureTextFace(" ", cstate)
+		}
+
+		if m.lineW > 0 && isHTMLSpace(text[0]) {
+			m.space = max(m.space, eng.measureTextFace(" ", cstate))
+		}
+
+		text = strings.Join(strings.FieldsFunc(text, func(char rune) bool {
+			return strings.ContainsRune(" \t\n\r\f", char)
+		}), " ")
+	}
+
 	full := eng.measureTextFace(transformInlineText(text, cstate.inlineText().TextTransform), cstate) +
 		inlineMeasurementChromeWidth(eng, cstate)
 	m.lineW += full + m.space
-	m.space = 0
+	m.space = trailing
 	m.noteWord(eng.minContentWidth(text, cstate, full))
 
 	if hasNonHTMLSpace(text) {

@@ -22,6 +22,7 @@ and are not listed here.
 - Media and container size queries accept lengths written with `calc()`, `min()`, `max()` and `clamp()`.
 - `url()` addresses written with CSS escapes, such as `\"` in an inline SVG, are read.
 - Boxes, flex items and table columns sized by their content no longer make room for absolutely positioned descendants.
+- Boxes sized by content with `white-space: nowrap` no longer count collapsed spaces and line breaks.
 
 ## 0.2.4 (2026-12-27)
 
