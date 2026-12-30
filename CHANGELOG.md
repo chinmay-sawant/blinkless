@@ -12,6 +12,7 @@ and are not listed here.
 ### Fixed
 - Viewport units (`vw`, `vh`, `vmin`, `vmax` and their `sv`, `lv` and `dv` forms) work in every length, and `vh` inside `calc()` always measures the height of the viewport.
 - `margin: auto` centers a block-level `img` or `svg`, and a block-level `svg` keeps its left margin.
+- An SVG file used as an image takes its size from its `width` and `height`, not from its `viewBox`.
 
 ## 0.2.4 (2026-12-27)
 

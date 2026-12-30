@@ -174,7 +174,7 @@ func objectFitImagePaint(
 		int(math.Round((vy1-fitY)*float64(ref.h)/fitH)),
 	)
 
-	cropped, cw, ch, ok := cropImageRect(data, src)
+	cropped, cw, ch, ok := cropImageRect(data, ref.pixelRect(src))
 	if !ok {
 		return data, ref.w, ref.h, fitX, fitY, fitW, fitH, false
 	}
