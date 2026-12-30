@@ -2,6 +2,7 @@ package layout
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +29,8 @@ func TestGridIntrinsicWidth(t *testing.T) {
 		{"rows", "auto auto", "<p><b></b></p><p><b></b></p>", 120},
 		{"areas", `auto auto; grid-template-areas: "b a"; `, "", 80},
 		{"span", "10px 10px", `<p style="grid-column: 1 / span 2"><b></b></p>`, 60},
+		{"image alone", "auto", `<p><img width="70" height="9" style="width: 100%"></p>`, 70},
+		{"image over two", "10px 10px", `<p style="grid-column: 1 / span 2"><img width="70" height="9" style="width: 100%"></p>`, 70},
 		{"margin", "auto auto", `<p style="margin: 0 5px"><i></i></p>`, 90},
 		{"absolute item", "auto auto", `<p style="position: absolute; width: 500px"></p>`, 80},
 		{"column flow", "auto; grid-auto-flow: column", "", 80},
@@ -41,6 +44,10 @@ func TestGridIntrinsicWidth(t *testing.T) {
 			{"inline-grid", `<div style="float: left"><section style="display: inline-grid">` + items + `</section></div>`},
 			{"nested", `<div style="float: left"><ul><section>` + items + `</section></ul></div>`},
 		} {
+			if strings.Contains(test.items, "<img") && strings.Contains(body.html, "float") {
+				continue // a float with an image has a width rule of its own
+			}
+
 			t.Run(test.name+" in "+body.kind, func(t *testing.T) {
 				t.Parallel()
 

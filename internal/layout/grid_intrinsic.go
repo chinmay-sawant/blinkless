@@ -130,6 +130,12 @@ func gridIntrinsicSide(eng *engine, size gridTrackSize, content trackIntrinsic, 
 // widenSpannedColumns makes room for the items that lie across several columns,
 // in the last of them: the total is what matters here.
 func (e *engine) widenSpannedColumns(placed []gridCell, mins, maxs []float64, gap float64) {
+	// A percentage width counts as auto here, as in measureTrackIntrinsicsPlaced.
+	wasIndefinite := e.imgCBIndefinite
+	e.imgCBIndefinite = true
+
+	defer func() { e.imgCBIndefinite = wasIndefinite }()
+
 	for _, cell := range placed {
 		last := cell.col + cell.colSpan - 1
 		if cell.n == nil || cell.colSpan < 2 || cell.col < 0 || last >= len(mins) {
