@@ -52,6 +52,7 @@ and are not listed here.
 - `inline-flex` and `inline-grid` boxes line up with the text beside them by the baseline of their first item.
 - Floats and positioned boxes that hold an image are as wide as all their content, not as the image.
 - An `li` whose `display` is not `list-item` no longer has a marker.
+- An `[id]` selector in a style sheet no longer turns off the sharing of matched rules between elements.
 
 ## 0.2.4 (2026-12-27)
 
