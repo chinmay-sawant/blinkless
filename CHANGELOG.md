@@ -13,6 +13,7 @@ and are not listed here.
 - Escapes in selectors are decoded, so class names such as `md:flex` and `w-1/2` match. An escaped quote no longer loses the whole style sheet.
 - Rules inside `@layer` beat the browser defaults, so a reset in a layer takes effect.
 - `currentColor` in the paint attributes of an inline SVG is the element's color instead of black.
+- Elements with the `hidden` attribute and dialogs without `open` are not displayed, and an open `dialog` is a block.
 
 ## 0.2.4 (2026-12-27)
 
