@@ -49,6 +49,7 @@ and are not listed here.
 - Boxes sized by their content are as wide as all the columns of a grid inside, not as its widest item.
 - The margins of images, SVGs and checkboxes count in the width of boxes sized by their content.
 - A flex row aligns and stretches its items in the height that `min-height` gives it.
+- `inline-flex` and `inline-grid` boxes line up with the text beside them by the baseline of their first item.
 
 ## 0.2.4 (2026-12-27)
 
