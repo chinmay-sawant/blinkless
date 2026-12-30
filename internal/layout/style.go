@@ -971,6 +971,8 @@ func resolveElementStyleWithHitsInline(
 	}
 
 	settleDisplayContents(node, sty)
+
+	sty.Display = controlDisplay(node, sty.Display)
 }
 
 // hasExplicitLineHeight reports whether a declaration sets line-height either
