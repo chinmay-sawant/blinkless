@@ -679,13 +679,52 @@ func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS *ResolvedStyle
 			}
 		}
 
+		before := m.lineW
 		m.walk(child, childStyle, childNowrap || childStyle.WhiteSpace == cssWhiteSpaceNowrap ||
 			childStyle.WhiteSpace == cssWhiteSpacePre)
+
+		if child.Type == html.ElementNode && !isOutOfFlowNode(child, childStyle) {
+			m.applyMinWidth(childStyle, before)
+		}
 	}
 
 	if blockish {
 		m.flushLine()
 	}
+}
+
+// applyMinWidth widens the element just walked to its min-width. before is the
+// width of the line when it started.
+func (m *cellMeasure) applyMinWidth(style *ResolvedStyle, before float64) {
+	if style.Display == cssDisplayInline || style.Display == cssDisplayNone {
+		return
+	}
+
+	width := m.engine.flexSpecifiedMinWidth(style, -1)
+	if width <= 0 {
+		return
+	}
+
+	width += m.engine.scalePt(style.MarginLeft) + m.engine.scalePt(style.MarginRight)
+	m.noteWord(width)
+
+	if isCellBlockish(style.Display) {
+		m.maxW = max(m.maxW, width+m.indent)
+
+		return
+	}
+
+	// Blocks inside have ended the line it started on.
+	if m.lineW < before {
+		before = 0
+	}
+
+	if m.lineW < before+width {
+		m.lineW = before + width
+	}
+
+	m.lineOnlyNowrap = false
+	m.lineHasInk = true
 }
 
 // wordBreakPolicy is the single table for "how may a token split?" —

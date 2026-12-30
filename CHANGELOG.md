@@ -23,6 +23,7 @@ and are not listed here.
 - `url()` addresses written with CSS escapes, such as `\"` in an inline SVG, are read.
 - Boxes, flex items and table columns sized by their content no longer make room for absolutely positioned descendants.
 - Boxes sized by content with `white-space: nowrap` no longer count collapsed spaces and line breaks.
+- Boxes sized by their content make room for the `min-width` of the boxes inside.
 
 ## 0.2.4 (2026-12-27)
 
