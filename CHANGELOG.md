@@ -18,6 +18,7 @@ and are not listed here.
 - A `box-shadow` layer with a fully transparent color paints nothing instead of opaque black.
 - Bare text in a flex container no longer repeats the container's shadow, gradient, outline, opacity, filter or mask.
 - Logical and physical `margin`, `padding` and inset sides compete by cascade order instead of the physical one always winning.
+- A math function that gives a negative padding clamps to zero, and a plain negative padding is dropped.
 
 ## 0.2.4 (2026-12-27)
 
