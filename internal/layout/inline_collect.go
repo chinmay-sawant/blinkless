@@ -986,8 +986,14 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty *ResolvedStyle, cbW floa
 	// adding the chrome again makes inline-block pills grow by a second set of
 	// padding/border widths and leaves misleading empty space on the right.
 	// An empty box measures 0 and stays 0 wide, matching Chrome.
-	intr := e.measureCellContent(nodeN, sty) +
-		e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
+	intr := e.measureCellContent(nodeN, sty)
+	if sty.Display == displayInlineFlex {
+		// The items of a row are side by side, with gaps and without the white
+		// space between them.
+		intr = e.flexIntrinsicWidth(nodeN, sty, false)
+	}
+
+	intr += e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 
 	return intr
 }

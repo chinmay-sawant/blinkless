@@ -470,7 +470,8 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 
 		return
 	}
-	if nodeN != m.root && !blockish && childCS.Display == cssDisplayInline {
+	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline ||
+		childCS.Display == displayInlineFlex) {
 		// Horizontal margins, padding and borders of an inline element add to
 		// the line it sits on, so a shrink-to-fit parent is wide enough.
 		eng := m.engine

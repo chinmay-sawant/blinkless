@@ -296,12 +296,48 @@ func resolveRawVars(raw map[string]string, customProps map[string]string) map[st
 			continue
 		}
 
-		if containsVarFunc(val) {
-			raw[prop] = css.ResolveVars(val, lookup)
+		if !containsVarFunc(val) {
+			continue
 		}
+
+		resolved := css.ResolveVars(val, lookup)
+		if whole, ok := strings.CutPrefix(resolved, boxShorthandDeferredPrefix); ok {
+			resolved = boxShorthandSide(prop, whole)
+		}
+
+		if resolved == "" && strings.HasPrefix(val, boxShorthandDeferredPrefix) {
+			delete(raw, prop)
+
+			continue
+		}
+
+		raw[prop] = resolved
 	}
 
 	return raw
+}
+
+// boxShorthandDeferredPrefix marks a side longhand that holds the whole value
+// of its shorthand until var() is substituted.
+const boxShorthandDeferredPrefix = "\x00box:"
+
+// boxShorthandSide returns the part of a margin, padding, inset, border-width,
+// border-style or border-color value that belongs to the longhand prop, or ""
+// when the value does not have one to four parts.
+func boxShorthandSide(prop, whole string) string {
+	// Any of these shorthands splits the same way.
+	sides, ok := expandBoxShorthand(paddingProperty, whole)
+	if !ok {
+		return ""
+	}
+
+	for idx, side := range boxShorthandLonghands(insetKeyword) {
+		if strings.Contains(prop, side) {
+			return sides[idx]
+		}
+	}
+
+	return ""
 }
 
 // containsVarFunc reports whether s has a CSS var( function (ASCII, case-insensitive)
@@ -714,6 +750,13 @@ func applyCascadeDeclarationWithLosers(
 	}
 
 	values, ok := expandBoxShorthand(prop, value)
+	if longhands := boxShorthandLonghands(prop); longhands[0] != "" && prop != borderProperty && containsVarFunc(value) {
+		// A var() can stand for several sides, so each longhand takes the whole
+		// value and picks its own part after substitution (resolveRawVars).
+		whole := boxShorthandDeferredPrefix + value
+		values, ok = [4]string{whole, whole, whole, whole}, true
+	}
+
 	if !ok {
 		applyCascadeWinWithLosers(wins, losers, prop, value, ids, classes, types, order, layer, important)
 

@@ -41,6 +41,10 @@ and are not listed here.
 - Boxes, flex items and table columns sized by their content no longer make room for absolutely positioned descendants.
 - Boxes sized by content with `white-space: nowrap` no longer count collapsed spaces and line breaks.
 - Boxes sized by their content make room for the `min-width` of the boxes inside.
+- `inline-flex` boxes are as wide as their items and the gaps between them.
+- `initial`, `unset` and `revert` on `top`, `right`, `bottom`, `left` and `inset` mean `auto`, not 0.
+- `position: fixed` boxes without offsets stay where they would be in the flow, not in the corner of the viewport.
+- A `var()` in `margin`, `padding`, `inset`, `border-width`, `border-style` or `border-color` can stand for several sides.
 
 ## 0.2.4 (2026-12-27)
 
