@@ -59,6 +59,16 @@ func (e *engine) measureCellMinMax(node *html.Node, style *ResolvedStyle) (float
 		return width, width
 	}
 
+	if measuresAsGrid(style) {
+		if minW, maxW, ok := e.gridIntrinsicWidth(node, style); ok {
+			if minIntrinsicZeroesContent(style) {
+				minW = style.horizontalChrome(e)
+			}
+
+			return minW, max(minW, maxW)
+		}
+	}
+
 	cellMeas := &cellMeasure{
 		engine: e,
 		em:     style.FontSize,
@@ -480,6 +490,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
 		m.lineW += eng.scalePt(childCS.MarginRight) + eng.scalePt(childCS.PaddingRight) +
 			eng.scalePt(childCS.borders().BorderRight.Width)
+
+		return
+	}
+
+	if nodeN != m.root && measuresAsGrid(childCS) {
+		m.measureGrid(nodeN, childCS, blockish)
 
 		return
 	}

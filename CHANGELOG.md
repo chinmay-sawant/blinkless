@@ -46,6 +46,7 @@ and are not listed here.
 - `position: fixed` boxes without offsets stay where they would be in the flow, not in the corner of the viewport.
 - A `var()` in `margin`, `padding`, `inset`, `border-width`, `border-style` or `border-color` can stand for several sides.
 - `auto` grid columns take the width of their content before free space is shared, and stay that wide when `justify-content` places the rest.
+- Boxes sized by their content are as wide as all the columns of a grid inside, not as its widest item.
 
 ## 0.2.4 (2026-12-27)
 
