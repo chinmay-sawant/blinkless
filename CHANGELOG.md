@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Pages with `@container` rules reuse matched rules and styles in the passes that follow the first.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

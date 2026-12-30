@@ -434,8 +434,6 @@ func resolveStylesCtxCount(root *html.Node, ctx *styleContext) (map[*html.Node]*
 	out := make(map[*html.Node]*ResolvedStyle, nodeCount)
 	store := styleStore{}
 
-	// Container re-cascade passes measure their gates, so only the first,
-	// container-free pass shares records across layouts.
 	if set := ctx.sharedStyles(); set != nil {
 		store.shared = set
 		ctx.memo.shared = set

@@ -20,9 +20,6 @@ import (
 // reuses the cached record, and the resolved styles stay reachable in sc.memo
 // for subtreeStyles.
 //
-// A container pass (sc.containers set) resolves the subtree without the memo:
-// a @container gate outcome is measured, not static, so it is never cached.
-//
 // A nil ctx means no cancellation: the walk then runs to the end.
 func resolveStylesForSubtree(
 	ctx context.Context,

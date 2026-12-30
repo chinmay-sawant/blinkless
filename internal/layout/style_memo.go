@@ -32,13 +32,11 @@ import (
 // it field by field on later lookups, so different declaration shapes that
 // land in one map cell cannot share a record.
 //
-// The memo never crosses a resolution pass: it lives in styleContext, and
-// container re-cascade passes (ctx.containers non-nil) do not use it because
-// their gate outcomes are measured, not static.
+// Container re-cascade passes (ctx.containers non-nil) use it too. The size of a
+// container only decides which rules match, and the key holds those.
 type styleResolutionMemo struct {
 	entries map[styleMemoKey][]*styleMemoEntry
-	// disabled is the differential-test switch; container passes also skip
-	// the memo without setting it.
+	// disabled is the differential-test switch.
 	disabled bool
 	// shared, when set, replaces entries: the memo then lives across layouts.
 	shared *sharedStyleSet
@@ -128,7 +126,7 @@ func ruleHitsEqual(left, right []ruleHit) bool {
 func resolveElementStyleMemo(
 	node *html.Node, ctx *styleContext, parent *ResolvedStyle, store *styleStore,
 ) *ResolvedStyle {
-	if ctx == nil || ctx.containers != nil || node.Name == "html" || node.Name == htmlInput || !ctx.memo.usable(parent) {
+	if ctx == nil || node.Name == "html" || node.Name == htmlInput || !ctx.memo.usable(parent) {
 		resolveElementStyle(node, ctx, parent, &store.candidate)
 
 		return store.append(store.candidate)
