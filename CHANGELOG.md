@@ -16,6 +16,7 @@ and are not listed here.
 - Elements with the `hidden` attribute and dialogs without `open` are not displayed, and an open `dialog` is a block.
 - The `background` shorthand resets the longhands it does not name, so `background: none` clears an earlier `background-color`. Values without a color or image, such as `background: 0 0`, are accepted.
 - A `box-shadow` layer with a fully transparent color paints nothing instead of opaque black.
+- Bare text in a flex container no longer repeats the container's shadow, gradient, outline, opacity, filter or mask.
 
 ## 0.2.4 (2026-12-27)
 
