@@ -1675,7 +1675,7 @@ func (e *engine) floatIntrinsicAvail(node *html.Node, style *ResolvedStyle, avai
 			e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
 			e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width) +
 			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
-	} else if imgW := e.measureLargestImageWidth(node); imgW > 0 {
+	} else if imgW := e.captionedImageWidth(node); imgW > 0 {
 		// Wiki thumbs: size the float to the image, not the unwrapped
 		// figcaption max-content (which letterboxed images in a wide frame).
 		intr = imgW +

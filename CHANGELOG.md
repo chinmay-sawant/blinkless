@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Floats and positioned boxes that hold an image are as wide as all their content, not as the image.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

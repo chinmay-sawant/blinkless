@@ -926,6 +926,32 @@ func (e *engine) measureImageWidth(n *html.Node, st ResolvedStyle) float64 {
 	return e.usedImageSize(n, st, e.resolveImageWith(n.Attribute("src"), st.content().LinkParameters)).w
 }
 
+// captionedImageWidth returns the width of the widest image of an element that
+// also has a figcaption. The caption wraps under the picture instead of
+// widening the box. Without a caption an image is content like any other.
+func (e *engine) captionedImageWidth(node *html.Node) float64 {
+	if !hasDescendant(node, "figcaption") {
+		return 0
+	}
+
+	return e.measureLargestImageWidth(node)
+}
+
+// hasDescendant reports whether node holds an element with the tag name.
+func hasDescendant(node *html.Node, name string) bool {
+	if node == nil {
+		return false
+	}
+
+	for _, child := range node.Children {
+		if child.Type == html.ElementNode && child.Name == name || hasDescendant(child, name) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // measureLargestImageWidth walks n for the widest descendant <img>.
 func (e *engine) measureLargestImageWidth(node *html.Node) float64 {
 	if node == nil {
