@@ -969,6 +969,8 @@ func resolveElementStyleWithHitsInline(
 	if sty.Float != cssDisplayNone {
 		sty.Display = blockifyDisplayForFloat(sty.Display)
 	}
+
+	settleDisplayContents(node, sty)
 }
 
 // hasExplicitLineHeight reports whether a declaration sets line-height either

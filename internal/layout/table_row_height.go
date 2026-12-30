@@ -38,7 +38,7 @@ func (e *engine) rowNode(row []*html.Node) *html.Node {
 		return row[0]
 	}
 
-	if tr := row[0].Parent; tr != nil && e.stylePtr(tr).Display == displayTableRow {
+	if tr := e.boxParent(row[0]); tr != nil && e.stylePtr(tr).Display == displayTableRow {
 		return tr
 	}
 

@@ -69,6 +69,12 @@ func (e *engine) singleTextRunItem(boxNode *box, nodes []*html.Node) (inlineItem
 
 	e.applySingleTextRunElement(&item, element)
 
+	if len(e.contentsKids) > 0 {
+		items := [1]inlineItem{item}
+		e.linkBoxlessItems(textNode, items[:])
+		item = items[0]
+	}
+
 	return item, true
 }
 

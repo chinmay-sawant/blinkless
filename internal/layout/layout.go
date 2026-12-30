@@ -869,8 +869,8 @@ type engine struct {
 	// selector match runs several times per element per run although the
 	// cascade is fixed for the run.
 	pseudoContentCache map[pseudoContentKey]pseudoContentEntry
-	// pseudoBoxes memoizes the generated box of each pseudo-element.
-	pseudoBoxes map[pseudoContentKey]*html.Node
+	// boxTreeCache holds what the box tree has and the DOM has not.
+	boxTreeCache
 	// counterCache memoizes the list item numbers, and the counter/quote
 	// environment per (target element, pseudo-element), for one Layout run.
 	// Resolving a counter() walks the document from the root, so without
@@ -1080,7 +1080,7 @@ func (e *engine) releaseScratch() {
 	e.blockIntrinsicDeltas = nil
 	e.blockIntrinsicDeltaOrder = nil
 	e.pseudoContentCache = nil
-	e.pseudoBoxes = nil
+	e.boxTreeCache = boxTreeCache{}
 	e.counterCache = counterCaches{}
 	e.svgInlineCache = nil
 	e.containers = nil
@@ -2104,7 +2104,7 @@ func (e *engine) buildBlock(node *html.Node, style *ResolvedStyle, availW, posX,
 	enclose := e.pushBFCFloatsForcePtr(style, contentX, contentW, e.isFlexItemNode(node))
 	widget := node.Name == htmlMeter || node.Name == "progress"
 	chkWidget := isInputCheckbox(node)
-	children := blockFlowChildren(node, widget || chkWidget)
+	children := e.blockFlowChildren(node, widget || chkWidget)
 	children = e.withFootnoteMarker(node, e.withPseudoBoxes(node, children))
 
 	if chkWidget {
@@ -2186,8 +2186,8 @@ func closedDetailsChildren(node *html.Node) []*html.Node {
 // blockFlowChildren returns the children a block should flow: fallback text is
 // dropped for native controls (meter, progress, checkbox, radio), and a closed
 // details element collapses to its summary.
-func blockFlowChildren(node *html.Node, nativeControl bool) []*html.Node {
-	children := node.Children
+func (e *engine) blockFlowChildren(node *html.Node, nativeControl bool) []*html.Node {
+	children := e.boxChildren(node)
 	if nativeControl {
 		children = nil // fallback text is replaced by the native-style control
 	}

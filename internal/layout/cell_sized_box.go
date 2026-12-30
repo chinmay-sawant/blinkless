@@ -6,7 +6,7 @@ import "github.com/chinmay-sawant/blinkless/internal/html"
 // or image: a non-inline box in flow with a height, a min-height, or vertical
 // padding or border. A row whose cells hold nothing else must not collapse.
 func (e *engine) nodeHasSizedBox(node *html.Node) bool {
-	for _, child := range node.Children {
+	for _, child := range e.boxChildren(node) {
 		if child.Type != html.ElementNode {
 			continue
 		}

@@ -261,7 +261,7 @@ func inheritSubgridFromParent(eng *engine, node *html.Node, sty *ResolvedStyle) 
 		return
 	}
 
-	parentStyle := eng.stylePtr(node.Parent)
+	parentStyle := eng.stylePtr(eng.boxParent(node))
 	if parentStyle == nil || parentStyle == &zeroResolvedStyle {
 		return
 	}

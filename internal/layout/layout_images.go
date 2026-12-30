@@ -568,7 +568,7 @@ func (e *engine) isGridOrFlexItem(n *html.Node) bool {
 		return false
 	}
 
-	parentStyle := e.stylePtr(n.Parent)
+	parentStyle := e.stylePtr(e.boxParent(n))
 	if parentStyle == nil {
 		return false
 	}

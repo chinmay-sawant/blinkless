@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- `display: contents`. The element has no box, and its children and generated content take part in the layout of the parent, in block, inline, flex, grid, table and multi-column layout.
+
 ### Fixed
 - Escapes in selectors are decoded, so class names such as `md:flex` and `w-1/2` match. An escaped quote no longer loses the whole style sheet.
 - Rules inside `@layer` beat the browser defaults, so a reset in a layer takes effect.

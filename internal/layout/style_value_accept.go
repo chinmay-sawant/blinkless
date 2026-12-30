@@ -491,7 +491,7 @@ func displayValueAccepted(value string) bool {
 	case displayBlock, "inline", cssDisplayNone, displayListItem, displayTable, displayTableRow, displayTableCell,
 		displayRowGroup, displayHeaderGroup, displayFooterGroup,
 		cssDisplayInlineBlock, displayTableCaption, "table-column", "table-column-group",
-		displayFlex, displayInlineFlex, displayGrid, displayInlineGrid, displaySubgrid, displayFlowRoot,
+		displayFlex, displayInlineFlex, displayGrid, displayInlineGrid, displaySubgrid, displayFlowRoot, displayContents,
 		"-webkit-box", "-webkit-inline-box":
 		return true
 	default:

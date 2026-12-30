@@ -267,7 +267,7 @@ func (e *engine) multicolFlows(items []multicolItem) bool {
 }
 
 func (e *engine) multicolHasReplaced(node *html.Node) bool {
-	return slices.ContainsFunc(node.Children, func(child *html.Node) bool {
+	return slices.ContainsFunc(e.boxChildren(node), func(child *html.Node) bool {
 		if child.Type != html.ElementNode {
 			return false
 		}
@@ -312,7 +312,7 @@ func (e *engine) multicolHasText(items []multicolItem) bool {
 		}
 
 		return node.Type == html.ElementNode && e.stylePtr(node).Display != displayNone &&
-			slices.ContainsFunc(node.Children, holds)
+			slices.ContainsFunc(e.boxChildren(node), holds)
 	}
 
 	return slices.ContainsFunc(items, func(item multicolItem) bool { return holds(item.n) })
