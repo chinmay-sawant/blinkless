@@ -907,6 +907,28 @@ func attrValueMatches(node *html.Node, arg AttrSelector, val string) bool {
 	return false
 }
 
+// MatchesValue reports whether an attribute present with value val satisfies
+// the selector. It takes no element, so callers can ask what a value would
+// match before they have one.
+func (arg AttrSelector) MatchesValue(val string) bool {
+	want := attrWantValue(arg)
+
+	if arg.IgnoreCase {
+		val = asciiLower(val)
+	}
+
+	switch arg.Op {
+	case "":
+		return true
+	case "=":
+		return val == want
+	case "~=":
+		return containsWord(val, want)
+	default:
+		return want != "" && matchSubstringOp(arg.Op, val, want)
+	}
+}
+
 // attrWantValue resolves the comparison value, using the parse-time lowered
 // cache when available and ASCII-lowering on the fly for hand-built selectors.
 func attrWantValue(arg AttrSelector) string {

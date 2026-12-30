@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- An `[id]` selector in a style sheet no longer turns off the sharing of matched rules between elements.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

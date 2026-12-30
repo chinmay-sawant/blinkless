@@ -407,29 +407,48 @@ func (ctx *styleContext) canonicalClassAttrKey(value string) string {
 	return key
 }
 
-func (ctx *styleContext) idAffectsMatch(id string) bool {
-	if id == "" {
-		return false
-	}
-
-	if ctx != nil && (id == ctx.state.Focus || id == ctx.state.Hover || id == ctx.state.Active) {
-		return true
+// idSignature returns the part of an id that selectors can tell apart, and
+// whether there is any. Ids are mostly unique, so an id no selector singles out
+// must not reach the signature, or no two elements would ever share one. When
+// only [id] tests it, the empty value stands for every id.
+func (ctx *styleContext) idSignature(id string) (string, bool) {
+	if ctx != nil && id != "" && (id == ctx.state.Focus || id == ctx.state.Hover || id == ctx.state.Active) {
+		return id, true
 	}
 
 	index := ctx.sharedRuleIndex()
-	if index == nil || index.HasIDAttrSelector() {
-		return true
+	if index == nil || index.UsesID(id) {
+		return id, true
 	}
 
-	return index.UsesID(id)
+	presence, value := index.IDAttrUse(id)
+	if value {
+		return id, true
+	}
+
+	return "", presence
 }
 
-func (ctx *styleContext) attrAffectsMatch(name, value string) bool {
+// signatureAttr returns attr as it enters the signature, and whether it does.
+func (ctx *styleContext) signatureAttr(attr html.Attr) (html.Attr, bool) {
+	if attr.Namespace != "" {
+		return attr, true
+	}
+
+	if attr.Name == "id" {
+		value, keep := ctx.idSignature(attr.Value)
+		attr.Value = value
+
+		return attr, keep
+	}
+
+	return attr, ctx.attrAffectsMatch(attr.Name)
+}
+
+func (ctx *styleContext) attrAffectsMatch(name string) bool {
 	switch name {
 	case classAttrName:
 		return true
-	case "id":
-		return ctx.idAffectsMatch(value)
 	case "href", "disabled", "checked", "selected", "readonly", "required",
 		"placeholder", "type", "dir", "lang", "open", "value", "multiple",
 		"indeterminate", "hidden", "min", "max", "step", "pattern",
@@ -446,17 +465,16 @@ func (ctx *styleContext) attrAffectsMatch(name, value string) bool {
 }
 
 func (ctx *styleContext) canonicalSingleHTMLAttrKey(attr *html.Attr) string {
-	if attr.Namespace == "" {
-		if attr.Name == classAttrName {
-			return ctx.canonicalClassAttrKey(attr.Value)
-		}
-
-		if !ctx.attrAffectsMatch(attr.Name, attr.Value) {
-			return ""
-		}
+	if attr.Namespace == "" && attr.Name == classAttrName {
+		return ctx.canonicalClassAttrKey(attr.Value)
 	}
 
-	return canonicalSingleAttrKey(attr.Key(), attr.Value)
+	kept, keep := ctx.signatureAttr(*attr)
+	if !keep {
+		return ""
+	}
+
+	return canonicalSingleAttrKey(kept.Key(), kept.Value)
 }
 
 func (ctx *styleContext) canonicalNodeAttrKey(node *html.Node) string {
@@ -481,25 +499,23 @@ func (ctx *styleContext) canonicalNodeAttrKey(node *html.Node) string {
 func (ctx *styleContext) canonicalAttrListKeyFiltered(list []html.Attr) string {
 	var stack [8]html.Attr
 	filtered := stack[:0]
-	dropped := false
+	changed := false
 
 	for i := range list {
-		if list[i].Namespace == "" && !ctx.attrAffectsMatch(list[i].Name, list[i].Value) {
-			if !dropped {
-				dropped = true
-				if len(list)-1 > len(stack) {
-					filtered = make([]html.Attr, 0, len(list)-1)
-				}
-				filtered = append(filtered, list[:i]...)
+		attr, keep := ctx.signatureAttr(list[i])
+		if !changed && (!keep || attr.Value != list[i].Value) {
+			changed = true
+			if len(list) > len(stack) {
+				filtered = make([]html.Attr, 0, len(list))
 			}
-			continue
+			filtered = append(filtered, list[:i]...)
 		}
-		if dropped {
-			filtered = append(filtered, list[i])
+		if changed && keep {
+			filtered = append(filtered, attr)
 		}
 	}
 
-	if !dropped {
+	if !changed {
 		return canonicalAttrListKey(list)
 	}
 

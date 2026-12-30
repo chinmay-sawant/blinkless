@@ -33,13 +33,13 @@ type RuleSel struct {
 // the same per pseudo-element name so a ::before lookup skips when only
 // ::after rules declare content (and vice versa).
 type RuleIndex struct {
-	host              ruleBucket
-	pseudo            map[string]*ruleBucket
-	content           bool
-	contentPseudo     map[string]bool
-	usedIDs           map[string]struct{}
-	usedAttrs         map[string]struct{}
-	hasIDAttrSelector bool
+	host          ruleBucket
+	pseudo        map[string]*ruleBucket
+	content       bool
+	contentPseudo map[string]bool
+	usedIDs       map[string]struct{}
+	usedAttrs     map[string]struct{}
+	idAttrs       []css.AttrSelector
 	// sheetBase[i] is added to a rule's Order in sheet i, so orders count on
 	// across sheets instead of restarting at zero in each one.
 	sheetBase []int
@@ -120,7 +120,7 @@ func (idx *RuleIndex) recordSelectorIDUsage(parts []css.SelectorPart) {
 		for j := range part.Attrs {
 			attrName := strings.ToLower(part.Attrs[j].Name)
 			if attrName == "id" {
-				idx.hasIDAttrSelector = true
+				idx.recordIDAttr(part.Attrs[j])
 			}
 			if attrName != "" {
 				if idx.usedAttrs == nil {
@@ -157,10 +157,30 @@ func (idx *RuleIndex) UsesID(id string) bool {
 	return ok
 }
 
-// HasIDAttrSelector reports whether any selector in the indexed sheets tests
-// the "id" attribute via an attribute selector (e.g. [id], [id^="row-"]).
-func (idx *RuleIndex) HasIDAttrSelector() bool {
-	return idx != nil && idx.hasIDAttrSelector
+// recordIDAttr keeps one copy of each attribute selector on "id".
+func (idx *RuleIndex) recordIDAttr(sel css.AttrSelector) {
+	if !slices.Contains(idx.idAttrs, sel) {
+		idx.idAttrs = append(idx.idAttrs, sel)
+	}
+}
+
+// IDAttrUse reports how the attribute selectors on "id" in the indexed sheets
+// (e.g. [id], [id^="row-"]) see id: whether one tests that an id is there at
+// all, and whether one that tests the value matches this one.
+func (idx *RuleIndex) IDAttrUse(id string) (presence, value bool) {
+	if idx == nil {
+		return false, false
+	}
+
+	for i := range idx.idAttrs {
+		if idx.idAttrs[i].Op == "" {
+			presence = true
+		} else if idx.idAttrs[i].MatchesValue(id) {
+			value = true
+		}
+	}
+
+	return presence, value
 }
 
 // UsesAttr reports whether any selector in the indexed sheets tests the named
