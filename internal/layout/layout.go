@@ -2359,13 +2359,17 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	cbX, cbY, cbW := x, y, availW
 	staticX, staticY := x, y
 
+	if viewportFixed {
+		cbX, cbY = 0, e.viewportTop(node)
+		staticX, staticY = cbX, cbY
+	}
+
 	if e.absStaticSet {
 		staticX, staticY = e.absStaticX, e.absStaticY
 		e.absStaticSet = false
 	}
 
 	if viewportFixed {
-		cbX, cbY = 0, e.viewportTop(node)
 
 		cbW = e.opts.Width
 		if cbW <= 0 {
@@ -2414,9 +2418,6 @@ func (e *engine) buildOutOfFlow(node *html.Node, sty *ResolvedStyle, availW, x, 
 	// Margins sit between the offset (or static position) and the border box
 	// (CSS 2.1 section 10.3.7).
 	absX := staticX
-	if viewportFixed {
-		absX = cbX
-	}
 
 	// Over-constrained (both set): left wins in ltr, right wins in rtl.
 	rtlRight := sty.positioning().Direction == cssDirectionRTL && !sty.positioning().RightAuto
@@ -2516,10 +2517,6 @@ func (e *engine) resolveAbsY(sty *ResolvedStyle, boxNode *box, cbY, staticY floa
 	}
 
 	if sty.positioning().BottomAuto {
-		if viewportFixed {
-			return cbY
-		}
-
 		return staticY
 	}
 
