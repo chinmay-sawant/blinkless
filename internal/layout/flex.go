@@ -449,9 +449,9 @@ func (e *engine) flowFlexRow(
 		lines = e.flexWrapLines(items, true, reverse, style.flex().FlexWrap == fxWrapRev, colGap, contentW, style)
 	}
 
-	lineCross := -1.0
+	lineCross, minCross := -1.0, 0.0
 	if !wrap {
-		lineCross = contentH
+		lineCross, minCross = contentH, e.flexRowMinCross(style)
 	}
 
 	var stretchCross []float64
@@ -494,6 +494,7 @@ func (e *engine) flowFlexRow(
 			curY,
 			colGap,
 			cross,
+			minCross,
 			style.flex().FlexWrap == fxWrapRev,
 			reverse,
 		)
@@ -1201,7 +1202,7 @@ func (e *engine) cutFlexWidths(items []flexMeas, widths []float64, mainSize, ste
 
 func (e *engine) placeFlexLineMeasured(
 	parent *box, style *ResolvedStyle, items []flexMeas,
-	contentW, contentX, topY, curY, gap, lineCross float64,
+	contentW, contentX, topY, curY, gap, lineCross, minCross float64,
 	crossReverse, mainReverse bool,
 ) float64 {
 	// Pooled line scratch: widths and clamp state rent here and return on
@@ -1235,11 +1236,13 @@ func (e *engine) placeFlexLineMeasured(
 	if targetCross < 0 {
 		if cross, ok := e.simpleFlexRowContentCross(parent, style, contentW); ok {
 			targetCross = cross
-		} else if e.flexRowNeedsPreMeasureCross(style, items) {
+		} else if minCross > 0 || e.flexRowNeedsPreMeasureCross(style, items) {
 			targetCross = e.measureFlexCrossMax(items, widths, startX, topY, curY, justifyGap)
 		} else {
 			targetCross = 0
 		}
+
+		targetCross = max(targetCross, minCross)
 	}
 
 	built, rowH := e.buildRowItems(
@@ -1255,27 +1258,11 @@ func (e *engine) placeFlexLineMeasured(
 		targetCross,
 	)
 
-	alignH := rowH
-	if lineCross > alignH {
-		alignH = lineCross
-	}
-
-	if targetCross > alignH {
-		alignH = targetCross
-	}
-
+	alignH := max(rowH, lineCross, targetCross)
 	e.alignRowItems(style, built, topY, curY, alignH, crossReverse)
 	putFlexPlacedItems(built)
 
-	if lineCross > rowH {
-		return curY + lineCross
-	}
-
-	if targetCross > rowH {
-		return curY + targetCross
-	}
-
-	return curY + rowH
+	return curY + alignH
 }
 
 // flexRowNeedsPreMeasureCross reports whether any item on the row needs the

@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- A flex row aligns and stretches its items in the height that `min-height` gives it.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
