@@ -217,7 +217,7 @@ func supportedDeclarationUncached(prop, value string) bool {
 	if effectiveProp != prop {
 		trimmed = strings.TrimSpace(remapWebkitValue(prop, value))
 	}
-
+	trimmed = usedViewportUnits(effectiveProp, trimmed, probeViewportWidth, probeViewportWidth)
 	return declarationValueAccepted(effectiveProp, trimmed)
 }
 

@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Viewport units (`vw`, `vh`, `vmin`, `vmax` and their `sv`, `lv` and `dv` forms) work in every length, and `vh` inside `calc()` always measures the height of the viewport.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
