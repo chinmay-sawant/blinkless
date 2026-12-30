@@ -567,11 +567,30 @@ func cascadeRawWithInline(
 		}
 	}
 
-	for prop, w := range wins {
-		out[prop] = w.value
-	}
+	writeCascadeWinners(out, wins, hits, inlineDecls)
 
 	return out
+}
+
+// writeCascadeWinners copies the winning values to out, with the order of the
+// box sides when a logical one is among them.
+func writeCascadeWinners(
+	out map[string]string, wins map[string]cascadeWin, hits []ruleHit, inline []css.Declaration,
+) {
+	logical := false
+
+	for prop, win := range wins {
+		out[prop] = win.value
+		logical = logical || isLogicalBoxSide(prop)
+	}
+
+	if !logical {
+		return
+	}
+
+	if order := boxSideOrder(wins, hits, inline); order != "" {
+		out[boxOrderKey] = order
+	}
 }
 
 // revertVerticalAlign rolls vertical-align: revert back to the user-agent
@@ -612,7 +631,9 @@ func cascadePseudoRaw(ctx *styleContext, node *html.Node, pseudoElem string) map
 		clear(wins)
 	}
 
-	for _, hit := range ctx.matchedRules(node, pseudoElem) {
+	hits := ctx.matchedRules(node, pseudoElem)
+
+	for _, hit := range hits {
 		for _, d := range hit.rule.Decls {
 			if !supportedDeclaration(d.Prop, d.Value) {
 				continue
@@ -627,9 +648,7 @@ func cascadePseudoRaw(ctx *styleContext, node *html.Node, pseudoElem string) map
 	}
 
 	out := make(map[string]string, len(wins))
-	for prop, win := range wins {
-		out[prop] = win.value
-	}
+	writeCascadeWinners(out, wins, hits, nil)
 
 	return out
 }
@@ -1428,7 +1447,7 @@ func applyRestProps(
 	rest := keys[:0]
 
 	for key := range raw {
-		if _, shorthand := restShorthandSet[key]; shorthand {
+		if _, shorthand := restShorthandSet[key]; shorthand || key == boxOrderKey {
 			continue
 		}
 
@@ -1441,6 +1460,16 @@ func applyRestProps(
 		applyStyleProp(style, prop, raw[prop], fsize, ctx, parent, hasParent)
 	}
 
+	// The fixed orders above say nothing about which of a logical and a
+	// physical side won, so those are written again in cascade order.
+	if order, ok := raw[boxOrderKey]; ok {
+		for prop := range strings.SplitSeq(order, ",") {
+			// The all property can remove a side after the cascade.
+			if value, ok := raw[prop]; ok {
+				applyStyleProp(style, prop, value, fsize, ctx, parent, hasParent)
+			}
+		}
+	}
 }
 
 // sortRestLonghandProps insertion-sorts property names into the byte order
