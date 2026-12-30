@@ -879,6 +879,7 @@ func applyRawToUsed(
 
 	sty.CustomProps = mergeCustomProps(parentProps, raw, registered)
 	raw = resolveRawVars(raw, sty.CustomProps)
+	resolveRawViewportUnits(raw, ctx)
 	settleListStyle(raw)
 
 	parentSize := sty.FontSize
@@ -907,6 +908,7 @@ func applyRawToUsed(
 	// Used border width is zero when the side style is none, hidden or
 	// unset, even if a width was authored (CSS 2.1 used-value rule).
 	zeroUnstyledBorderWidths(sty)
+	clampNegativePadding(sty)
 
 	// CSS zoom scales every absolute length by own times ancestor zoom.
 	applyZoomScaled(sty, parent, raw)
@@ -973,6 +975,10 @@ func resolveElementStyleWithHitsInline(
 	if sty.Float != cssDisplayNone {
 		sty.Display = blockifyDisplayForFloat(sty.Display)
 	}
+
+	settleDisplayContents(node, sty)
+
+	sty.Display = controlDisplay(node, sty.Display)
 }
 
 // hasExplicitLineHeight reports whether a declaration sets line-height either
@@ -1013,6 +1019,25 @@ func zeroUnstyledBorderWidths(sty *ResolvedStyle) {
 			side.PaintWidth = 0
 		}
 	}
+}
+
+// negativePlainLength reports whether value is a negative length or percentage
+// written without a math function.
+func negativePlainLength(value string) bool {
+	number, _, ok := css.ParseLength(value)
+
+	return ok && number < 0
+}
+
+// clampNegativePadding brings a negative used padding up to zero. A plain
+// negative length never gets here (paddingLengthValueAccepted drops it), but a
+// math function such as calc(10px - 50px) is valid and its result is clamped to
+// the range the property allows (CSS Values 4, section 10.12).
+func clampNegativePadding(sty *ResolvedStyle) {
+	sty.PaddingTop = max(sty.PaddingTop, 0)
+	sty.PaddingRight = max(sty.PaddingRight, 0)
+	sty.PaddingBottom = max(sty.PaddingBottom, 0)
+	sty.PaddingLeft = max(sty.PaddingLeft, 0)
 }
 
 func unstyledBorderHasWidth(side *border) bool {

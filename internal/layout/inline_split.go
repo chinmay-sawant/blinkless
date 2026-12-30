@@ -177,6 +177,11 @@ func (e *engine) packInlineLineStream(
 			}
 		}
 
+		// A group that nowrap holds together goes to the next line as a whole.
+		if lineAdv > 0 && !item.keepBefore && stream.heldGroupWidth(e.hangingSpaceWidth) > remain+inlineFitEpsilon {
+			break
+		}
+
 		// shape-inside: an item the line is too narrow for (or a line that sits
 		// outside the contour) moves down to a line where the shape is wide
 		// enough, instead of being cut in two or set outside the shape.
@@ -283,6 +288,7 @@ func (e *engine) packInlineLineStream(
 		}
 
 		if lineAdv == 0 {
+			fitAdv = max(fitAdv, stream.heldGroupWidth(e.hangingSpaceWidth))
 			nY, nX, nW, retry := e.clearFloatBelow(lineX, lineW, leftY, fitAdv, contentX, contentW, floats, inside)
 			leftY, lineX, lineW = nY, nX, nW
 

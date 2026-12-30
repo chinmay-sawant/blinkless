@@ -203,6 +203,7 @@ func bidiScopeReverses(sty *ResolvedStyle, items []inlineItem, start int) bool {
 
 func (e *engine) collectInlineNode(node *html.Node, out *[]inlineItem) {
 	sty := e.stylePtr(node)
+	start := len(*out)
 
 	switch node.Type {
 	case html.TextNode:
@@ -211,6 +212,10 @@ func (e *engine) collectInlineNode(node *html.Node, out *[]inlineItem) {
 		e.collectInlineElement(node, sty, out)
 	case html.CommentNode, html.DoctypeNode, html.NodeUnknown:
 		return
+	}
+
+	if len(e.contentsKids) > 0 {
+		e.linkBoxlessItems(node, (*out)[start:])
 	}
 }
 
@@ -230,7 +235,7 @@ type inlineTextCtx struct {
 func (e *engine) resolveInlineTextCtx(node *html.Node) inlineTextCtx {
 	var ctx inlineTextCtx
 
-	parent := node.Parent
+	parent := e.boxParent(node)
 	if parent == nil || parent.Type != html.ElementNode {
 		return ctx
 	}
@@ -240,8 +245,8 @@ func (e *engine) resolveInlineTextCtx(node *html.Node) inlineTextCtx {
 	ctx.vertical = isVerticalWritingMode(ctx.parentStyle.positioning().WritingMode)
 
 	var container *html.Node
-	if parent.Parent != nil && parent.Parent.Type == html.ElementNode {
-		container = parent.Parent
+	if up := e.boxParent(parent); up != nil && up.Type == html.ElementNode {
+		container = up
 		ctx.containerStyle = e.stylePtr(container)
 	}
 
@@ -932,6 +937,7 @@ func (e *engine) collectInlineSpanPtr(node *html.Node, sty *ResolvedStyle, out *
 	// The element's own unicode-bidi value orders the items it collected,
 	// including text in nested elements that declare no scope of their own.
 	e.applyBidiScope(sty, *out, before)
+	holdNowrapItems(sty, *out, before)
 }
 
 // inlineBlockAvail returns the containing-block width used to lay out an
@@ -980,8 +986,14 @@ func (e *engine) inlineBlockAvail(nodeN *html.Node, sty *ResolvedStyle, cbW floa
 	// adding the chrome again makes inline-block pills grow by a second set of
 	// padding/border widths and leaves misleading empty space on the right.
 	// An empty box measures 0 and stays 0 wide, matching Chrome.
-	intr := e.measureCellContent(nodeN, sty) +
-		e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
+	intr := e.measureCellContent(nodeN, sty)
+	if sty.Display == displayInlineFlex {
+		// The items of a row are side by side, with gaps and without the white
+		// space between them.
+		intr = e.flexIntrinsicWidth(nodeN, sty, false)
+	}
+
+	intr += e.scalePt(sty.MarginLeft) + e.scalePt(sty.MarginRight)
 
 	return intr
 }

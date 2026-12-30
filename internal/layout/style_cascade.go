@@ -296,12 +296,48 @@ func resolveRawVars(raw map[string]string, customProps map[string]string) map[st
 			continue
 		}
 
-		if containsVarFunc(val) {
-			raw[prop] = css.ResolveVars(val, lookup)
+		if !containsVarFunc(val) {
+			continue
 		}
+
+		resolved := css.ResolveVars(val, lookup)
+		if whole, ok := strings.CutPrefix(resolved, boxShorthandDeferredPrefix); ok {
+			resolved = boxShorthandSide(prop, whole)
+		}
+
+		if resolved == "" && strings.HasPrefix(val, boxShorthandDeferredPrefix) {
+			delete(raw, prop)
+
+			continue
+		}
+
+		raw[prop] = resolved
 	}
 
 	return raw
+}
+
+// boxShorthandDeferredPrefix marks a side longhand that holds the whole value
+// of its shorthand until var() is substituted.
+const boxShorthandDeferredPrefix = "\x00box:"
+
+// boxShorthandSide returns the part of a margin, padding, inset, border-width,
+// border-style or border-color value that belongs to the longhand prop, or ""
+// when the value does not have one to four parts.
+func boxShorthandSide(prop, whole string) string {
+	// Any of these shorthands splits the same way.
+	sides, ok := expandBoxShorthand(paddingProperty, whole)
+	if !ok {
+		return ""
+	}
+
+	for idx, side := range boxShorthandLonghands(insetKeyword) {
+		if strings.Contains(prop, side) {
+			return sides[idx]
+		}
+	}
+
+	return ""
 }
 
 // containsVarFunc reports whether s has a CSS var( function (ASCII, case-insensitive)
@@ -318,13 +354,14 @@ func containsVarFunc(s string) bool {
 
 // blockifyDisplayForFloat maps specified display to the used value when
 // float is left|right (CSS2.1 §9.7). table stays table (floated table
-// wrapper); table-cell/row/… and inlines become block.
+// wrapper) and list-item keeps its marker; table-cell/row/… and inlines
+// become block.
 func blockifyDisplayForFloat(decl string) string {
 	switch decl {
 	case "inline", "inline-block", "inline-table", "inline-flex", "inline-grid",
 		"run-in", "table-row-group", "table-header-group", "table-footer-group",
 		"table-row", "table-cell", "table-caption", "table-column",
-		"table-column-group", "list-item":
+		"table-column-group":
 		return displayBlock
 	default:
 		return decl
@@ -513,6 +550,10 @@ func cascadeRawWithInline(
 		applyCascadeWinWithLosers(wins, losers, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
 	}
 
+	if uaHidden(node) {
+		applyCascadeWinWithLosers(wins, losers, "display", cssDisplayNone, 0, 0, 0, -1, 0, false)
+	}
+
 	// Presentational hints beat the UA sheet and lose to any author rule.
 	for _, d := range tableHintDecls(node) {
 		applyCascadeWinWithLosers(wins, losers, d.Prop, d.Value, 0, 0, 0, -1, 0, false)
@@ -540,7 +581,7 @@ func cascadeRawWithInline(
 	}
 
 	applyRevertLayerRollback(wins, losers)
-	revertVerticalAlign(wins, node)
+	settleWideKeywords(wins, node)
 
 	if len(wins) == 0 {
 		if ctx != nil && ctx.cascadeProps != nil {
@@ -563,29 +604,29 @@ func cascadeRawWithInline(
 		}
 	}
 
-	for prop, w := range wins {
-		out[prop] = w.value
-	}
+	writeCascadeWinners(out, wins, hits, inlineDecls)
 
 	return out
 }
 
-// revertVerticalAlign rolls vertical-align: revert back to the user-agent
-// value, which table rows and cells rely on. Without one, the property is left
-// undeclared. Other properties have no per-property revert yet.
-func revertVerticalAlign(wins map[string]cascadeWin, node *html.Node) {
-	const prop = "vertical-align"
+// writeCascadeWinners copies the winning values to out, with the order of the
+// box sides when a logical one is among them.
+func writeCascadeWinners(
+	out map[string]string, wins map[string]cascadeWin, hits []ruleHit, inline []css.Declaration,
+) {
+	logical := false
 
-	if win, ok := wins[prop]; !ok || resetValue(win.value) != resetRevert {
+	for prop, win := range wins {
+		out[prop] = win.value
+		logical = logical || isLogicalBoxSide(prop)
+	}
+
+	if !logical {
 		return
 	}
 
-	delete(wins, prop)
-
-	for _, d := range uaRulesForNode(node) {
-		if d.Prop == prop {
-			wins[prop] = cascadeWin{value: d.Value, order: cascadeUAOrder}
-		}
+	if order := boxSideOrder(wins, hits, inline); order != "" {
+		out[boxOrderKey] = order
 	}
 }
 
@@ -608,7 +649,9 @@ func cascadePseudoRaw(ctx *styleContext, node *html.Node, pseudoElem string) map
 		clear(wins)
 	}
 
-	for _, hit := range ctx.matchedRules(node, pseudoElem) {
+	hits := ctx.matchedRules(node, pseudoElem)
+
+	for _, hit := range hits {
 		for _, d := range hit.rule.Decls {
 			if !supportedDeclaration(d.Prop, d.Value) {
 				continue
@@ -618,14 +661,14 @@ func cascadePseudoRaw(ctx *styleContext, node *html.Node, pseudoElem string) map
 		}
 	}
 
+	settleWideKeywords(wins, nil)
+
 	if len(wins) == 0 {
 		return nil
 	}
 
 	out := make(map[string]string, len(wins))
-	for prop, win := range wins {
-		out[prop] = win.value
-	}
+	writeCascadeWinners(out, wins, hits, nil)
 
 	return out
 }
@@ -652,6 +695,7 @@ func applyCascadeDeclarationWithLosers(
 	important bool,
 ) {
 	prop, value = remapVendorDeclaration(prop, value)
+	value = wideShorthandValue(prop, value)
 
 	if prop == allProperty {
 		applyReset(wins, cascadeWin{
@@ -707,6 +751,13 @@ func applyCascadeDeclarationWithLosers(
 	}
 
 	values, ok := expandBoxShorthand(prop, value)
+	if longhands := boxShorthandLonghands(prop); longhands[0] != "" && prop != borderProperty && containsVarFunc(value) {
+		// A var() can stand for several sides, so each longhand takes the whole
+		// value and picks its own part after substitution (resolveRawVars).
+		whole := boxShorthandDeferredPrefix + value
+		values, ok = [4]string{whole, whole, whole, whole}, true
+	}
+
 	if !ok {
 		applyCascadeWinWithLosers(wins, losers, prop, value, ids, classes, types, order, layer, important)
 
@@ -1198,7 +1249,7 @@ func applyCascadeWinWithLosers(
 }
 
 // cascadeCandidateBeats reports whether a declaration with the given rank
-// outranks the current winner: importance first, then layer, then
+// outranks the current winner: importance first, then origin, then layer, then
 // specificity and source order.
 func cascadeCandidateBeats(
 	cur cascadeWin, ids, classes, types, order, layer int, important bool,
@@ -1206,6 +1257,13 @@ func cascadeCandidateBeats(
 	// !important is a higher cascade layer than normal (any origin here).
 	if important != cur.important {
 		return important
+	}
+
+	// Origin before layers: the UA sheet and the presentational hints carry
+	// layer 0 like unlayered author rules, but every author declaration, in a
+	// layer or not, beats them.
+	if ua := order == cascadeUAOrder; ua != (cur.order == cascadeUAOrder) {
+		return !ua
 	}
 
 	// Layer order: unlayered (0) beats every ranked layer; among ranked
@@ -1417,7 +1475,7 @@ func applyRestProps(
 	rest := keys[:0]
 
 	for key := range raw {
-		if _, shorthand := restShorthandSet[key]; shorthand {
+		if _, shorthand := restShorthandSet[key]; shorthand || key == boxOrderKey {
 			continue
 		}
 
@@ -1430,6 +1488,16 @@ func applyRestProps(
 		applyStyleProp(style, prop, raw[prop], fsize, ctx, parent, hasParent)
 	}
 
+	// The fixed orders above say nothing about which of a logical and a
+	// physical side won, so those are written again in cascade order.
+	if order, ok := raw[boxOrderKey]; ok {
+		for prop := range strings.SplitSeq(order, ",") {
+			// The all property can remove a side after the cascade.
+			if value, ok := raw[prop]; ok {
+				applyStyleProp(style, prop, value, fsize, ctx, parent, hasParent)
+			}
+		}
+	}
 }
 
 // sortRestLonghandProps insertion-sorts property names into the byte order
@@ -1831,6 +1899,8 @@ func engineSupportsPropertyUncached(prop, value string) bool {
 	if effectiveProp != prop {
 		effectiveValue = remapWebkitValue(prop, value)
 	}
+
+	effectiveValue = usedViewportUnits(effectiveProp, effectiveValue, probeViewportWidth, probeViewportWidth)
 
 	var scratch ResolvedStyle
 

@@ -89,7 +89,7 @@ func (e *engine) simpleFlexRowContentHeight(
 	node *html.Node, style *ResolvedStyle, rowContentW float64,
 ) (float64, bool) {
 	if e == nil || node == nil || node.Type != html.ElementNode || style == nil ||
-		rowContentW <= 0 || len(node.Children) == 0 {
+		rowContentW <= 0 || len(e.boxChildren(node)) == 0 {
 		return 0, false
 	}
 
@@ -102,7 +102,7 @@ func (e *engine) simpleFlexRowContentHeight(
 	rowContentH := 0.0
 	count := 0
 
-	for _, child := range node.Children {
+	for _, child := range e.boxChildren(node) {
 		if child.Type != html.ElementNode {
 			return 0, false
 		}
@@ -194,11 +194,11 @@ func (e *engine) simpleFlexStackHeight(
 	}
 
 	_, rowContentW := e.contentBox(0, rowBoxW, style)
-	if rowContentW <= 0 || len(node.Children) == 0 {
+	if rowContentW <= 0 || len(e.boxChildren(node)) == 0 {
 		return 0, false
 	}
 
-	contentH, count, ok := e.simpleFlexStackContentHeight(node.Children, rowContentW)
+	contentH, count, ok := e.simpleFlexStackContentHeight(e.boxChildren(node), rowContentW)
 	if !ok {
 		return 0, false
 	}

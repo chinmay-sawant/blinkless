@@ -59,6 +59,16 @@ func (e *engine) measureCellMinMax(node *html.Node, style *ResolvedStyle) (float
 		return width, width
 	}
 
+	if measuresAsGrid(style) {
+		if minW, maxW, ok := e.gridIntrinsicWidth(node, style); ok {
+			if minIntrinsicZeroesContent(style) {
+				minW = style.horizontalChrome(e)
+			}
+
+			return minW, max(minW, maxW)
+		}
+	}
+
 	cellMeas := &cellMeasure{
 		engine: e,
 		em:     style.FontSize,
@@ -307,10 +317,35 @@ func (m *cellMeasure) measureText(text string, cstate *ResolvedStyle, nowrap boo
 		return
 	}
 
+	// nowrap keeps the text on one line, but its white space collapses as usual.
+	trailing := 0.0
+
+	if cstate.WhiteSpace == cssWhiteSpaceNowrap {
+		if !hasNonHTMLSpace(text) {
+			if text != "" && m.lineW > 0 {
+				m.space = eng.measureTextFace(" ", cstate)
+			}
+
+			return
+		}
+
+		if isHTMLSpace(text[len(text)-1]) {
+			trailing = eng.measureTextFace(" ", cstate)
+		}
+
+		if m.lineW > 0 && isHTMLSpace(text[0]) {
+			m.space = max(m.space, eng.measureTextFace(" ", cstate))
+		}
+
+		text = strings.Join(strings.FieldsFunc(text, func(char rune) bool {
+			return strings.ContainsRune(" \t\n\r\f", char)
+		}), " ")
+	}
+
 	full := eng.measureTextFace(transformInlineText(text, cstate.inlineText().TextTransform), cstate) +
 		inlineMeasurementChromeWidth(eng, cstate)
 	m.lineW += full + m.space
-	m.space = 0
+	m.space = trailing
 	m.noteWord(eng.minContentWidth(text, cstate, full))
 
 	if hasNonHTMLSpace(text) {
@@ -382,7 +417,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 	// Replaced images contribute their used CSS-pixel width (wiki thumbs).
 	if nodeN.Name == cssTagImg {
-		innerW := m.engine.measureImageWidth(nodeN, *childCS)
+		innerW := m.engine.measureImageWidth(nodeN, *childCS) + m.replacedMargins(nodeN, childCS)
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -394,7 +429,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		// Reuse the used-size policy so the intrinsic width floor sees the same
 		// max-width/max-height clamp and ratio transfer as the build: max-height
 		// 100pt on a 200x200 svg contributes 100, not the raw 200px attribute.
-		innerW := m.engine.usedInlineSVGSize(nodeN, *childCS, nil).w
+		innerW := m.engine.usedInlineSVGSize(nodeN, *childCS, nil).w + m.replacedMargins(nodeN, childCS)
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -404,7 +439,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 
 	if isInputCheckbox(nodeN) {
-		innerW := defaultCheckboxSize(m.engine, *childCS)
+		innerW := defaultCheckboxSize(m.engine, *childCS) + m.replacedMargins(nodeN, childCS)
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -440,7 +475,13 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 
 		return
 	}
-	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline || childCS.Display == "inline-block") {
+	if nodeN != m.root && childCS.Display == cssDisplayInlineBlock {
+		m.measureInlineBlock(nodeN, childCS, nowrap)
+
+		return
+	}
+	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline ||
+		childCS.Display == displayInlineFlex) {
 		// Horizontal margins, padding and borders of an inline element add to
 		// the line it sits on, so a shrink-to-fit parent is wide enough.
 		eng := m.engine
@@ -453,6 +494,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		return
 	}
 
+	if nodeN != m.root && measuresAsGrid(childCS) {
+		m.measureGrid(nodeN, childCS, blockish)
+
+		return
+	}
+
 	if nodeN != m.root && blockish {
 		m.walkIndented(nodeN, childCS, nowrap)
 
@@ -460,6 +507,36 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+}
+
+// measureInlineBlock adds an inline-block to the line as one unit: whatever
+// lines and blocks it holds, the line it sits on goes on after it.
+func (m *cellMeasure) measureInlineBlock(node *html.Node, style *ResolvedStyle, nowrap bool) {
+	eng := m.engine
+	minW, maxW := eng.measureCellMinMax(node, style)
+
+	// A percentage has nothing to refer to here.
+	if geometry := style.geometry(); geometry.MinWidth > 0 && geometry.MinWidthPercent < 0 {
+		floor := eng.flexBoxSized(style, eng.scalePt(geometry.MinWidth), style.horizontalChrome(eng))
+		minW, maxW = max(minW, floor), max(maxW, floor)
+	}
+
+	margins := eng.scalePt(style.MarginLeft) + eng.scalePt(style.MarginRight)
+	m.noteWord(minW + margins)
+	m.lineW += m.space + maxW + margins
+	m.space = 0
+	m.lineHasInk = m.lineHasInk || maxW > 0
+	m.lineOnlyNowrap = m.lineOnlyNowrap && nowrap
+}
+
+// replacedMargins is the room an image, icon or checkbox takes beside itself.
+// Callers add the margins of the box they measure themselves.
+func (m *cellMeasure) replacedMargins(node *html.Node, style *ResolvedStyle) float64 {
+	if node == m.root {
+		return 0
+	}
+
+	return m.engine.scalePt(style.MarginLeft) + m.engine.scalePt(style.MarginRight)
 }
 
 // walkIndented measures a nested block, list or table: its horizontal
@@ -624,15 +701,57 @@ func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS *ResolvedStyle
 
 		if child.Type == html.ElementNode {
 			childStyle = m.engine.stylePtr(child)
+			if isOutOfFlowNode(child, childStyle) {
+				continue // it takes no room in its parent
+			}
 		}
 
+		before := m.lineW
 		m.walk(child, childStyle, childNowrap || childStyle.WhiteSpace == cssWhiteSpaceNowrap ||
 			childStyle.WhiteSpace == cssWhiteSpacePre)
+
+		if child.Type == html.ElementNode && !isOutOfFlowNode(child, childStyle) {
+			m.applyMinWidth(childStyle, before)
+		}
 	}
 
 	if blockish {
 		m.flushLine()
 	}
+}
+
+// applyMinWidth widens the element just walked to its min-width. before is the
+// width of the line when it started.
+func (m *cellMeasure) applyMinWidth(style *ResolvedStyle, before float64) {
+	if style.Display == cssDisplayInline || style.Display == cssDisplayNone {
+		return
+	}
+
+	width := m.engine.flexSpecifiedMinWidth(style, -1)
+	if width <= 0 {
+		return
+	}
+
+	width += m.engine.scalePt(style.MarginLeft) + m.engine.scalePt(style.MarginRight)
+	m.noteWord(width)
+
+	if isCellBlockish(style.Display) {
+		m.maxW = max(m.maxW, width+m.indent)
+
+		return
+	}
+
+	// Blocks inside have ended the line it started on.
+	if m.lineW < before {
+		before = 0
+	}
+
+	if m.lineW < before+width {
+		m.lineW = before + width
+	}
+
+	m.lineOnlyNowrap = false
+	m.lineHasInk = true
 }
 
 // wordBreakPolicy is the single table for "how may a token split?" —
@@ -924,6 +1043,32 @@ func (e *engine) measureImageWidth(n *html.Node, st ResolvedStyle) float64 {
 	}
 
 	return e.usedImageSize(n, st, e.resolveImageWith(n.Attribute("src"), st.content().LinkParameters)).w
+}
+
+// captionedImageWidth returns the width of the widest image of an element that
+// also has a figcaption. The caption wraps under the picture instead of
+// widening the box. Without a caption an image is content like any other.
+func (e *engine) captionedImageWidth(node *html.Node) float64 {
+	if !hasDescendant(node, "figcaption") {
+		return 0
+	}
+
+	return e.measureLargestImageWidth(node)
+}
+
+// hasDescendant reports whether node holds an element with the tag name.
+func hasDescendant(node *html.Node, name string) bool {
+	if node == nil {
+		return false
+	}
+
+	for _, child := range node.Children {
+		if child.Type == html.ElementNode && child.Name == name || hasDescendant(child, name) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // measureLargestImageWidth walks n for the widest descendant <img>.

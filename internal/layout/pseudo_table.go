@@ -21,8 +21,10 @@ const (
 // tableKids returns the children the table walk reads for node: its DOM
 // children plus the anonymous rows or cells of its pseudo-elements.
 func (e *engine) tableKids(node *html.Node) []*html.Node {
-	if !e.hasPseudoContent() || node == nil || node.Type != html.ElementNode || isPseudoBox(node) {
-		return node.Children
+	children := e.boxChildren(node)
+
+	if !e.hasPseudoContent() || node.Type != html.ElementNode || isPseudoBox(node) {
+		return children
 	}
 
 	row := e.stylePtr(node).Display == displayTableRow
@@ -30,15 +32,15 @@ func (e *engine) tableKids(node *html.Node) []*html.Node {
 	after := e.tablePseudo(node, pseudoAfter, row)
 
 	if before == nil && after == nil {
-		return node.Children
+		return children
 	}
 
-	out := make([]*html.Node, 0, len(node.Children)+pseudoBoxChildren)
+	out := make([]*html.Node, 0, len(children)+pseudoBoxChildren)
 	if before != nil {
 		out = append(out, before)
 	}
 
-	out = append(out, node.Children...)
+	out = append(out, children...)
 
 	if after != nil {
 		out = append(out, after)

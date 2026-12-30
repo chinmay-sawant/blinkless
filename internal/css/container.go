@@ -39,12 +39,14 @@ type ContainerCond struct {
 // SizeFeature is one media or container size query feature comparison.
 // Name is "width", "inline-size", "height", or "block-size". Container
 // conditions accept only the inline axis. Op is "<", ">", "<=", ">=", or "=".
-// For min-/max- forms, Op is ">=" or "<=" respectively.
+// For min-/max- forms, Op is ">=" or "<=" respectively. A length written as a
+// math function, such as calc(), is in Math, and Value and Unit are unset.
 type SizeFeature struct {
 	Name  string
 	Op    string
 	Value float64
 	Unit  string
+	Math  string
 }
 
 // Matches reports whether cond holds for a container whose content-box
@@ -657,17 +659,23 @@ func parseSizeFeature(inner string) (SizeFeature, bool) {
 		valStr := strings.TrimSpace(inner[colon+1:])
 
 		val, unit, ok := ParseLength(valStr)
+
+		expr := ""
 		if !ok {
-			return SizeFeature{}, false
+			if !isQueryMath(valStr) {
+				return SizeFeature{}, false
+			}
+
+			expr = valStr
 		}
 
 		switch name {
 		case "min-width", "min-inline-size", "min-height", "min-block-size":
-			return SizeFeature{Name: strings.TrimPrefix(name, "min-"), Op: ">=", Value: val, Unit: unit}, true
+			return SizeFeature{Name: strings.TrimPrefix(name, "min-"), Op: ">=", Value: val, Unit: unit, Math: expr}, true
 		case "max-width", "max-inline-size", "max-height", "max-block-size":
-			return SizeFeature{Name: strings.TrimPrefix(name, "max-"), Op: "<=", Value: val, Unit: unit}, true
+			return SizeFeature{Name: strings.TrimPrefix(name, "max-"), Op: "<=", Value: val, Unit: unit, Math: expr}, true
 		case featWidth, featInlineSize, featHeight, featBlockSize:
-			return SizeFeature{Name: name, Op: "=", Value: val, Unit: unit}, true
+			return SizeFeature{Name: name, Op: "=", Value: val, Unit: unit, Math: expr}, true
 		default:
 			return SizeFeature{}, false
 		}
@@ -676,12 +684,37 @@ func parseSizeFeature(inner string) (SizeFeature, bool) {
 	return parseRangeFeature(inner)
 }
 
+// isQueryMath reports a math function that a size query can compare with.
+// Percentages have no meaning there, and viewport units are not supported in
+// queries: % and the v of vw, vh, vmin and vmax appear in no other part.
+func isQueryMath(value string) bool {
+	if strings.ContainsAny(value, "%vV") {
+		return false
+	}
+
+	_, ok := EvalMath(value, MathEnv{FontSizePx: rootFontSizePx})
+
+	return ok
+}
+
+// lengthPt is the length the feature compares with, in points.
+func (f SizeFeature) lengthPt(fontSizePt float64) (float64, bool) {
+	if f.Math == "" {
+		return LengthToPt(f.Value, f.Unit, fontSizePt)
+	}
+
+	px, ok := EvalMath(f.Math, MathEnv{FontSizePx: fontSizePt / pxToPt})
+
+	return px * pxToPt, ok
+}
+
 // rangeTok is one token of a range-feature comparison.
 type rangeTok struct {
 	kind string // "ident", "num", "op"
 	val  string
 	num  float64
 	unit string
+	math string // a math function in place of num and unit
 }
 
 func parseRangeFeature(inner string) (SizeFeature, bool) {
@@ -733,6 +766,16 @@ func tokenizeRangeFeature(inner string) ([]rangeTok, bool) {
 		}
 
 		tok := rangeTok{kind: "ident", val: strings.ToLower(ident)}
+
+		if strings.HasPrefix(rem, "(") {
+			_, end, closed := takeParenArg(str, len(ident))
+			if !closed || !isQueryMath(str[:end]) {
+				return nil, false
+			}
+
+			tok = rangeTok{kind: "num", math: str[:end]}
+			rem = str[end:]
+		}
 
 		toks = append(toks, tok)
 		str = rem
@@ -812,7 +855,7 @@ func rangeFeatureFromTokens(toks []rangeTok) (SizeFeature, bool) {
 	if toks[0].kind == "ident" && toks[2].kind == "num" {
 		name := toks[0].val
 		if isSizeFeatureName(name) {
-			return SizeFeature{Name: name, Op: toks[1].val, Value: toks[2].num, Unit: toks[2].unit}, true
+			return SizeFeature{Name: name, Op: toks[1].val, Value: toks[2].num, Unit: toks[2].unit, Math: toks[2].math}, true
 		}
 	}
 
@@ -822,7 +865,7 @@ func rangeFeatureFromTokens(toks []rangeTok) (SizeFeature, bool) {
 			// flip: 20em < width  →  width > 20em
 			op := flipOp(toks[1].val)
 			if op != "" {
-				return SizeFeature{Name: name, Op: op, Value: toks[0].num, Unit: toks[0].unit}, true
+				return SizeFeature{Name: name, Op: op, Value: toks[0].num, Unit: toks[0].unit, Math: toks[0].math}, true
 			}
 		}
 	}

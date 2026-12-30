@@ -216,6 +216,12 @@ func nextFloatEnd(state *floatState, off float64) float64 {
 		}
 	}
 
+	for _, row := range state.above {
+		if row.bottom > off+floatEdgeEpsilon {
+			next = min(next, row.bottom)
+		}
+	}
+
 	return next
 }
 

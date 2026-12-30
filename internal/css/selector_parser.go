@@ -12,9 +12,9 @@ func parseSelector(s string) (Selector, bool) {
 
 // tokenBuf accumulates one selector token. Most tokens are an unbroken run of
 // the selector text, so it records that run as a range and allocates nothing.
-// Only when the token is not a plain run (an escape drops its backslash, or a
-// '*' is added) does it fall back to a byte buffer, which it keeps across
-// Reset.
+// Escapes stay as written; the identifier parsers decode them. Only when the
+// token is not a plain run (a '*' is added) does it fall back to a byte
+// buffer, which it keeps across Reset.
 type tokenBuf struct {
 	sel        string
 	start, end int
@@ -105,12 +105,11 @@ func splitSelectorChainInto(out []string, sel string) []string {
 		case ':':
 			idx = writePseudoLiteral(&cur, out, sel, idx)
 		case '\\':
-			// escape: keep next char literally
-			if idx+1 < len(sel) {
-				cur.addSrc(idx+1, idx+2)
-
-				idx++
-			}
+			// An escaped character never separates compounds, and the white
+			// space that ends a hex escape is not a combinator.
+			end := escapeEnd(sel, idx)
+			cur.addSrc(idx, end)
+			idx = end - 1
 		default:
 			cur.addSrc(idx, idx+1)
 		}
@@ -167,6 +166,8 @@ func findClosingBracket(sel string, idx int) int {
 			}
 
 			i = next
+		case '\\':
+			i = escapeEnd(sel, i)
 		case ']':
 			return i
 		default:
@@ -234,7 +235,11 @@ func writePseudoLiteral(cur *tokenBuf, out []string, sel string, idx int) int {
 			return len(sel) - 1
 		}
 
-		idx++
+		if sel[idx] == '\\' {
+			idx = escapeEnd(sel, idx)
+		} else {
+			idx++
+		}
 	}
 
 	cur.addSrc(start, idx)
@@ -283,31 +288,25 @@ func parseCompoundCtx(sel string, insideHas bool) (SelectorPart, bool) {
 // parseCompoundTag reads the tag name at the start of sel. An empty tag
 // ("*.cls", ".cls") means universal. Returns the tag and the scan index.
 func parseCompoundTag(sel string) (string, int, bool) {
-	idx := 0
-	for idx < len(sel) && !isCompoundBreak(sel[idx]) {
-		idx++
-	}
+	idx := scanIdent(sel, 0, isCompoundBreak)
 
-	tag := sel[:idx]
-	if tag == "" {
+	switch raw := sel[:idx]; raw {
+	case "":
 		return "*", 0, true
-	}
+	case "*":
+		return raw, idx, true
+	default:
+		tag, ok := parseIdent(raw)
 
-	if tag != "*" && !validIdent(tag) {
-		return "", 0, false
+		return tag, idx, ok
 	}
-
-	return tag, idx, true
 }
 
 func parseCompoundID(sel string, part *SelectorPart, idx int) (int, bool) {
-	jdx := idx + 1
-	for jdx < len(sel) && !isCompoundBreak(sel[jdx]) {
-		jdx++
-	}
+	jdx := scanIdent(sel, idx+1, isCompoundBreak)
 
-	id := sel[idx+1 : jdx]
-	if !validIdent(id) {
+	id, ok := parseIdent(sel[idx+1 : jdx])
+	if !ok {
 		return idx, false
 	}
 
@@ -317,14 +316,11 @@ func parseCompoundID(sel string, part *SelectorPart, idx int) (int, bool) {
 }
 
 func parseCompoundClass(sel string, part *SelectorPart, idx int) (int, bool) {
-	jdx := idx + 1
-	for jdx < len(sel) && !isCompoundBreak(sel[jdx]) {
-		jdx++
-	}
+	jdx := scanIdent(sel, idx+1, isCompoundBreak)
 
 	if jdx > idx+1 {
-		cls := sel[idx+1 : jdx]
-		if !validIdent(cls) {
+		cls, ok := parseIdent(sel[idx+1 : jdx])
+		if !ok {
 			return idx, false
 		}
 
@@ -503,8 +499,8 @@ func appendSimplePseudo(part *SelectorPart, name, arg string) bool {
 	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo, emptyPseudo,
 		firstOfTypePseudo, lastOfTypePseudo, nthOfTypePseudo, nthLastOfTypePseudo:
 		part.Pseudos = append(part.Pseudos, pseudoClass(name, arg, nil, nil))
-	case pseudoClassLink, pseudoClassVisited:
-		// Print semantics: both mean "a[href]" (no browsing history).
+	case pseudoClassLink, pseudoClassAnyLink, pseudoClassVisited:
+		// Print semantics: all mean "a[href]" (no browsing history).
 		part.Pseudos = append(part.Pseudos, pseudoClass(name, "", nil, nil))
 	case pseudoClassHover, pseudoClassActive, pseudoClassFocus, "target":
 		// Accepted for parse/cascade structure but never match in print
@@ -559,11 +555,12 @@ func parseAttrSelector(sel string) (AttrSelector, bool) {
 	nameEnd, oper := findAttrOperator(inner)
 
 	if nameEnd < 0 {
-		if !validIdent(inner) {
+		name, ok := parseIdent(inner)
+		if !ok {
 			return AttrSelector{}, false
 		}
 
-		return AttrSelector{Name: strings.ToLower(inner)}, true
+		return AttrSelector{Name: strings.ToLower(name)}, true
 	}
 
 	name := strings.TrimSpace(inner[:nameEnd])
@@ -576,9 +573,10 @@ func parseAttrSelector(sel string) (AttrSelector, bool) {
 // attribute selector, pre-lowering the comparison value for the i flag.
 func buildAttrSelector(name, oper, rawVal string) (AttrSelector, bool) {
 	rawVal, ignoreCase := splitAttrIFlag(rawVal)
-	val := stripAttrQuotes(rawVal)
+	val := unescape(stripAttrQuotes(rawVal))
 
-	if !validIdent(name) {
+	name, ok := parseIdent(name)
+	if !ok {
 		return AttrSelector{}, false
 	}
 

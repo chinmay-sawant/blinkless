@@ -111,3 +111,22 @@ func (e *engine) flexColumnItems(kids []*html.Node, contentW, contentH float64) 
 
 	return items
 }
+
+// flexRowMinCross is the content height a min-height keeps for the only line of
+// a row whose height is not set (CSS Flexbox L1 §9.4, step 8), 0 without one.
+//
+// shortcut: a percentage min-height does not count, since its base is not known
+// here.
+func (e *engine) flexRowMinCross(style *ResolvedStyle) float64 {
+	geometry := style.geometry()
+	if geometry.MinHeight <= 0 || geometry.MinHeightPercent >= 0 {
+		return 0
+	}
+
+	height := e.scalePt(geometry.MinHeight)
+	if geometry.BoxSizing == borderBox {
+		height -= style.verticalChrome(e)
+	}
+
+	return max(0, height)
+}
