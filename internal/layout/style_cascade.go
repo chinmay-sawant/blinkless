@@ -354,13 +354,14 @@ func containsVarFunc(s string) bool {
 
 // blockifyDisplayForFloat maps specified display to the used value when
 // float is left|right (CSS2.1 §9.7). table stays table (floated table
-// wrapper); table-cell/row/… and inlines become block.
+// wrapper) and list-item keeps its marker; table-cell/row/… and inlines
+// become block.
 func blockifyDisplayForFloat(decl string) string {
 	switch decl {
 	case "inline", "inline-block", "inline-table", "inline-flex", "inline-grid",
 		"run-in", "table-row-group", "table-header-group", "table-footer-group",
 		"table-row", "table-cell", "table-caption", "table-column",
-		"table-column-group", "list-item":
+		"table-column-group":
 		return displayBlock
 	default:
 		return decl

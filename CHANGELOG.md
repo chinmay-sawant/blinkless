@@ -51,6 +51,7 @@ and are not listed here.
 - A flex row aligns and stretches its items in the height that `min-height` gives it.
 - `inline-flex` and `inline-grid` boxes line up with the text beside them by the baseline of their first item.
 - Floats and positioned boxes that hold an image are as wide as all their content, not as the image.
+- An `li` whose `display` is not `list-item` no longer has a marker.
 
 ## 0.2.4 (2026-12-27)
 

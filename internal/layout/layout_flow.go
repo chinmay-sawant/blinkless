@@ -1349,7 +1349,7 @@ func (e *engine) insideMarkerIndent(boxNode *box) float64 {
 	// firstBaseline is set once the first line is emitted, so a later segment
 	// of the same item (after a <br>) is not indented again.
 	if boxNode == nil || boxNode.node == nil || boxNode.node.Name != "li" || boxNode.style == nil ||
-		boxNode.firstBaseline > 0 {
+		boxNode.style.Display != displayListItem || boxNode.firstBaseline > 0 {
 		return 0
 	}
 
