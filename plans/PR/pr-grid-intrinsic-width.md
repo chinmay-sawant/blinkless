@@ -29,7 +29,7 @@ Example:
 
 ### Tests
 
-- `internal/layout/grid_intrinsic_test.go`: seventeen grids, each in five kinds of boxes.
+- `internal/layout/grid_intrinsic_test.go`: nineteen grids, in five kinds of boxes.
 
 The new tests fail on `master` and pass with the fix.
 
@@ -120,8 +120,8 @@ The drawing-list tests (`make golden`) pass unchanged.
 
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
-| `.go` | 3 | 215 | 0 |
+| `.go` | 3 | 228 | 0 |
 | `.md` | 2 | 130 | 0 |
-| **Total** | **5** | **345** | **0** |
+| **Total** | **5** | **358** | **0** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
