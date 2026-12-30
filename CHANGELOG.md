@@ -18,6 +18,7 @@ and are not listed here.
 - The width and height of a button include its padding and border.
 - `white-space: nowrap` keeps images and inline-blocks on one line, not only words.
 - Floats and other boxes that fit their content count the `min-width` of an inline-block, blocks inside one, and all items of a flex row.
+- Text beside a float ends at that float, also when a later float of the same side sits below it.
 
 ## 0.2.4 (2026-12-27)
 

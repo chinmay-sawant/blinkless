@@ -658,7 +658,7 @@ func (e *engine) flowOneChild(
 	case isFlowFloat(node, cst):
 		// A float starts below the preceding margin, which still collapses
 		// with whatever follows it. Clearance moves the float alone.
-		floatY := floats.clearFloats(cst.positioning().Clear, posY, curY+prevBottom.sum())
+		floatY := floats.clearForFloat(cst.positioning().Clear, posY, curY+prevBottom.sum())
 		attachFlowBox(parent, e.placeFloat(node, cst, floats, contentW, contentX, posY, floatY), e)
 
 		idx++
