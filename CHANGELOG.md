@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Boxes sized by their content are as wide as all the columns of a grid inside, not as its widest item.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
