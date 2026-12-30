@@ -45,6 +45,7 @@ and are not listed here.
 - `initial`, `unset` and `revert` on `top`, `right`, `bottom`, `left` and `inset` mean `auto`, not 0.
 - `position: fixed` boxes without offsets stay where they would be in the flow, not in the corner of the viewport.
 - A `var()` in `margin`, `padding`, `inset`, `border-width`, `border-style` or `border-color` can stand for several sides.
+- `auto` grid columns take the width of their content before free space is shared, and stay that wide when `justify-content` places the rest.
 
 ## 0.2.4 (2026-12-27)
 
