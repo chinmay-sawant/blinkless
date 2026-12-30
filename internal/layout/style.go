@@ -298,6 +298,11 @@ type styleContext struct {
 	// @supports) per rule for this pass, so repeated elements do not
 	// re-parse the same query strings.
 	gateCache map[*css.Rule]bool
+	// classSets holds the classes on each element and above it, once asked for;
+	// classesAt and classesOf are the last one, as a node is asked for often.
+	classSets map[*html.Node]*style.ClassSet
+	classesAt *html.Node
+	classesOf *style.ClassSet
 	// bundle and matchShared link this pass to the cross-layout caches for
 	// its sheets and environment (see sharedMatches). sharedMatchOff is the
 	// differential-test switch.

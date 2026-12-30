@@ -34,7 +34,7 @@ func TestRuleIndexKeepsSheetOrderOnEqualRuleOrder(t *testing.T) {
 
 	index := NewRuleIndex([]*css.Stylesheet{first, second})
 	cands := index.Candidates(nil, node, "")
-	SortCandidates(cands)
+	cands = SortCandidates(cands)
 
 	if len(cands) != 2 || cands[0].Sheet != 0 || cands[1].Sheet != 1 {
 		t.Fatalf("candidates = %+v, want sheet 0 before sheet 1", cands)
