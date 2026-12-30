@@ -1198,7 +1198,7 @@ func applyCascadeWinWithLosers(
 }
 
 // cascadeCandidateBeats reports whether a declaration with the given rank
-// outranks the current winner: importance first, then layer, then
+// outranks the current winner: importance first, then origin, then layer, then
 // specificity and source order.
 func cascadeCandidateBeats(
 	cur cascadeWin, ids, classes, types, order, layer int, important bool,
@@ -1206,6 +1206,13 @@ func cascadeCandidateBeats(
 	// !important is a higher cascade layer than normal (any origin here).
 	if important != cur.important {
 		return important
+	}
+
+	// Origin before layers: the UA sheet and the presentational hints carry
+	// layer 0 like unlayered author rules, but every author declaration, in a
+	// layer or not, beats them.
+	if ua := order == cascadeUAOrder; ua != (cur.order == cascadeUAOrder) {
+		return !ua
 	}
 
 	// Layer order: unlayered (0) beats every ranked layer; among ranked
