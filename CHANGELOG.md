@@ -20,6 +20,7 @@ and are not listed here.
 - Floats and other boxes that fit their content count the `min-width` of an inline-block, blocks inside one, and all items of a flex row.
 - Text beside a float ends at that float, also when a later float of the same side sits below it.
 - Media and container size queries accept lengths written with `calc()`, `min()`, `max()` and `clamp()`.
+- `url()` addresses written with CSS escapes, such as `\"` in an inline SVG, are read.
 
 ## 0.2.4 (2026-12-27)
 
