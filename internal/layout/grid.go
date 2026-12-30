@@ -114,7 +114,7 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 		}
 	}
 
-	cols := resolveGridTrackSizes(colDefs, contentW, columnGap, e, colIntrinsics)
+	cols := resolveGridColumnSizes(colDefs, contentW, columnGap, e, colIntrinsics, sty.flex().JustifyContent)
 	if len(cols) == 0 {
 		cols = []float64{contentW}
 	}

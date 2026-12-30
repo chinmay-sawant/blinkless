@@ -220,7 +220,7 @@ type trackIntrinsic struct {
 func gridDefsNeedIntrinsics(defs []gridTrackDef) bool {
 	for _, def := range defs {
 		if def.min.kind == trackAuto || def.min.kind == trackMinContent || def.min.kind == trackMaxContent ||
-			def.max.kind == trackMinContent || def.max.kind == trackMaxContent || def.max.kind == trackFitContent {
+			def.max.kind == trackAuto || def.max.kind == trackMinContent || def.max.kind == trackMaxContent || def.max.kind == trackFitContent {
 			return true
 		}
 	}
@@ -765,6 +765,57 @@ func resolveGridTrackSizes(
 
 	out := distributeGridTracks(defs, plan.base, plan.limit, plan.frCoef, plan.frSum, space)
 	sanitizeGridTrackSizes(out)
+
+	return out
+}
+
+// resolveGridColumnSizes is resolveGridTrackSizes for columns, whose content is
+// measured before they are sized. An auto maximum then ends at the max-content
+// size (CSS Grid L1 §11.5), and only what is left over after that goes to the
+// auto tracks, unless justify-content places it elsewhere (§11.8).
+//
+// shortcut: flex-start is also the initial value here, so a grid that asks for
+// it still stretches its auto columns.
+func resolveGridColumnSizes(
+	defs []gridTrackDef, contentSize, gap float64, eng *engine, intrinsics []trackIntrinsic, justify string,
+) []float64 {
+	if len(intrinsics) < len(defs) || contentSize < 0 {
+		return resolveGridTrackSizes(defs, contentSize, gap, eng, intrinsics)
+	}
+
+	bounded := getGridTrackDefs(len(defs))
+	defer putGridTrackDefs(bounded)
+
+	autoTracks := 0
+
+	for _, def := range defs {
+		if def.max.kind == trackAuto {
+			def.max.kind = trackMaxContent
+			autoTracks++
+		}
+
+		bounded = append(bounded, def)
+	}
+
+	out := resolveGridTrackSizes(bounded, contentSize, gap, eng, intrinsics)
+	if autoTracks == 0 || (justify != "" && justify != flexStartKeyword) {
+		return out
+	}
+
+	free := contentSize - gap*float64(len(out)-1)
+	for _, size := range out {
+		free -= size
+	}
+
+	if free <= 0 {
+		return out
+	}
+
+	for i, def := range defs {
+		if def.max.kind == trackAuto {
+			out[i] += free / float64(autoTracks)
+		}
+	}
 
 	return out
 }

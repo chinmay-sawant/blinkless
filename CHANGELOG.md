@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- `auto` grid columns take the width of their content before free space is shared, and stay that wide when `justify-content` places the rest.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
