@@ -155,7 +155,7 @@ var rangeInputUADecls = []css.Declaration{
 }
 
 // uaRulesForNode returns the user-agent declarations for node, giving native
-// inputs their default faces.
+// inputs their default faces and anchors their link style only with an href.
 func uaRulesForNode(node *html.Node) []css.Declaration {
 	switch {
 	case isTextInput(node):
@@ -166,6 +166,9 @@ func uaRulesForNode(node *html.Node) []css.Declaration {
 		return rangeInputUADecls
 	case node.Name == htmlSelect && listBoxRows(node) > 0:
 		return listBoxUADecls
+	case node.Name == "a" && !node.HasAttr("href"):
+		// The link color and underline belong to a:any-link.
+		return nil
 	}
 
 	return uaListRules(node)

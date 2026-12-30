@@ -57,6 +57,7 @@ and are not listed here.
 - Pages with `@container` rules reuse matched rules and styles in the passes that follow the first.
 - Bare text in a grid or inline-grid is painted and sized as a grid item. It was skipped, and
   an inline-grid holding only text shrank to its padding.
+- An `a` element without an `href` is no longer blue and underlined.
 
 ## 0.2.4 (2026-12-27)
 
