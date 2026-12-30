@@ -544,10 +544,11 @@ func parseAutoFitDefs(raw string, contentW, gap float64, eng *engine, kidCount i
 	return out
 }
 
-// collectGridKids returns the element children that participate in grid
-// layout (display:none is skipped).
+// collectGridKids returns the boxes that participate in grid layout: element
+// children, and each run of bare text wrapped in an anonymous item, the same
+// way a flex container collects them.
 func collectGridKids(eng *engine, node *html.Node) []*html.Node {
-	children := eng.kids(node)
+	children := eng.flexChildren(node, eng.stylePtr(node))
 	kids := make([]*html.Node, 0, len(children))
 
 	for _, child := range children {
