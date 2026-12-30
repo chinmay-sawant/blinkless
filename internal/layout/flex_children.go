@@ -113,65 +113,20 @@ func (e *engine) flexChildrenPooled(node *html.Node, parentStyle *ResolvedStyle)
 	return kids, kidPoolBuf
 }
 
-// anonymousFlexItemStyle preserves inherited text properties while removing
-// the flex container's own box and layout properties from the anonymous item.
+// applyAnonymousFlexItemStyle turns style, a copy of the parent's, into the
+// style of an anonymous block box inside that parent. CSS gives such a box the
+// inherited properties and the initial value of every other one, exactly what an
+// element without declarations gets, so it resolves the same way. The parent's
+// own box, paint and layout properties (its shadow, opacity, mask and so on)
+// stay with the parent.
 func applyAnonymousFlexItemStyle(style *ResolvedStyle) {
+	parent := *style
+	parent.groups = nil
+
+	applyRawToUsed(nil, nil, &parent, style, map[string]string{})
+
 	style.Display = displayBlock
-	style.Position = positionStatic
-	// overflow is not inherited: an anonymous box never clips its own text.
-	style.Overflow = visibleKeyword
-	style.editGeometry().OverflowX = visibleKeyword
-	style.editGeometry().OverflowY = visibleKeyword
-	style.Float = cssDisplayNone
-	style.editPositioning().Clear = cssDisplayNone
-	style.editFlex().FlexDirection = fxRow
-	style.editFlex().FlexWrap = cssWhiteSpaceNowrap
-	style.editFlex().FlexGrow = 0
-	style.editFlex().FlexShrink = 1
-	style.editFlex().FlexBasis = -1
-	style.editFlex().FlexBasisPercent = -1
-	style.editFlex().FlexOrder = 0
-	style.Width = -1
-	style.WidthPercent = -1
-	style.Height = -1
-	style.HeightPercent = -1
-	style.editGeometry().MinWidth = 0
-	style.editGeometry().MinWidthPercent = -1
-	style.editGeometry().MinWidthSet = false
-	style.editGeometry().MaxWidth = -1
-	style.editGeometry().MaxWidthPercent = -1
-	style.editGeometry().MinHeight = 0
-	style.editGeometry().MinHeightPercent = -1
-	style.editGeometry().MinHeightSet = false
-	style.editGeometry().MaxHeight = -1
-	style.MarginTop = 0
-	style.MarginRight = 0
-	style.MarginBottom = 0
-	style.MarginLeft = 0
-	style.editGeometry().MarginTopAuto = false
-	style.editGeometry().MarginRightAuto = false
-	style.editGeometry().MarginBottomAuto = false
-	style.editGeometry().MarginLeftAuto = false
-	style.PaddingTop = 0
-	style.PaddingRight = 0
-	style.PaddingBottom = 0
-	style.PaddingLeft = 0
-	style.editBorders().BorderTop = border{}
-	style.editBorders().BorderRight = border{}
-	style.editBorders().BorderBottom = border{}
-	style.editBorders().BorderLeft = border{}
-	style.editBorders().BorderRadius = 0
-	style.editBorders().BorderRadiusPercent = 0
-	style.editBorders().BorderRadiusTopLeft = 0
-	style.editBorders().BorderRadiusTopRight = 0
-	style.editBorders().BorderRadiusBottomRight = 0
-	style.editBorders().BorderRadiusBottomLeft = 0
-	style.BGColor = [4]float64{}
 	style.editContent().ListStyleType = cssDisplayNone
-	style.editFragmentation().PageBreakBefore = ""
-	style.editFragmentation().PageBreakAfter = ""
-	style.editFragmentation().PageBreakInside = ""
-	style.editEffects().HasTransform = false
 }
 
 const anonFlexStyleInitCap = 8

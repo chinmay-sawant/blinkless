@@ -23,6 +23,10 @@ func matchingParen(str string, open int) (int, bool) {
 			idx = skipQuoted(str, idx, str[idx])
 
 			continue
+		case '\\':
+			idx += 2
+
+			continue
 		case '(':
 			depth++
 		case ')':
@@ -139,18 +143,24 @@ func parseSelectorCtx(str string, insideHas bool) (Selector, bool) {
 		return sel, false
 	}
 
+	sel.cache()
+
+	return sel, true
+}
+
+// cache stores what matching asks of a selector for every element.
+func (sel *Selector) cache() {
 	// Cache specificity at parse time so nested selectors (:has/:not/:is
 	// arguments) do not recompute it on every match.
-	a, b, c := computeSpecificity(sel)
+	a, b, c := computeSpecificity(*sel)
 	sel.spec = [3]int{a, b, c}
 	sel.specValid = true
 	// Cache the :has() budget predicate too: Matches checks it per node,
 	// and the result depends only on the selector. Nested arguments were
 	// parsed (and cached) first, so this walk hits their caches.
-	sel.has = selectorContainsHas(sel)
+	sel.hasValid = false
+	sel.has = selectorContainsHas(*sel)
 	sel.hasValid = true
-
-	return sel, true
 }
 
 // isChainSeparator reports whether a splitSelectorChain token is a combinator

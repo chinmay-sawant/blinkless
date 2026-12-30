@@ -491,7 +491,7 @@ func displayValueAccepted(value string) bool {
 	case displayBlock, "inline", cssDisplayNone, displayListItem, displayTable, displayTableRow, displayTableCell,
 		displayRowGroup, displayHeaderGroup, displayFooterGroup,
 		cssDisplayInlineBlock, displayTableCaption, "table-column", "table-column-group",
-		displayFlex, displayInlineFlex, displayGrid, displayInlineGrid, displaySubgrid, displayFlowRoot,
+		displayFlex, displayInlineFlex, displayGrid, displayInlineGrid, displaySubgrid, displayFlowRoot, displayContents,
 		"-webkit-box", "-webkit-inline-box":
 		return true
 	default:
@@ -559,10 +559,10 @@ func marginLengthValueAccepted(value string) bool {
 }
 
 // paddingLengthValueAccepted mirrors the padding appliers, which take lengths
-// only. marginLen maps auto to 0, but auto is not a padding value, so the
-// declaration is rejected instead of resetting the side.
+// only. auto (0 to marginLen) and a plain negative length are not padding
+// values, so the declaration is rejected instead of resetting the side.
 func paddingLengthValueAccepted(value string) bool {
-	if value == overflowAuto {
+	if value == overflowAuto || negativePlainLength(value) {
 		return false
 	}
 
@@ -1016,7 +1016,7 @@ func backgroundValueAccepted(value string) bool {
 		return true
 	}
 
-	return hasBackgroundImage(value)
+	return hasBackgroundImage(value) || backgroundLayersAccepted(value)
 }
 
 // backgroundImageValueAccepted mirrors applyBackgroundImageValue and the

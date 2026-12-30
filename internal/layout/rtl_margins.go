@@ -46,7 +46,7 @@ func (e *engine) inRTLBlockFlow(node *html.Node, style *ResolvedStyle, availW fl
 
 	// The root element's containing block takes the root's own direction, and
 	// as in browsers body's direction propagates to the root for body itself.
-	parent := node.Parent
+	parent := e.boxParent(node)
 	if isDocumentRoot(parent) || node.Name == htmlBodyName && isDocumentRoot(parent.Parent) {
 		return style.positioning().Direction == cssDirectionRTL
 	}

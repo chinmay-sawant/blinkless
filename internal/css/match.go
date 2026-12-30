@@ -294,6 +294,19 @@ const maxHasVisits = 1 << 20
 // hasBudget is shared across a match and the :has() walks it starts.
 type hasBudget struct {
 	left int
+	// lists is set for a selector that leads through several nesting levels.
+	lists listMemo `exhaustruct:"optional"`
+}
+
+// newMatchBudget returns what a match shares between its walks. chain is that
+// of the selector.
+func newMatchBudget(chain uint8) *hasBudget {
+	budget := &hasBudget{left: maxHasVisits}
+	if chain >= memoChain {
+		budget.lists = listMemo{}
+	}
+
+	return budget
 }
 
 // MatchState carries the runtime state stateful pseudo-classes need: the ids
@@ -366,8 +379,8 @@ func (st MatchState) ensureHasBudget() MatchState {
 func (st MatchState) Matches(sel Selector, node *html.Node) bool {
 	// Keep budget nil when the selector needs no :has(): nil means unlimited
 	// and avoids one allocation per match. Allocate only when :has() may run.
-	if st.budget == nil && selectorContainsHas(sel) {
-		st.budget = &hasBudget{left: maxHasVisits}
+	if st.budget == nil && (sel.chain >= memoChain || selectorContainsHas(sel)) {
+		st.budget = newMatchBudget(sel.chain)
 	}
 
 	return leftmostMatch(st, sel, node) != nil
@@ -405,8 +418,8 @@ func (st MatchState) MatchesPseudo(sel Selector, count *html.Node, pseudo string
 		return false
 	}
 
-	if st.budget == nil && selectorContainsHas(sel) {
-		st.budget = &hasBudget{left: maxHasVisits}
+	if st.budget == nil && (sel.chain >= memoChain || selectorContainsHas(sel)) {
+		st.budget = newMatchBudget(sel.chain)
 	}
 
 	return matchPseudoWalk(st, sel, count)
@@ -644,7 +657,7 @@ func SelectorPartIsElementLocal(part SelectorPart) bool {
 		}
 
 		switch pseudo.Name {
-		case pseudoClassLink, pseudoClassVisited, pseudoClassChecked,
+		case pseudoClassLink, pseudoClassAnyLink, pseudoClassVisited, pseudoClassChecked,
 			pseudoClassFocus, pseudoClassFocusVisible, pseudoClassHover, pseudoClassActive:
 		default:
 			return false
@@ -956,8 +969,8 @@ func matchPseudo(state MatchState, pseudo PseudoClass, node *html.Node) bool {
 	switch pseudo.Name {
 	case pseudoClassFocus, pseudoClassFocusVisible, pseudoClassHover, pseudoClassActive:
 		return matchStatePseudo(state, pseudo.Name, node)
-	case pseudoClassLink, pseudoClassVisited:
-		// Print has no link history, so both match any anchor with an href.
+	case pseudoClassLink, pseudoClassAnyLink, pseudoClassVisited:
+		// Print has no link history, so all three match any anchor with an href.
 		return isLinkAnchor(node)
 	case pseudoClassChecked:
 		return matchChecked(node)
@@ -972,6 +985,10 @@ func matchPseudo(state MatchState, pseudo PseudoClass, node *html.Node) bool {
 	case condKindNot:
 		return matchNone(state, pseudo.Not, node)
 	case pseudoClassIs, pseudoClassWhere:
+		if state.budget != nil && state.budget.lists != nil {
+			return state.budget.lists.match(state, pseudo.Is, node)
+		}
+
 		return matchAnySelector(state, pseudo.Is, node)
 	case firstChildPseudo, lastChildPseudo, onlyChildPseudo, nthChildPseudo, nthLastChildPseudo,
 		emptyPseudo, "root",

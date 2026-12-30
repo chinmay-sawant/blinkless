@@ -67,7 +67,7 @@ func (e *engine) parentIsFlexOrGrid(node *html.Node) bool {
 		return false
 	}
 
-	parent := e.stylePtr(node.Parent)
+	parent := e.stylePtr(e.boxParent(node))
 
 	return parent != nil && isFlexOrGridDisplay(parent.Display)
 }

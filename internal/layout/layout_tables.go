@@ -296,7 +296,7 @@ func (e *engine) placeTableCaption(
 }
 
 func (e *engine) tableCaptionNode(node *html.Node) *html.Node {
-	for _, child := range node.Children {
+	for _, child := range e.boxChildren(node) {
 		if child.Type != html.ElementNode {
 			continue
 		}

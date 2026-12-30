@@ -1,13 +1,14 @@
 package layout
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
 
-// TestColorSchemeHasDarkMatchesFields holds the in-place token walk to the
+// TestColorSchemeUsesDarkMatchesFields holds the in-place token walk to the
 // strings.Fields definition it replaced, and requires zero allocations.
-func TestColorSchemeHasDarkMatchesFields(t *testing.T) {
+func TestColorSchemeUsesDarkMatchesFields(t *testing.T) {
 	t.Parallel()
 
 	cases := []string{
@@ -17,26 +18,21 @@ func TestColorSchemeHasDarkMatchesFields(t *testing.T) {
 	}
 
 	for _, scheme := range cases {
-		want := false
+		tokens := strings.Fields(strings.ToLower(scheme))
+		want := slices.Contains(tokens, colorSchemeDark) && !slices.Contains(tokens, colorSchemeLight)
 
-		for _, token := range strings.Fields(strings.ToLower(scheme)) {
-			if token == colorSchemeDark {
-				want = true
-			}
-		}
-
-		if got := colorSchemeHasDark(scheme); got != want {
-			t.Errorf("colorSchemeHasDark(%q) = %v, want %v", scheme, got, want)
+		if got := colorSchemeUsesDark(scheme); got != want {
+			t.Errorf("colorSchemeUsesDark(%q) = %v, want %v", scheme, got, want)
 		}
 	}
 }
 
-func TestColorSchemeHasDarkDoesNotAllocate(t *testing.T) {
+func TestColorSchemeUsesDarkDoesNotAllocate(t *testing.T) {
 	allocs := testing.AllocsPerRun(100, func() {
-		_ = colorSchemeHasDark("Light Dark")
-		_ = colorSchemeHasDark("normal")
+		_ = colorSchemeUsesDark("Light Dark")
+		_ = colorSchemeUsesDark("normal")
 	})
 	if allocs != 0 {
-		t.Fatalf("colorSchemeHasDark allocates %v times per run", allocs)
+		t.Fatalf("colorSchemeUsesDark allocates %v times per run", allocs)
 	}
 }

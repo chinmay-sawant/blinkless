@@ -9,6 +9,25 @@ and are not listed here.
 
 ## Unreleased
 
+### Added
+- `display: contents`. The element has no box, and its children and generated content take part in the layout of the parent, in block, inline, flex, grid, table and multi-column layout.
+- CSS nesting: style rules inside style rules, `&`, and `@media`, `@supports`, `@container` and `@layer` inside a style rule. Such rules were dropped before, with the declaration after them.
+
+### Fixed
+- Escapes in selectors are decoded, so class names such as `md:flex` and `w-1/2` match. An escaped quote no longer loses the whole style sheet.
+- Rules inside `@layer` beat the browser defaults, so a reset in a layer takes effect.
+- `currentColor` in the paint attributes of an inline SVG is the element's color instead of black.
+- Elements with the `hidden` attribute and dialogs without `open` are not displayed, and an open `dialog` is a block.
+- The `background` shorthand resets the longhands it does not name, so `background: none` clears an earlier `background-color`. Values without a color or image, such as `background: 0 0`, are accepted.
+- A `box-shadow` layer with a fully transparent color paints nothing instead of opaque black.
+- Bare text in a flex container no longer repeats the container's shadow, gradient, outline, opacity, filter or mask.
+- Logical and physical `margin`, `padding` and inset sides compete by cascade order instead of the physical one always winning.
+- A math function that gives a negative padding clamps to zero, and a plain negative padding is dropped.
+- `color-scheme: light dark` paints the light scheme, the preference `prefers-color-scheme` reports, instead of the dark one.
+- `:any-link` matches like `:link`; it used to match nothing.
+- `input`, `select`, `textarea`, `meter` and `progress` keep their face and text with a flex or grid `display`. They were laid out as empty containers.
+- `margin: auto` centers a box that `max-width` alone keeps narrower than its container.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
