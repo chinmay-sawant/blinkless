@@ -16,6 +16,7 @@ and are not listed here.
 - `initial`, `unset` and `revert` reset the position, border, background and color of an element, where they gave wrong values.
 - The padding of an image in a line is room around the picture, instead of stretching it.
 - The width and height of a button include its padding and border.
+- `white-space: nowrap` keeps images and inline-blocks on one line, not only words.
 
 ## 0.2.4 (2026-12-27)
 

@@ -143,13 +143,13 @@ func (e *engine) wrapInsideGroupFits(items []inlineItem, start int) bool {
 
 // wrapBreakGluesPair reports that the packer should skip the soft wrap between
 // prev and item: an avoid boundary within one em of slack, or a soft wrap
-// inside a wrap-inside: avoid group.
+// inside a wrap-inside: avoid group or a nowrap element.
 func (e *engine) wrapBreakGluesPair(prev, item inlineItem, adv float64) bool {
 	if item.forceBreak || prev.forceBreak {
 		return false
 	}
 
-	if item.avoidInside && prev.avoidInside {
+	if item.keepBefore || item.avoidInside && prev.avoidInside {
 		return true
 	}
 
