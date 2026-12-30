@@ -111,10 +111,11 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 			colIntrinsics = measureTrackIntrinsics(e, kids, len(colDefs), true)
 		} else {
 			colIntrinsics = measureTrackIntrinsicsPlaced(e, placed, len(colDefs), true)
+			growSpannedColumns(e, placed, colDefs, colIntrinsics, contentW, columnGap)
 		}
 	}
 
-	cols := resolveGridTrackSizes(colDefs, contentW, columnGap, e, colIntrinsics)
+	cols := resolveGridColumnSizes(colDefs, contentW, columnGap, e, colIntrinsics, sty.flex().JustifyContent)
 	if len(cols) == 0 {
 		cols = []float64{contentW}
 	}
@@ -261,7 +262,7 @@ func inheritSubgridFromParent(eng *engine, node *html.Node, sty *ResolvedStyle) 
 		return
 	}
 
-	parentStyle := eng.stylePtr(node.Parent)
+	parentStyle := eng.stylePtr(eng.boxParent(node))
 	if parentStyle == nil || parentStyle == &zeroResolvedStyle {
 		return
 	}

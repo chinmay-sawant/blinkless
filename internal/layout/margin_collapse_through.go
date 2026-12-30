@@ -108,13 +108,14 @@ func (e *engine) startsAfterForcedBreak(node *html.Node, sty *ResolvedStyle) boo
 		return true
 	}
 
-	if node.Parent == nil {
+	parent := e.boxParent(node)
+	if parent == nil {
 		return false
 	}
 
 	var prev *html.Node
 
-	for _, sibling := range node.Parent.Children {
+	for _, sibling := range e.boxChildren(parent) {
 		if sibling == node {
 			break
 		}

@@ -23,6 +23,9 @@ type RuleSel struct {
 	Sheet int
 	Rule  *css.Rule
 	Sel   int
+	// above is the place of the selector's ancestor classes in the index, plus
+	// one; 0 means it needs none.
+	above int
 }
 
 // RuleIndex narrows the rules one style pass must test. host holds selectors
@@ -33,29 +36,34 @@ type RuleSel struct {
 // the same per pseudo-element name so a ::before lookup skips when only
 // ::after rules declare content (and vice versa).
 type RuleIndex struct {
-	host              ruleBucket
-	pseudo            map[string]*ruleBucket
-	content           bool
-	contentPseudo     map[string]bool
-	usedIDs           map[string]struct{}
-	usedAttrs         map[string]struct{}
-	hasIDAttrSelector bool
+	host          ruleBucket
+	pseudo        map[string]*ruleBucket
+	content       bool
+	contentPseudo map[string]bool
+	usedIDs       map[string]struct{}
+	usedAttrs     map[string]struct{}
+	idAttrs       []css.AttrSelector
 	// sheetBase[i] is added to a rule's Order in sheet i, so orders count on
 	// across sheets instead of restarting at zero in each one.
 	sheetBase []int
 	// layerRanks[i][r] is the document-wide rank of layer rank r in sheet i
 	// (0 stays unlayered). A layer name has one rank in every sheet.
 	layerRanks [][]int
+	// above holds the classes selectors need on ancestors (see NeedsAbove).
+	above []ClassSet
 }
 
 // ruleBucket groups selectors by the rightmost compound's strongest key: an
-// id, else the first class, else the tag, else the universal bucket. Grouping
-// by one key is enough: every key a selector lists must be present for it to
-// match, so the bucket of any one of them finds it.
+// id, else the first class, else the tag, else :root, else the keys of an :is()
+// or :where() list, else the universal bucket. Grouping by one key is enough:
+// every key a selector lists must be present for it to match, so the bucket of
+// any one of them finds it. A list needs one of its selectors only, so it is
+// filed under the key of each.
 type ruleBucket struct {
 	byID      map[string][]RuleSel
 	byClass   map[string][]RuleSel
 	byTag     map[string][]RuleSel
+	root      []RuleSel
 	universal []RuleSel
 }
 
@@ -63,6 +71,7 @@ type keyCounts struct {
 	byID      map[string]int
 	byClass   map[string]int
 	byTag     map[string]int
+	root      int
 	universal int
 }
 
@@ -120,7 +129,7 @@ func (idx *RuleIndex) recordSelectorIDUsage(parts []css.SelectorPart) {
 		for j := range part.Attrs {
 			attrName := strings.ToLower(part.Attrs[j].Name)
 			if attrName == "id" {
-				idx.hasIDAttrSelector = true
+				idx.recordIDAttr(part.Attrs[j])
 			}
 			if attrName != "" {
 				if idx.usedAttrs == nil {
@@ -157,10 +166,30 @@ func (idx *RuleIndex) UsesID(id string) bool {
 	return ok
 }
 
-// HasIDAttrSelector reports whether any selector in the indexed sheets tests
-// the "id" attribute via an attribute selector (e.g. [id], [id^="row-"]).
-func (idx *RuleIndex) HasIDAttrSelector() bool {
-	return idx != nil && idx.hasIDAttrSelector
+// recordIDAttr keeps one copy of each attribute selector on "id".
+func (idx *RuleIndex) recordIDAttr(sel css.AttrSelector) {
+	if !slices.Contains(idx.idAttrs, sel) {
+		idx.idAttrs = append(idx.idAttrs, sel)
+	}
+}
+
+// IDAttrUse reports how the attribute selectors on "id" in the indexed sheets
+// (e.g. [id], [id^="row-"]) see id: whether one tests that an id is there at
+// all, and whether one that tests the value matches this one.
+func (idx *RuleIndex) IDAttrUse(id string) (presence, value bool) {
+	if idx == nil {
+		return false, false
+	}
+
+	for i := range idx.idAttrs {
+		if idx.idAttrs[i].Op == "" {
+			presence = true
+		} else if idx.idAttrs[i].MatchesValue(id) {
+			value = true
+		}
+	}
+
+	return presence, value
 }
 
 // UsesAttr reports whether any selector in the indexed sheets tests the named
@@ -194,7 +223,7 @@ func countRuleSelectors(sheets []*css.Stylesheet) *ruleCounts {
 					continue
 				}
 
-				counts.total++
+				counts.total += len(ruleKeys(sel.Parts[len(sel.Parts)-1]))
 
 				countSelector(counts, rule, sel.Parts[len(sel.Parts)-1])
 			}
@@ -249,27 +278,31 @@ func countSelector(counts *ruleCounts, rule *css.Rule, last css.SelectorPart) {
 
 // count adds one rightmost compound to the bucket key counts.
 func (c *keyCounts) count(last css.SelectorPart) {
-	switch {
-	case last.ID != "":
-		if c.byID == nil {
-			c.byID = map[string]int{}
-		}
+	for _, key := range ruleKeys(last) {
+		switch key.kind {
+		case keyID:
+			if c.byID == nil {
+				c.byID = map[string]int{}
+			}
 
-		c.byID[last.ID]++
-	case len(last.Classes) > 0:
-		if c.byClass == nil {
-			c.byClass = map[string]int{}
-		}
+			c.byID[key.name]++
+		case keyClass:
+			if c.byClass == nil {
+				c.byClass = map[string]int{}
+			}
 
-		c.byClass[last.Classes[0]]++
-	case last.Tag != "" && last.Tag != "*":
-		if c.byTag == nil {
-			c.byTag = map[string]int{}
-		}
+			c.byClass[key.name]++
+		case keyTag:
+			if c.byTag == nil {
+				c.byTag = map[string]int{}
+			}
 
-		c.byTag[strings.ToLower(last.Tag)]++
-	default:
-		c.universal++
+			c.byTag[key.name]++
+		case keyRoot:
+			c.root++
+		case keyUniversal:
+			c.universal++
+		}
 	}
 }
 
@@ -283,6 +316,11 @@ func initRuleBucket(bucket *ruleBucket, counts *keyCounts, allSels []RuleSel, of
 	bucket.byID = reserveRuleSels(counts.byID, allSels, offset)
 	bucket.byClass = reserveRuleSels(counts.byClass, allSels, offset)
 	bucket.byTag = reserveRuleSels(counts.byTag, allSels, offset)
+
+	if counts.root > 0 {
+		bucket.root = allSels[*offset : *offset : *offset+counts.root]
+		*offset += counts.root
+	}
 
 	if counts.universal > 0 {
 		bucket.universal = allSels[*offset : *offset : *offset+counts.universal]
@@ -325,11 +363,34 @@ func populateRuleBuckets(index *RuleIndex, sheets []*css.Stylesheet) {
 
 				last := sel.Parts[len(sel.Parts)-1]
 				bucket := index.bucket(last.PseudoElement)
-				bucket.add(RuleSel{Sheet: sheetIndex, Rule: rule, Sel: selectorIndex}, last)
+				entry := RuleSel{Sheet: sheetIndex, Rule: rule, Sel: selectorIndex, above: index.placeAbove(sel)}
+				bucket.add(entry, last)
 				index.recordSelectorIDUsage(sel.Parts)
 			}
 		}
 	}
+}
+
+// placeAbove records the classes sel needs on ancestors and returns their place.
+func (idx *RuleIndex) placeAbove(sel css.Selector) int {
+	set := classesAbove(sel)
+	if set == (ClassSet{}) {
+		return 0
+	}
+
+	idx.above = append(idx.above, set)
+
+	return len(idx.above)
+}
+
+// NeedsAbove returns the classes that must be on ancestors of an element for
+// the selector to match it, or nil when it needs none.
+func (idx *RuleIndex) NeedsAbove(entry RuleSel) *ClassSet {
+	if idx == nil || entry.above == 0 || entry.above > len(idx.above) {
+		return nil
+	}
+
+	return &idx.above[entry.above-1]
 }
 
 // bucket returns the selector bucket for one pseudo-element name, creating
@@ -354,29 +415,31 @@ func (idx *RuleIndex) bucket(pseudo string) *ruleBucket {
 
 // add places one selector in the bucket its rightmost compound names.
 func (b *ruleBucket) add(entry RuleSel, part css.SelectorPart) {
-	switch {
-	case part.ID != "":
-		if b.byID == nil {
-			b.byID = map[string][]RuleSel{}
-		}
+	for _, key := range ruleKeys(part) {
+		switch key.kind {
+		case keyID:
+			if b.byID == nil {
+				b.byID = map[string][]RuleSel{}
+			}
 
-		b.byID[part.ID] = append(b.byID[part.ID], entry)
-	case len(part.Classes) > 0:
-		if b.byClass == nil {
-			b.byClass = map[string][]RuleSel{}
-		}
+			b.byID[key.name] = append(b.byID[key.name], entry)
+		case keyClass:
+			if b.byClass == nil {
+				b.byClass = map[string][]RuleSel{}
+			}
 
-		name := part.Classes[0]
-		b.byClass[name] = append(b.byClass[name], entry)
-	case part.Tag != "" && part.Tag != "*":
-		if b.byTag == nil {
-			b.byTag = map[string][]RuleSel{}
-		}
+			b.byClass[key.name] = append(b.byClass[key.name], entry)
+		case keyTag:
+			if b.byTag == nil {
+				b.byTag = map[string][]RuleSel{}
+			}
 
-		name := strings.ToLower(part.Tag)
-		b.byTag[name] = append(b.byTag[name], entry)
-	default:
-		b.universal = append(b.universal, entry)
+			b.byTag[key.name] = append(b.byTag[key.name], entry)
+		case keyRoot:
+			b.root = append(b.root, entry)
+		case keyUniversal:
+			b.universal = append(b.universal, entry)
+		}
 	}
 }
 
@@ -395,7 +458,8 @@ func declaresContent(rule *css.Rule) bool {
 // result may hold selectors whose other parts do not match; the caller still
 // runs the full matcher. Order follows the id, class, tag, universal buckets,
 // not source order; cascade priority comes from specificity and rule order
-// fields, never from slice position.
+// fields, never from slice position. A selector filed under several keys of the
+// node is there several times, until SortCandidates.
 func (idx *RuleIndex) Candidates(dst []RuleSel, node *html.Node, pseudo string) []RuleSel {
 	if idx == nil || node == nil {
 		return dst
@@ -419,6 +483,10 @@ func (idx *RuleIndex) Candidates(dst []RuleSel, node *html.Node, pseudo string) 
 
 	if len(bucket.byTag) > 0 {
 		dst = append(dst, bucket.byTag[strings.ToLower(node.Name)]...)
+	}
+
+	if len(bucket.root) > 0 && css.IsRootElement(node) {
+		dst = append(dst, bucket.root...)
 	}
 
 	return append(dst, bucket.universal...)
@@ -452,7 +520,7 @@ func (idx *RuleIndex) MayMatchPseudo(node *html.Node, pseudo string) bool {
 		return true
 	}
 
-	return len(bucket.universal) > 0
+	return len(bucket.universal) > 0 || len(bucket.root) > 0 && css.IsRootElement(node)
 }
 
 // pseudoBucketMatchesClass reports whether any class on node selects into
@@ -472,8 +540,9 @@ func pseudoBucketMatchesClass(bucket *ruleBucket, node *html.Node) bool {
 
 // SortCandidates restores the sheet, rule, and selector order the linear walk
 // used. Rule orders restart in every sheet, so the sheet ordinal comes first;
-// without it a cross-sheet equal-order tie could flip.
-func SortCandidates(cands []RuleSel) {
+// without it a cross-sheet equal-order tie could flip. It returns cands with
+// each selector once.
+func SortCandidates(cands []RuleSel) []RuleSel {
 	slices.SortFunc(cands, func(left, right RuleSel) int {
 		if left.Sheet != right.Sheet {
 			return cmp.Compare(left.Sheet, right.Sheet)
@@ -485,6 +554,8 @@ func SortCandidates(cands []RuleSel) {
 
 		return cmp.Compare(left.Sel, right.Sel)
 	})
+
+	return slices.Compact(cands)
 }
 
 // forEachClass calls visit for every class token in an HTML class attribute.

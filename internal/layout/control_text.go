@@ -137,6 +137,7 @@ var buttonInputUADecls = []css.Declaration{
 	{Prop: "padding", Value: "2px 7px"},
 	{Prop: "border", Value: "1px solid #767676"},
 	{Prop: "background-color", Value: "#efefef"},
+	{Prop: "box-sizing", Value: "border-box"},
 }
 
 // listBoxUADecls is the face of a select with multiple or size above 1.

@@ -17,7 +17,7 @@ func (e *engine) useBlockForTableDisplay(node *html.Node) bool {
 		return false
 	}
 	// Real tables nest tr/tbody/thead/tfoot/colgroup; figures nest a/img/figcaption.
-	for _, c := range node.Children {
+	for _, c := range e.boxChildren(node) {
 		if c.Type != html.ElementNode {
 			continue
 		}
@@ -37,7 +37,7 @@ func (e *engine) useBlockForTableDisplay(node *html.Node) bool {
 func (e *engine) isCSSTable(node *html.Node) bool {
 	rows := 0
 
-	for _, child := range node.Children {
+	for _, child := range e.boxChildren(node) {
 		if child.Type == html.TextNode && strings.TrimSpace(child.Text) != "" {
 			return false
 		}
@@ -69,7 +69,7 @@ func (e *engine) isCSSTable(node *html.Node) bool {
 
 // holdsOnlyCells reports whether a row's content is all table cells.
 func (e *engine) holdsOnlyCells(row *html.Node) bool {
-	for _, child := range row.Children {
+	for _, child := range e.boxChildren(row) {
 		if child.Type == html.TextNode && strings.TrimSpace(child.Text) != "" {
 			return false
 		}

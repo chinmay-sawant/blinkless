@@ -411,29 +411,51 @@ func (ctx *styleContext) canonicalClassAttrKey(value string) string {
 	return key
 }
 
-func (ctx *styleContext) idAffectsMatch(id string) bool {
-	if id == "" {
-		return false
-	}
+// anyID is no id a document can have: the parser replaces NUL.
+const anyID = "\x00"
 
-	if ctx != nil && (id == ctx.state.Focus || id == ctx.state.Hover || id == ctx.state.Active) {
-		return true
+// idSignature returns the part of an id that selectors can tell apart, and
+// whether there is any. Ids are mostly unique, so an id no selector singles out
+// must not reach the signature, or no two elements would ever share one. When
+// only [id] tests it, anyID stands for every id.
+func (ctx *styleContext) idSignature(id string) (string, bool) {
+	if ctx != nil && id != "" && (id == ctx.state.Focus || id == ctx.state.Hover || id == ctx.state.Active) {
+		return id, true
 	}
 
 	index := ctx.sharedRuleIndex()
-	if index == nil || index.HasIDAttrSelector() {
-		return true
+	if index == nil || index.UsesID(id) {
+		return id, true
 	}
 
-	return index.UsesID(id)
+	presence, value := index.IDAttrUse(id)
+	if value {
+		return id, true
+	}
+
+	return anyID, presence
 }
 
-func (ctx *styleContext) attrAffectsMatch(name, value string) bool {
+// signatureAttr returns attr as it enters the signature, and whether it does.
+func (ctx *styleContext) signatureAttr(attr html.Attr) (html.Attr, bool) {
+	if attr.Namespace != "" {
+		return attr, true
+	}
+
+	if attr.Name == "id" {
+		value, keep := ctx.idSignature(attr.Value)
+		attr.Value = value
+
+		return attr, keep
+	}
+
+	return attr, ctx.attrAffectsMatch(attr.Name)
+}
+
+func (ctx *styleContext) attrAffectsMatch(name string) bool {
 	switch name {
 	case classAttrName:
 		return true
-	case "id":
-		return ctx.idAffectsMatch(value)
 	case "href", "disabled", "checked", "selected", "readonly", "required",
 		"placeholder", "type", "dir", "lang", "open", "value", "multiple",
 		"indeterminate", "hidden", "min", "max", "step", "pattern",
@@ -450,17 +472,16 @@ func (ctx *styleContext) attrAffectsMatch(name, value string) bool {
 }
 
 func (ctx *styleContext) canonicalSingleHTMLAttrKey(attr *html.Attr) string {
-	if attr.Namespace == "" {
-		if attr.Name == classAttrName {
-			return ctx.canonicalClassAttrKey(attr.Value)
-		}
-
-		if !ctx.attrAffectsMatch(attr.Name, attr.Value) {
-			return ""
-		}
+	if attr.Namespace == "" && attr.Name == classAttrName {
+		return ctx.canonicalClassAttrKey(attr.Value)
 	}
 
-	return canonicalSingleAttrKey(attr.Key(), attr.Value)
+	kept, keep := ctx.signatureAttr(*attr)
+	if !keep {
+		return ""
+	}
+
+	return canonicalSingleAttrKey(kept.Key(), kept.Value)
 }
 
 func (ctx *styleContext) canonicalNodeAttrKey(node *html.Node) string {
@@ -485,25 +506,23 @@ func (ctx *styleContext) canonicalNodeAttrKey(node *html.Node) string {
 func (ctx *styleContext) canonicalAttrListKeyFiltered(list []html.Attr) string {
 	var stack [8]html.Attr
 	filtered := stack[:0]
-	dropped := false
+	changed := false
 
 	for i := range list {
-		if list[i].Namespace == "" && !ctx.attrAffectsMatch(list[i].Name, list[i].Value) {
-			if !dropped {
-				dropped = true
-				if len(list)-1 > len(stack) {
-					filtered = make([]html.Attr, 0, len(list)-1)
-				}
-				filtered = append(filtered, list[:i]...)
+		attr, keep := ctx.signatureAttr(list[i])
+		if !changed && (!keep || attr.Value != list[i].Value) {
+			changed = true
+			if len(list) > len(stack) {
+				filtered = make([]html.Attr, 0, len(list))
 			}
-			continue
+			filtered = append(filtered, list[:i]...)
 		}
-		if dropped {
-			filtered = append(filtered, list[i])
+		if changed && keep {
+			filtered = append(filtered, attr)
 		}
 	}
 
-	if !dropped {
+	if !changed {
 		return canonicalAttrListKey(list)
 	}
 
@@ -812,7 +831,7 @@ func (ctx *styleContext) matchedRules(node *html.Node, pseudoElem string) []rule
 
 	if node == nil {
 		ctx.ruleCands = index.Candidates(ctx.ruleCands[:0], node, pseudoElem)
-		style.SortCandidates(ctx.ruleCands)
+		ctx.ruleCands = style.SortCandidates(ctx.ruleCands)
 
 		empty := matchCacheKey{}
 
@@ -833,7 +852,7 @@ func (ctx *styleContext) matchedRules(node *html.Node, pseudoElem string) []rule
 	}
 
 	ctx.ruleCands = index.Candidates(ctx.ruleCands[:0], node, pseudoElem)
-	style.SortCandidates(ctx.ruleCands)
+	ctx.ruleCands = style.SortCandidates(ctx.ruleCands)
 
 	return ctx.scanMatches(node, pseudoElem, key, true)
 }
@@ -886,7 +905,7 @@ func (ctx *styleContext) scanMatches(
 			entry.reusable = append(entry.reusable, false)
 		}
 
-		if !ctx.containerGateMatches(node, rule) {
+		if !ctx.classesAboveMatch(cand, node) || !ctx.containerGateMatches(node, rule) {
 			continue
 		}
 
@@ -971,7 +990,7 @@ func (ctx *styleContext) replayMatches(
 			continue
 		}
 
-		if !ctx.containerGateMatches(node, cand.Rule) {
+		if !ctx.classesAboveMatch(cand, node) || !ctx.containerGateMatches(node, cand.Rule) {
 			continue
 		}
 
@@ -986,6 +1005,46 @@ func (ctx *styleContext) replayMatches(
 	ctx.ruleHits = hits
 
 	return hits
+}
+
+// classesAboveMatch reports whether the ancestors of node may have the classes
+// the selector needs there. Most contextual selectors of a large sheet belong to
+// some other part of the page, and this turns them down without a walk.
+func (ctx *styleContext) classesAboveMatch(cand style.RuleSel, node *html.Node) bool {
+	need := ctx.sharedRuleIndex().NeedsAbove(cand)
+	if need == nil || node == nil {
+		return true
+	}
+
+	return ctx.classesFrom(node.Parent).Holds(need)
+}
+
+// classesFrom returns the classes of node and its ancestors, kept for the pass.
+func (ctx *styleContext) classesFrom(node *html.Node) *style.ClassSet {
+	if node == nil {
+		return &style.ClassSet{}
+	}
+
+	if ctx.classesAt == node {
+		return ctx.classesOf
+	}
+
+	set, ok := ctx.classSets[node]
+	if !ok {
+		set = new(style.ClassSet)
+		*set = *ctx.classesFrom(node.Parent)
+		set.AddClasses(node)
+
+		if ctx.classSets == nil {
+			ctx.classSets = make(map[*html.Node]*style.ClassSet)
+		}
+
+		ctx.classSets[node] = set
+	}
+
+	ctx.classesAt, ctx.classesOf = node, set
+
+	return set
 }
 
 // selectorReusable reports whether one candidate's outcome is a pure function

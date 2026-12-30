@@ -404,7 +404,7 @@ func (e *engine) writeSVGElementOrText(b *bytes.Buffer, node *html.Node, paint *
 		}
 		normGradCoords := svgGradientUsesObjectBoundingBox(node)
 		for _, k := range sorted {
-			v := node.AttrExact(k)
+			v := e.svgAttrValue(node, k)
 			if k == "style" {
 				continue
 			}

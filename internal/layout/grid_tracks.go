@@ -220,7 +220,7 @@ type trackIntrinsic struct {
 func gridDefsNeedIntrinsics(defs []gridTrackDef) bool {
 	for _, def := range defs {
 		if def.min.kind == trackAuto || def.min.kind == trackMinContent || def.min.kind == trackMaxContent ||
-			def.max.kind == trackMinContent || def.max.kind == trackMaxContent || def.max.kind == trackFitContent {
+			def.max.kind == trackAuto || def.max.kind == trackMinContent || def.max.kind == trackMaxContent || def.max.kind == trackFitContent {
 			return true
 		}
 	}
@@ -767,6 +767,110 @@ func resolveGridTrackSizes(
 	sanitizeGridTrackSizes(out)
 
 	return out
+}
+
+// resolveGridColumnSizes is resolveGridTrackSizes for columns, whose content is
+// measured before they are sized. An auto maximum then ends at the max-content
+// size (CSS Grid L1 §11.5), and only what is left over after that goes to the
+// auto tracks, unless justify-content places it elsewhere (§11.8).
+//
+// shortcut: flex-start is also the initial value here, so a grid that asks for
+// it still stretches its auto columns.
+func resolveGridColumnSizes(
+	defs []gridTrackDef, contentSize, gap float64, eng *engine, intrinsics []trackIntrinsic, justify string,
+) []float64 {
+	if len(intrinsics) < len(defs) || contentSize < 0 {
+		return resolveGridTrackSizes(defs, contentSize, gap, eng, intrinsics)
+	}
+
+	bounded := getGridTrackDefs(len(defs))
+	defer putGridTrackDefs(bounded)
+
+	autoTracks := 0
+
+	for _, def := range defs {
+		if def.max.kind == trackAuto {
+			def.max.kind = trackMaxContent
+			autoTracks++
+		}
+
+		bounded = append(bounded, def)
+	}
+
+	out := resolveGridTrackSizes(bounded, contentSize, gap, eng, intrinsics)
+	if autoTracks == 0 || (justify != "" && justify != flexStartKeyword) {
+		return out
+	}
+
+	free := contentSize - gap*float64(len(out)-1)
+	for _, size := range out {
+		free -= size
+	}
+
+	if free <= 0 {
+		return out
+	}
+
+	for i, def := range defs {
+		if def.max.kind == trackAuto {
+			out[i] += free / float64(autoTracks)
+		}
+	}
+
+	return out
+}
+
+// growSpannedColumns raises the max-content size of the columns under an item
+// over several of them, so that together they can hold it (CSS Grid L1 §11.5.1).
+// The columns that grow with their content take equal parts of what is missing.
+// An item over an fr column needs nothing: that one takes the free space.
+//
+// shortcut: items are taken in their order, not those over fewer columns first,
+// and their min-content size does not count, as before.
+func growSpannedColumns(
+	eng *engine, placed []gridCell, defs []gridTrackDef, intrinsics []trackIntrinsic, contentW, gap float64,
+) {
+	definite := contentW >= 0 && !math.IsInf(contentW, 0)
+
+	// A percentage width counts as auto here, as in measureTrackIntrinsicsPlaced.
+	wasIndefinite := eng.imgCBIndefinite
+	eng.imgCBIndefinite = true
+
+	defer func() { eng.imgCBIndefinite = wasIndefinite }()
+
+	for _, cell := range placed {
+		end := cell.col + cell.colSpan
+		if cell.n == nil || cell.colSpan < 2 || cell.col < 0 || end > len(defs) || end > len(intrinsics) {
+			continue
+		}
+
+		_, missing := eng.trackKidContribution(cell.n, true)
+		missing -= gap * float64(cell.colSpan-1)
+		growing := 0
+
+		for i := cell.col; i < end; i++ {
+			switch defs[i].max.kind {
+			case trackFr:
+				missing = 0
+			case trackAuto, trackMaxContent:
+				growing++
+
+				missing -= max(intrinsics[i].maxContent, resolveTrackSide(defs[i].min, contentW, definite, eng, intrinsics[i], true))
+			default:
+				missing -= resolveTrackSide(defs[i].max, contentW, definite, eng, intrinsics[i], false)
+			}
+		}
+
+		if missing <= 0 || growing == 0 {
+			continue
+		}
+
+		for i := cell.col; i < end; i++ {
+			if defs[i].max.kind == trackAuto || defs[i].max.kind == trackMaxContent {
+				intrinsics[i].maxContent += missing / float64(growing)
+			}
+		}
+	}
 }
 
 // resolveTrackSide resolves one min or max track size.

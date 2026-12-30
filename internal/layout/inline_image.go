@@ -5,17 +5,21 @@ package layout
 
 func (e *engine) applyInlineImageBorders(item *inlineItem, leftX, top float64) (float64, float64, float64, float64) {
 	imgX, imgY, imgW, imgH := leftX, top, item.w, item.h
-	if item.style == nil || !inlineHasBorder(item.style) {
+	if item.style == nil {
 		return imgX, imgY, imgW, imgH
 	}
 
 	if item.thumbImg {
 		// Collapsed figure owns L/R/T; only the image/caption separator paints.
-		e.emitThumbImageBottomSeparator(*item.style, leftX, top, item.w, item.h)
+		if inlineHasBorder(item.style) {
+			e.emitThumbImageBottomSeparator(*item.style, leftX, top, item.w, item.h)
+		}
 
 		return imgX, imgY, imgW, imgH
 	}
 
+	// The item is the border box. The bitmap goes in its content box, with or
+	// without a border around the padding.
 	insetL := e.inlineChromeLeft(item.style)
 	insetT := e.inlineChromeTop(item.style)
 	insetR := e.inlineChromeRight(item.style)
@@ -24,6 +28,10 @@ func (e *engine) applyInlineImageBorders(item *inlineItem, leftX, top float64) (
 	imgY += insetT
 	imgW -= insetL + insetR
 	imgH -= insetT + insetB
+
+	if !inlineHasBorder(item.style) {
+		return imgX, imgY, imgW, imgH
+	}
 
 	for _, op := range e.borderOps(item.style, leftX, top, item.w, item.h) {
 		e.add(op)

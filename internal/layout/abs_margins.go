@@ -15,7 +15,7 @@ func (e *engine) absAutoMargins(
 		free := cbW - left - right - boxNode.w
 		// The containing block's direction decides, taken from the parent.
 		rtl := boxNode.node.Parent != nil &&
-			e.stylePtr(boxNode.node.Parent).positioning().Direction == cssDirectionRTL
+			e.stylePtr(e.boxParent(boxNode.node)).positioning().Direction == cssDirectionRTL
 
 		switch {
 		case geom.MarginLeftAuto && geom.MarginRightAuto:

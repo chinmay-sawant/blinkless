@@ -135,6 +135,9 @@ func (e *engine) decodeImageRef(src string, data []byte) *imageRef {
 	ref := &imageRef{src: src, sourceData: data, data: data}
 	if png, pw, ph, err := svg.RasterizeContext(e.rasterContext(), data, svgRasterMaxDim); err == nil {
 		ref.data, ref.w, ref.h = png, pw, ph
+		if w, h, sized := svg.IntrinsicSize(data); sized {
+			ref.w, ref.h = w, h
+		}
 	} else if w, h, jpeg, ok := imageDims(data); ok {
 		ref.w, ref.h, ref.isJPEG = w, h, jpeg
 	}
@@ -655,7 +658,7 @@ func (e *engine) flowOneChild(
 	case isFlowFloat(node, cst):
 		// A float starts below the preceding margin, which still collapses
 		// with whatever follows it. Clearance moves the float alone.
-		floatY := floats.clearFloats(cst.positioning().Clear, posY, curY+prevBottom.sum())
+		floatY := floats.clearForFloat(cst.positioning().Clear, posY, curY+prevBottom.sum())
 		attachFlowBox(parent, e.placeFloat(node, cst, floats, contentW, contentX, posY, floatY), e)
 
 		idx++
@@ -959,6 +962,7 @@ func (e *engine) layoutBlockChild(
 		boxX, boxW = floats.exclusion(contentX, contentW, posY, curY)
 	}
 
+	slotW := boxW
 	boxX, boxW = e.insetImageMargins(node, cstate, boxX, boxW)
 
 	// CSS Align: non-stretch justify-self on a width:auto block treats the
@@ -989,6 +993,8 @@ func (e *engine) layoutBlockChild(
 	if cblock == nil {
 		return curY, marginStrut{}, nil
 	}
+
+	e.placeReplacedBlock(node, cstate, cblock, slotW)
 
 	if !clearance && !exclusionApplies(cstate) && cblock.height <= marginEpsilon && e.isSelfCollapsing(node, cstate) {
 		return beforeMargin, e.selfCollapsedMargin(cblock, cstate, adjoining), cblock
@@ -1343,7 +1349,7 @@ func (e *engine) insideMarkerIndent(boxNode *box) float64 {
 	// firstBaseline is set once the first line is emitted, so a later segment
 	// of the same item (after a <br>) is not indented again.
 	if boxNode == nil || boxNode.node == nil || boxNode.node.Name != "li" || boxNode.style == nil ||
-		boxNode.firstBaseline > 0 {
+		boxNode.style.Display != displayListItem || boxNode.firstBaseline > 0 {
 		return 0
 	}
 
@@ -1675,7 +1681,11 @@ func (e *engine) floatIntrinsicAvail(node *html.Node, style *ResolvedStyle, avai
 			e.scalePt(style.PaddingLeft) + e.scalePt(style.PaddingRight) +
 			e.scalePt(style.borders().BorderLeft.Width) + e.scalePt(style.borders().BorderRight.Width) +
 			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
-	} else if imgW := e.measureLargestImageWidth(node); imgW > 0 {
+	} else if style.Display == displayFlex || style.Display == displayInlineFlex {
+		// The items of a row are side by side, so their widths add up.
+		intr = e.flexIntrinsicWidth(node, style, false) +
+			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
+	} else if imgW := e.captionedImageWidth(node); imgW > 0 {
 		// Wiki thumbs: size the float to the image, not the unwrapped
 		// figcaption max-content (which letterboxed images in a wide frame).
 		intr = imgW +
@@ -1689,11 +1699,30 @@ func (e *engine) floatIntrinsicAvail(node *html.Node, style *ResolvedStyle, avai
 			e.scalePt(style.MarginLeft) + e.scalePt(style.MarginRight)
 	}
 
-	if intr > 0 && intr < avail {
+	if intr < avail && (intr > 0 || e.onlyOutOfFlow(node)) {
 		return intr
 	}
 
 	return avail
+}
+
+// onlyOutOfFlow reports an element whose content, and there is some, takes no
+// room in it.
+func (e *engine) onlyOutOfFlow(node *html.Node) bool {
+	found := false
+
+	for _, child := range e.kids(node) {
+		style := e.stylePtr(child)
+
+		switch {
+		case isOutOfFlowNode(child, style):
+			found = true
+		case !isSkippableFlowNode(child, style):
+			return false
+		}
+	}
+
+	return found
 }
 
 // floatsPackRoom is the horizontal room left beside existing floats for a

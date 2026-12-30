@@ -174,11 +174,16 @@ const (
 	srgbChannelMax = 255
 )
 
-// colorSchemeHasDark reports whether a normalized color-scheme value lets the
-// element use a dark scheme: "dark", "light dark", "dark light", "only dark".
-// "normal", "light", and "only light" return false. Custom idents never reach
-// here because normalizeColorScheme drops them.
-func colorSchemeHasDark(scheme string) bool {
+// colorSchemeUsesDark reports whether an element with a normalized color-scheme
+// value uses a dark scheme. "dark" and "only dark" leave no choice. A value
+// that lists both schemes, in either order, follows the user's preference
+// (CSS Color Adjustment 1, section 2.1), which is light here: matchPreference
+// answers (prefers-color-scheme: light), and light-dark() takes its first
+// color. "normal", "light", and "only light" are light. Custom idents never
+// reach here because normalizeColorScheme drops them.
+func colorSchemeUsesDark(scheme string) bool {
+	dark := false
+
 	// Walk the tokens in place. The value is read for every element and
 	// every layout, so building a lowered copy and a field slice here showed
 	// up as two allocations per call on the redraw path.
@@ -193,14 +198,17 @@ func colorSchemeHasDark(scheme string) bool {
 			end++
 		}
 
-		if strings.EqualFold(scheme[start:end], colorSchemeDark) {
-			return true
+		switch token := scheme[start:end]; {
+		case strings.EqualFold(token, colorSchemeLight):
+			return false
+		case strings.EqualFold(token, colorSchemeDark):
+			dark = true
 		}
 
 		scheme = scheme[end:]
 	}
 
-	return false
+	return dark
 }
 
 // isColorSchemeSpace reports the ASCII white space that separates
@@ -214,7 +222,7 @@ func isColorSchemeSpace(c byte) bool {
 // the paper itself (transparent, no fill op). Only the html root's value is
 // consumed by the paint path; nested values stay parsed and inherited.
 func defaultCanvasForScheme(scheme string) [4]float64 {
-	if !colorSchemeHasDark(scheme) {
+	if !colorSchemeUsesDark(scheme) {
 		return [4]float64{}
 	}
 
@@ -227,7 +235,7 @@ func defaultCanvasForScheme(scheme string) [4]float64 {
 // value: #e8e8e8 under a dark scheme, black otherwise. Elements with an
 // author color keep it; this only replaces the initial black.
 func defaultTextForScheme(scheme string) [3]float64 {
-	if !colorSchemeHasDark(scheme) {
+	if !colorSchemeUsesDark(scheme) {
 		return [3]float64{}
 	}
 
@@ -460,10 +468,10 @@ const (
 )
 
 // applyDarkFormControlDefaults swaps UA light form-control colors for dark
-// defaults when the element's resolved color-scheme allows dark. Author
+// defaults when the element's resolved color-scheme is dark. Author
 // overrides on background, border, or color always win.
 func applyDarkFormControlDefaults(node *html.Node, sty *ResolvedStyle, raw map[string]string) {
-	if node == nil || sty == nil || !colorSchemeHasDark(sty.containment().ColorScheme) {
+	if node == nil || sty == nil || !colorSchemeUsesDark(sty.containment().ColorScheme) {
 		return
 	}
 

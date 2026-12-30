@@ -343,7 +343,9 @@ func (e *engine) appendBoxShadow(
 
 	for i := len(shadows) - 1; i >= 0; i-- {
 		shadow := shadows[i]
-		if shadow.inset != insetOnly {
+		// An op alpha of zero reads as "not set" and would paint solid, so a
+		// fully transparent layer is dropped here.
+		if shadow.inset != insetOnly || shadow.alpha <= 0 {
 			continue
 		}
 		if shadow.inset {
@@ -373,17 +375,12 @@ func (e *engine) appendOuterBoxShadow(
 		return dst
 	}
 
-	baseAlpha := shadow.alpha
-	if baseAlpha <= 0 {
-		baseAlpha = 1.0
-	}
-
 	if blur > 0 {
-		return appendBlurredShadowLayers(dst, shadow, originX, originY, shadowW, shadowH, blur, baseAlpha, radiusX, radiusY)
+		return appendBlurredShadowLayers(dst, shadow, originX, originY, shadowW, shadowH, blur, shadow.alpha, radiusX, radiusY)
 	}
 
 	coreOp := shadowFillOp(originX, originY, shadowW, shadowH, shadow.color, radiusX, radiusY)
-	coreOp.Alpha = baseAlpha
+	coreOp.Alpha = shadow.alpha
 
 	return append(dst, coreOp)
 }
@@ -450,9 +447,6 @@ func (e *engine) appendInsetBoxShadow(
 	offY := e.scalePt(shadow.y)
 
 	baseAlpha := shadow.alpha
-	if baseAlpha <= 0 {
-		baseAlpha = 1.0
-	}
 
 	if blur <= 0 {
 		rims := insetShadowRims{
