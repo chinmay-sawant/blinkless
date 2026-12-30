@@ -417,7 +417,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 	// Replaced images contribute their used CSS-pixel width (wiki thumbs).
 	if nodeN.Name == cssTagImg {
-		innerW := m.engine.measureImageWidth(nodeN, *childCS)
+		innerW := m.engine.measureImageWidth(nodeN, *childCS) + m.replacedMargins(nodeN, childCS)
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -429,7 +429,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 		// Reuse the used-size policy so the intrinsic width floor sees the same
 		// max-width/max-height clamp and ratio transfer as the build: max-height
 		// 100pt on a 200x200 svg contributes 100, not the raw 200px attribute.
-		innerW := m.engine.usedInlineSVGSize(nodeN, *childCS, nil).w
+		innerW := m.engine.usedInlineSVGSize(nodeN, *childCS, nil).w + m.replacedMargins(nodeN, childCS)
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -439,7 +439,7 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 
 	if isInputCheckbox(nodeN) {
-		innerW := defaultCheckboxSize(m.engine, *childCS)
+		innerW := defaultCheckboxSize(m.engine, *childCS) + m.replacedMargins(nodeN, childCS)
 		m.noteWord(innerW)
 		m.lineOnlyNowrap = false
 		m.lineHasInk = true
@@ -527,6 +527,16 @@ func (m *cellMeasure) measureInlineBlock(node *html.Node, style *ResolvedStyle, 
 	m.space = 0
 	m.lineHasInk = m.lineHasInk || maxW > 0
 	m.lineOnlyNowrap = m.lineOnlyNowrap && nowrap
+}
+
+// replacedMargins is the room an image, icon or checkbox takes beside itself.
+// Callers add the margins of the box they measure themselves.
+func (m *cellMeasure) replacedMargins(node *html.Node, style *ResolvedStyle) float64 {
+	if node == m.root {
+		return 0
+	}
+
+	return m.engine.scalePt(style.MarginLeft) + m.engine.scalePt(style.MarginRight)
 }
 
 // walkIndented measures a nested block, list or table: its horizontal
