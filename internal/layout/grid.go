@@ -111,6 +111,7 @@ func (e *engine) buildGrid(node *html.Node, sty *ResolvedStyle, availW, posX, po
 			colIntrinsics = measureTrackIntrinsics(e, kids, len(colDefs), true)
 		} else {
 			colIntrinsics = measureTrackIntrinsicsPlaced(e, placed, len(colDefs), true)
+			growSpannedColumns(e, placed, colDefs, colIntrinsics, contentW, columnGap)
 		}
 	}
 

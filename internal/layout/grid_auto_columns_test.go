@@ -43,3 +43,34 @@ func TestGridAutoColumnsSizeToContent(t *testing.T) {
 		})
 	}
 }
+
+// An item over several columns has its share in their content too.
+func TestGridAutoColumnsUnderSpans(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name, columns, items string
+		want                 float64
+	}{
+		{"alone", "auto auto", `<h1><b></b><b></b></h1>`, 120},
+		{"over small items", "auto auto", `<h1><b></b><b></b></h1><p><i></i></p><p><i></i></p>`, 120},
+		{"over large items", "auto auto", `<h1><i></i></h1><p><b></b></p><p><b></b></p>`, 120},
+		{"gap", "auto auto; column-gap: 10px", `<h1><b></b><b></b></h1>`, 120},
+		{"beside a fixed column", "50px auto", `<h1><b></b><b></b></h1>`, 120},
+		{"max-content", "max-content auto", `<h1><b></b><b></b></h1>`, 120},
+		{"min-content only", "min-content 80px", `<h1><i></i></h1>`, 80},
+		{"image", "auto auto", `<h1><img width="60" height="9" style="width: 100%"></h1>`, 60},
+		{"wider than the grid", "auto auto", `<h1><b></b><b></b><b></b><b></b></h1>`, 200},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := layoutHTML(t, `<div>`+test.items+`</div>`, sheet(t,
+				`body, p, h1 { margin: 0 } h1 { grid-column: 1 / span 2 } div { display: grid; width: 200px; justify-content: center; grid-template-columns: `+
+					test.columns+` } i, b { display: inline-block; width: 20px; height: 9px } b { width: 60px }`))
+			if got := findBox(t, res, "h1").w / 0.75; math.Abs(got-test.want) > 0.1 {
+				t.Errorf("width %v, want %v", got, test.want)
+			}
+		})
+	}
+}
