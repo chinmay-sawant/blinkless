@@ -25,7 +25,7 @@ Example:
 
 - `internal/style/ruleindex.go`: the index keeps the attribute selectors on `id`, and `IDAttrUse` tells whether one of them matches a given id.
 - `internal/css/match.go`: `AttrSelector.MatchesValue` checks a value without an element.
-- `internal/layout/style_match_cache.go`: an id that only `[id]` can see enters the signature as an empty value.
+- `internal/layout/style_match_cache.go`: an id that only `[id]` can see enters the signature as one value no id can have.
 
 ### Tests
 
@@ -125,8 +125,8 @@ The drawing-list tests (`make golden`) pass unchanged.
 
 | Extension | Files | Insertions | Deletions |
 | --- | ---: | ---: | ---: |
-| `.go` | 4 | 193 | 44 |
+| `.go` | 4 | 221 | 44 |
 | `.md` | 2 | 135 | 0 |
-| **Total** | **6** | **328** | **44** |
+| **Total** | **6** | **356** | **44** |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
