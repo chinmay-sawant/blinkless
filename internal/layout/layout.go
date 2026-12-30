@@ -2164,7 +2164,7 @@ func (e *engine) finishBlockWritingAndMarker(
 	}
 
 	// list marker (outside the principal box content — in the marker area)
-	if (node.Name == "li" || style.Display == displayListItem) && boxNode.firstBaseline > 0 {
+	if style.Display == displayListItem && boxNode.firstBaseline > 0 {
 		e.emitListMarker(node, style, boxNode, contentX)
 	}
 

@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- An `li` whose `display` is not `list-item` no longer has a marker.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
