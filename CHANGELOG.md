@@ -26,6 +26,7 @@ and are not listed here.
 - `color-scheme: light dark` paints the light scheme, the preference `prefers-color-scheme` reports, instead of the dark one.
 - `:any-link` matches like `:link`; it used to match nothing.
 - `input`, `select`, `textarea`, `meter` and `progress` keep their face and text with a flex or grid `display`. They were laid out as empty containers.
+- `margin: auto` centers a box that `max-width` alone keeps narrower than its container.
 
 ## 0.2.4 (2026-12-27)
 
