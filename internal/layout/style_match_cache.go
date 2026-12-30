@@ -97,6 +97,9 @@ type sharedMatchEnv struct {
 	focus     string
 	hover     string
 	active    string
+	// contained marks the passes that measured the containers. Their lists keep
+	// the rules gated by a container, which other passes drop.
+	contained bool
 }
 
 // maxSharedMatchEnvs bounds the environments one bundle keeps; a window that
@@ -310,10 +313,10 @@ func (ctx *styleContext) sharedRuleIndex() *style.RuleIndex {
 }
 
 // sharedMatches returns the cross-layout signature set for this pass, or nil
-// when the pass must not share. Container re-cascade passes measure their
-// gates, so only the first, container-free pass publishes and reads.
+// when the pass must not share. Container re-cascade passes have sets of their
+// own: a gate they measure is no part of an entry, but tried at every replay.
 func (ctx *styleContext) sharedMatches() *sharedMatchSet {
-	if ctx.containers != nil || ctx.sharedMatchOff {
+	if ctx.sharedMatchOff {
 		return nil
 	}
 
@@ -328,6 +331,7 @@ func (ctx *styleContext) sharedMatches() *sharedMatchSet {
 	ctx.matchShared = ctx.bundle.matchSetFor(sharedMatchEnv{
 		media: ctx.media, viewportW: ctx.viewportW, viewportH: ctx.viewportH,
 		focus: ctx.state.Focus, hover: ctx.state.Hover, active: ctx.state.Active,
+		contained: ctx.containers != nil,
 	})
 
 	return ctx.matchShared

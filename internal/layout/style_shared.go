@@ -152,9 +152,9 @@ func (b *sharedCompiled) styleSetFor(env sharedStyleEnv) *sharedStyleSet {
 }
 
 // sharedStyles returns the cross-layout style set for this pass, or nil when
-// the pass must not share (container re-cascade, no sheets, test switch).
+// the pass must not share (no sheets, test switch).
 func (ctx *styleContext) sharedStyles() *sharedStyleSet {
-	if ctx == nil || ctx.containers != nil || ctx.sharedStylesOff || ctx.memo.disabled {
+	if ctx == nil || ctx.sharedStylesOff || ctx.memo.disabled {
 		return nil
 	}
 

@@ -54,6 +54,7 @@ and are not listed here.
 - An `li` whose `display` is not `list-item` no longer has a marker.
 - An `[id]` selector in a style sheet no longer turns off the sharing of matched rules between elements.
 - Selectors that end in `:root`, `:is()` or `:where()`, and those that need a class on an ancestor, are tried on far fewer elements.
+- Pages with `@container` rules reuse matched rules and styles in the passes that follow the first.
 
 ## 0.2.4 (2026-12-27)
 
