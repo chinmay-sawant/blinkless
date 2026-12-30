@@ -55,6 +55,9 @@ and are not listed here.
 - An `[id]` selector in a style sheet no longer turns off the sharing of matched rules between elements.
 - Selectors that end in `:root`, `:is()` or `:where()`, and those that need a class on an ancestor, are tried on far fewer elements.
 - Pages with `@container` rules reuse matched rules and styles in the passes that follow the first.
+- Bare text in a grid or inline-grid is painted and sized as a grid item. It was skipped, and
+  an inline-grid holding only text shrank to its padding.
+- An `a` element without an `href` is no longer blue and underlined.
 
 ## 0.2.4 (2026-12-27)
 
