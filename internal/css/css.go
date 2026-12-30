@@ -112,6 +112,8 @@ type Stylesheet struct {
 	// parsedItems counts selectors and declarations parsed into this sheet so a
 	// single huge rule cannot bypass maxParsedRules.
 	parsedItems int `exhaustruct:"optional"`
+	// nest is the style rule being parsed, nil outside of one.
+	nest *nestParent `exhaustruct:"optional"`
 }
 
 // ImportRule is one @import. URL is the raw url("...") or unquoted path.
@@ -181,6 +183,9 @@ type Selector struct {
 	specValid bool `exhaustruct:"optional"`
 	has       bool `exhaustruct:"optional"`
 	hasValid  bool `exhaustruct:"optional"`
+	// chain is how many nesting levels an :is() made from '&' leads through.
+	// maxParseDepth keeps it small.
+	chain uint8 `exhaustruct:"optional"`
 }
 
 // SelectorPart is one compound selector. Combinator describes how it links to
@@ -565,13 +570,9 @@ func parseTopLevelRule(src string, str *Stylesheet, order *int) (string, error) 
 	}
 
 	if selText != "" {
-		r, ok, err := parseOneRule(str, selText, block, "all", nil, order)
+		str.Rules, err = appendStyleRule(str.Rules, str, selText, block, "all", nil, order, 0)
 		if err != nil {
 			return "", err
-		}
-
-		if ok {
-			str.Rules = append(str.Rules, r)
 		}
 	}
 
@@ -708,6 +709,10 @@ func parseRuleList(
 		return nil, nil
 	}
 
+	if str.nest != nil {
+		return parseNestedBody(str, media, contQ, block, orderPtr, depth)
+	}
+
 	var rules []Rule
 
 	for block != "" {
@@ -749,13 +754,9 @@ func parseRuleList(
 
 		block = rem
 
-		r, ok, err := parseOneRule(str, selText, declBlock, media, contQ, orderPtr)
+		rules, err = appendStyleRule(rules, str, selText, declBlock, media, contQ, orderPtr, depth)
 		if err != nil {
 			return nil, err
-		}
-
-		if ok {
-			rules = append(rules, r)
 		}
 
 		if *orderPtr > maxParsedRules {

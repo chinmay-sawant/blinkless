@@ -11,6 +11,7 @@ and are not listed here.
 
 ### Added
 - `display: contents`. The element has no box, and its children and generated content take part in the layout of the parent, in block, inline, flex, grid, table and multi-column layout.
+- CSS nesting: style rules inside style rules, `&`, and `@media`, `@supports`, `@container` and `@layer` inside a style rule. Such rules were dropped before, with the declaration after them.
 
 ### Fixed
 - Escapes in selectors are decoded, so class names such as `md:flex` and `w-1/2` match. An escaped quote no longer loses the whole style sheet.

@@ -508,10 +508,17 @@ imports layout, convert, load, or settings. All viewport/media/container
   dispatch css.go:264-270); `@layer` stamps a cascade rank on each rule
   (`Rule.Layer`, at_layer.go:22); `@page`/`@font-face`/`@property` and
   `@keyframes` are kept as stylesheet side-channel data; `@import` is recorded
-  in `Stylesheet.Imports` for the collection layer to fetch. `@charset`, CSS
-  nesting, and unknown at-rules are skipped. Keyframe declarations and
+  in `Stylesheet.Imports` for the collection layer to fetch. `@charset` and
+  unknown at-rules are skipped. Keyframe declarations and
   animation/transition metadata are exported in the display list; Blinkless
   does not sample time or generate changing frames.
+- **Nested rules are flat after parsing**: `appendStyleRule` (nesting.go) writes
+  each nested rule as a rule of its own with a full selector, so nothing after
+  the parser knows about nesting. `&` becomes the parent's compounds when there
+  is one short parent selector, which keeps the rule index useful, and
+  otherwise an `:is()` that shares the parent's list. A selector that stands
+  for more than `maxNestedSelectorCost` compounds is dropped, because `&&`
+  doubles the work at each level.
 - **Inline is strongest**: layout gives `style=""` the sentinel specificity
   `1<<maxIntShift`, stronger than any sheet rule including `!important`
   (style_cascade.go:655). `!important` in inline style is parsed by
@@ -647,7 +654,7 @@ and documentation/deferred.md. Confirmed gaps in css itself:
    `<link>`, with media gating and an 8-deep nesting cap (`maxImportDepth`,
    prepare/styles.go:20; `fetchImports` at prepare/styles.go:235, cap check at
    prepare/styles.go:239-240). `@supports`, `@layer`, and `@property` are
-   parsed (`at_supports.go`, `at_layer.go`, `at_property.go`); CSS nesting,
+   parsed (`at_supports.go`, `at_layer.go`, `at_property.go`);
    `@charset` and unknown at-rules are skipped. `@keyframes` is parsed into
    stylesheet data by `internal/css/keyframes.go` and copied to the public
    display list. Animations and transitions carry host-facing timing metadata;
