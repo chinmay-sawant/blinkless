@@ -14,6 +14,7 @@ and are not listed here.
 - `margin: auto` centers a block-level `img` or `svg`, and a block-level `svg` keeps its left margin.
 - An SVG file used as an image takes its size from its `width` and `height`, not from its `viewBox`.
 - `initial`, `unset` and `revert` reset the position, border, background and color of an element, where they gave wrong values.
+- The padding of an image in a line is room around the picture, instead of stretching it.
 
 ## 0.2.4 (2026-12-27)
 
