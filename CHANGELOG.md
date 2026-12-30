@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- The margins of images, SVGs and checkboxes count in the width of boxes sized by their content.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added
