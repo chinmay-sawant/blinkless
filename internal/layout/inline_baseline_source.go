@@ -1,6 +1,10 @@
 package layout
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/chinmay-sawant/blinkless/internal/html"
+)
 
 // baseline-source (CSS Inline 3) picks which baseline set of an inline-level
 // box lines up with the parent line. It does not inherit. The initial auto
@@ -53,7 +57,7 @@ func (e *engine) noteInlineBaselineSource(item *inlineItem) {
 
 	chosen := last
 	if choice == baselineSourceFirst {
-		chosen = first
+		chosen = e.firstItemBaseline(item, first)
 	}
 
 	item.sourceBaseline = clampBaselineOffset(chosen-item.blockBox.y, item.h)
@@ -61,8 +65,8 @@ func (e *engine) noteInlineBaselineSource(item *inlineItem) {
 }
 
 // baselineSourceChoice reports the baseline set to use. auto on an
-// inline-block is last. auto on any other box in this collector keeps the
-// historical border edge, because this phase only moves inline-block text.
+// inline-block is last, and first on an inline-flex or inline-grid. auto on any
+// other box in this collector keeps the border edge.
 func baselineSourceChoice(item *inlineItem) (string, bool) {
 	if item == nil || item.blockBox == nil || item.marginBaseline || item.style == nil {
 		return "", false
@@ -72,14 +76,44 @@ func baselineSourceChoice(item *inlineItem) (string, bool) {
 	case baselineSourceFirst, baselineSourceLast:
 		return item.style.inlineText().BaselineSource, true
 	case baselineSourceAuto, "":
-		if item.style.Display != cssDisplayInlineBlock {
-			return "", false
+		switch item.style.Display {
+		case cssDisplayInlineBlock:
+			return baselineSourceLast, true
+		case displayInlineFlex, displayInlineGrid:
+			return baselineSourceFirst, true
 		}
 
-		return baselineSourceLast, true
+		return "", false
 	default:
 		return "", false
 	}
+}
+
+// firstItemBaseline returns the baseline an inline-flex or inline-grid takes
+// from its first item: its first line, or its bottom edge when it holds no text,
+// as an icon does (CSS Flexbox L1 §8.5). first is the first line of the whole
+// box, which counts when the items line up on their baselines.
+func (e *engine) firstItemBaseline(item *inlineItem, first float64) float64 {
+	style, children := item.style, item.blockBox.children
+	if (style.Display != displayInlineFlex && style.Display != displayInlineGrid) ||
+		style.flex().AlignItems == baselineName || len(children) == 0 || children[0].node == nil {
+		return first
+	}
+
+	child := children[0]
+	if child.node.Type != html.ElementNode || isOutOfFlowNode(child.node, e.stylePtr(child.node)) {
+		return first
+	}
+
+	if line, _, ok := e.inlineBlockTextBaselines(child); ok {
+		return line
+	}
+
+	if line, _, ok := boxBaselines(child); ok {
+		return line
+	}
+
+	return child.y + child.height
 }
 
 // inlineBlockTextBaselines returns the first and last text-op baselines
