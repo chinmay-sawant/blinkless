@@ -1118,6 +1118,9 @@ func sharedBudgetState(state MatchState) MatchState {
 	return state
 }
 
+// IsRootElement reports whether node is what :root matches.
+func IsRootElement(node *html.Node) bool { return node != nil && isRootElement(node) }
+
 // isRootElement reports whether node is the document element (html in HTML).
 // html.Parse wraps the tree in a synthetic ElementNode named "#document" -
 // that must not match, and must not block <html> from matching.

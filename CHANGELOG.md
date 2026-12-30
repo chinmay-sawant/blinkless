@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Selectors that end in `:root`, `:is()` or `:where()`, and those that need a class on an ancestor, are tried on far fewer elements.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

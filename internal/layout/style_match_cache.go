@@ -808,7 +808,7 @@ func (ctx *styleContext) matchedRules(node *html.Node, pseudoElem string) []rule
 
 	if node == nil {
 		ctx.ruleCands = index.Candidates(ctx.ruleCands[:0], node, pseudoElem)
-		style.SortCandidates(ctx.ruleCands)
+		ctx.ruleCands = style.SortCandidates(ctx.ruleCands)
 
 		empty := matchCacheKey{}
 
@@ -829,7 +829,7 @@ func (ctx *styleContext) matchedRules(node *html.Node, pseudoElem string) []rule
 	}
 
 	ctx.ruleCands = index.Candidates(ctx.ruleCands[:0], node, pseudoElem)
-	style.SortCandidates(ctx.ruleCands)
+	ctx.ruleCands = style.SortCandidates(ctx.ruleCands)
 
 	return ctx.scanMatches(node, pseudoElem, key, true)
 }
@@ -882,7 +882,7 @@ func (ctx *styleContext) scanMatches(
 			entry.reusable = append(entry.reusable, false)
 		}
 
-		if !ctx.containerGateMatches(node, rule) {
+		if !ctx.classesAboveMatch(cand, node) || !ctx.containerGateMatches(node, rule) {
 			continue
 		}
 
@@ -967,7 +967,7 @@ func (ctx *styleContext) replayMatches(
 			continue
 		}
 
-		if !ctx.containerGateMatches(node, cand.Rule) {
+		if !ctx.classesAboveMatch(cand, node) || !ctx.containerGateMatches(node, cand.Rule) {
 			continue
 		}
 
@@ -982,6 +982,46 @@ func (ctx *styleContext) replayMatches(
 	ctx.ruleHits = hits
 
 	return hits
+}
+
+// classesAboveMatch reports whether the ancestors of node may have the classes
+// the selector needs there. Most contextual selectors of a large sheet belong to
+// some other part of the page, and this turns them down without a walk.
+func (ctx *styleContext) classesAboveMatch(cand style.RuleSel, node *html.Node) bool {
+	need := ctx.sharedRuleIndex().NeedsAbove(cand)
+	if need == nil || node == nil {
+		return true
+	}
+
+	return ctx.classesFrom(node.Parent).Holds(need)
+}
+
+// classesFrom returns the classes of node and its ancestors, kept for the pass.
+func (ctx *styleContext) classesFrom(node *html.Node) *style.ClassSet {
+	if node == nil {
+		return &style.ClassSet{}
+	}
+
+	if ctx.classesAt == node {
+		return ctx.classesOf
+	}
+
+	set, ok := ctx.classSets[node]
+	if !ok {
+		set = new(style.ClassSet)
+		*set = *ctx.classesFrom(node.Parent)
+		set.AddClasses(node)
+
+		if ctx.classSets == nil {
+			ctx.classSets = make(map[*html.Node]*style.ClassSet)
+		}
+
+		ctx.classSets[node] = set
+	}
+
+	ctx.classesAt, ctx.classesOf = node, set
+
+	return set
 }
 
 // selectorReusable reports whether one candidate's outcome is a pure function
