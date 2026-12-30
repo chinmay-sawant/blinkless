@@ -36,11 +36,14 @@ func TestSupportedDeclarationBackgroundFontGrammar(t *testing.T) {
 		{"background", "inherit", true},
 		{"font", "var(--f)", true},
 
-		// background shorthand: a readable color or image must be present.
+		// background shorthand: every component is optional, unknown ones are not.
 		{"background", "red", true},
 		{"background", "url(x.png) no-repeat center", true},
 		{"background", "none", true},
-		{"background", "no-repeat center", false},
+		{"background", "no-repeat center", true},
+		{"background", "0 0", true},
+		{"background", "no-repeat bogus", false},
+		{"background", "12", false},
 		{"background", "bogus", false},
 
 		// background-image: none, url(), or a gradient per comma layer.
