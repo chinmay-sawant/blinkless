@@ -23,6 +23,10 @@ func matchingParen(str string, open int) (int, bool) {
 			idx = skipQuoted(str, idx, str[idx])
 
 			continue
+		case '\\':
+			idx += 2
+
+			continue
 		case '(':
 			depth++
 		case ')':

@@ -9,6 +9,9 @@ and are not listed here.
 
 ## Unreleased
 
+### Fixed
+- Escapes in selectors are decoded, so class names such as `md:flex` and `w-1/2` match. An escaped quote no longer loses the whole style sheet.
+
 ## 0.2.4 (2026-12-27)
 
 ### Added

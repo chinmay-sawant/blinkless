@@ -895,6 +895,7 @@ Status legend: Implemented and Partial as in §2; Not implemented means the sele
 |----------|--------|---------------------|
 | Element (`h1`, `p`, …), class (`.foo`), ID (`#bar`) | Implemented | `parseCompoundCtx` `selector_parser.go:165`; matching `Match` `match.go:95`; test `css_test.go::TestMatch` |
 | Universal (`*`) | Implemented | `writeStarPrefix` `selector_parser.go:116` |
+| Escapes (`.md\:flex`, `.\32 xl`) | Implemented | Decoded in tag, class, ID and attribute names and attribute values by `parseIdent` and `unescape` (`escape.go`); tests `TestEscapedSelectorsMatch`, `TestEscapedQuoteKeepsSheet` |
 | Descendant (`div p`), child (`ul > li`) | Implemented | combinators `combinatorFor` `has.go:147`; matching `leftmostStep` `match.go:185` |
 | Sibling (`a + b`, `a ~ b`) | Implemented | next-sibling `+` and subsequent-sibling `~` (`css.Match`); test `TestSiblingCombinators` |
 | Attribute (`[href]`, `[href="…"]`) | Partial | presence, exact `=`, word `~=`, substring `*=`, prefix `^=`, suffix `$=`, dash `|=`; ASCII `i` flag on valued selectors (`[attr=value i]`); no `s` flag. Tests `TestAttrWordAndSubstring`, `TestAttrPrefixSuffixDash`, `TestAttrIFlag` |
