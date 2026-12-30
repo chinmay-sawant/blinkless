@@ -85,6 +85,8 @@ func applyToScratch(style *ResolvedStyle, prop, value string) bool {
 		effectiveValue = remapWebkitValue(prop, value)
 	}
 
+	effectiveValue = usedViewportUnits(effectiveProp, effectiveValue, probeViewportWidth, probeViewportWidth)
+
 	// Percentages and em units resolve against these; a zero base would
 	// collapse them to the blank style and make a valid value look ignored.
 	ctx := styleContext{viewportW: probeViewportWidth}

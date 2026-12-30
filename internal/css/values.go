@@ -75,6 +75,8 @@ func parseDeclarationsCapped(block string, limit int) ([]Declaration, bool) {
 			continue
 		}
 
+		value = plainURLs(value)
+
 		decls = append(decls, Declaration{Prop: prop, Value: value, Important: important})
 	}
 

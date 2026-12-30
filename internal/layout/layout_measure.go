@@ -307,10 +307,35 @@ func (m *cellMeasure) measureText(text string, cstate *ResolvedStyle, nowrap boo
 		return
 	}
 
+	// nowrap keeps the text on one line, but its white space collapses as usual.
+	trailing := 0.0
+
+	if cstate.WhiteSpace == cssWhiteSpaceNowrap {
+		if !hasNonHTMLSpace(text) {
+			if text != "" && m.lineW > 0 {
+				m.space = eng.measureTextFace(" ", cstate)
+			}
+
+			return
+		}
+
+		if isHTMLSpace(text[len(text)-1]) {
+			trailing = eng.measureTextFace(" ", cstate)
+		}
+
+		if m.lineW > 0 && isHTMLSpace(text[0]) {
+			m.space = max(m.space, eng.measureTextFace(" ", cstate))
+		}
+
+		text = strings.Join(strings.FieldsFunc(text, func(char rune) bool {
+			return strings.ContainsRune(" \t\n\r\f", char)
+		}), " ")
+	}
+
 	full := eng.measureTextFace(transformInlineText(text, cstate.inlineText().TextTransform), cstate) +
 		inlineMeasurementChromeWidth(eng, cstate)
 	m.lineW += full + m.space
-	m.space = 0
+	m.space = trailing
 	m.noteWord(eng.minContentWidth(text, cstate, full))
 
 	if hasNonHTMLSpace(text) {
@@ -440,7 +465,12 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 
 		return
 	}
-	if nodeN != m.root && !blockish && (childCS.Display == cssDisplayInline || childCS.Display == "inline-block") {
+	if nodeN != m.root && childCS.Display == cssDisplayInlineBlock {
+		m.measureInlineBlock(nodeN, childCS, nowrap)
+
+		return
+	}
+	if nodeN != m.root && !blockish && childCS.Display == cssDisplayInline {
 		// Horizontal margins, padding and borders of an inline element add to
 		// the line it sits on, so a shrink-to-fit parent is wide enough.
 		eng := m.engine
@@ -460,6 +490,26 @@ func (m *cellMeasure) measureElement(nodeN *html.Node, childCS *ResolvedStyle, n
 	}
 
 	m.walkBlockChildren(nodeN, childCS, nowrap, blockish)
+}
+
+// measureInlineBlock adds an inline-block to the line as one unit: whatever
+// lines and blocks it holds, the line it sits on goes on after it.
+func (m *cellMeasure) measureInlineBlock(node *html.Node, style *ResolvedStyle, nowrap bool) {
+	eng := m.engine
+	minW, maxW := eng.measureCellMinMax(node, style)
+
+	// A percentage has nothing to refer to here.
+	if geometry := style.geometry(); geometry.MinWidth > 0 && geometry.MinWidthPercent < 0 {
+		floor := eng.flexBoxSized(style, eng.scalePt(geometry.MinWidth), style.horizontalChrome(eng))
+		minW, maxW = max(minW, floor), max(maxW, floor)
+	}
+
+	margins := eng.scalePt(style.MarginLeft) + eng.scalePt(style.MarginRight)
+	m.noteWord(minW + margins)
+	m.lineW += m.space + maxW + margins
+	m.space = 0
+	m.lineHasInk = m.lineHasInk || maxW > 0
+	m.lineOnlyNowrap = m.lineOnlyNowrap && nowrap
 }
 
 // walkIndented measures a nested block, list or table: its horizontal
@@ -624,15 +674,57 @@ func (m *cellMeasure) walkBlockChildren(nodeN *html.Node, childCS *ResolvedStyle
 
 		if child.Type == html.ElementNode {
 			childStyle = m.engine.stylePtr(child)
+			if isOutOfFlowNode(child, childStyle) {
+				continue // it takes no room in its parent
+			}
 		}
 
+		before := m.lineW
 		m.walk(child, childStyle, childNowrap || childStyle.WhiteSpace == cssWhiteSpaceNowrap ||
 			childStyle.WhiteSpace == cssWhiteSpacePre)
+
+		if child.Type == html.ElementNode && !isOutOfFlowNode(child, childStyle) {
+			m.applyMinWidth(childStyle, before)
+		}
 	}
 
 	if blockish {
 		m.flushLine()
 	}
+}
+
+// applyMinWidth widens the element just walked to its min-width. before is the
+// width of the line when it started.
+func (m *cellMeasure) applyMinWidth(style *ResolvedStyle, before float64) {
+	if style.Display == cssDisplayInline || style.Display == cssDisplayNone {
+		return
+	}
+
+	width := m.engine.flexSpecifiedMinWidth(style, -1)
+	if width <= 0 {
+		return
+	}
+
+	width += m.engine.scalePt(style.MarginLeft) + m.engine.scalePt(style.MarginRight)
+	m.noteWord(width)
+
+	if isCellBlockish(style.Display) {
+		m.maxW = max(m.maxW, width+m.indent)
+
+		return
+	}
+
+	// Blocks inside have ended the line it started on.
+	if m.lineW < before {
+		before = 0
+	}
+
+	if m.lineW < before+width {
+		m.lineW = before + width
+	}
+
+	m.lineOnlyNowrap = false
+	m.lineHasInk = true
 }
 
 // wordBreakPolicy is the single table for "how may a token split?" —

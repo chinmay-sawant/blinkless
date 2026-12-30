@@ -372,7 +372,7 @@ func adjustedPaintImage(ref *imageRef, style ResolvedStyle) *imageRef {
 	}
 
 	if !orient {
-		data, err := cropBorderImage(ref.data, cropRect)
+		data, err := cropBorderImage(ref.data, ref.pixelRect(cropRect))
 		if err != nil {
 			return ref
 		}

@@ -44,6 +44,8 @@ type floatState struct {
 	// instead of the rectangular leftEdge/rightEdge for that side.
 	leftShape  *shapeExclusion
 	rightShape *shapeExclusion
+	// above holds the floats that later ones of their side were placed below.
+	above []floatRow
 	// band is the height of the line being placed. A shape-outside contour is
 	// sampled across it, so a line that starts above a circle's widest point
 	// does not run into the part of the curve that bulges out below its top.
@@ -135,6 +137,10 @@ type floatMargins struct{ top, right, bottom, left float64 }
 
 // placeLeft records a left float's bottom/top and the edge of its margin box.
 func (f *floatState) placeLeft(fbox *box, top, bottom, margR float64) {
+	if f.hasLeft && top >= f.leftBottom-floatEdgeEpsilon {
+		f.setAside(true)
+	}
+
 	if !f.hasLeft || bottom > f.leftBottom {
 		f.leftBottom = bottom
 	}
@@ -153,6 +159,10 @@ func (f *floatState) placeLeft(fbox *box, top, bottom, margR float64) {
 
 // placeRight records a right float's bottom/top and the edge of its margin box.
 func (f *floatState) placeRight(fbox *box, top, bottom, margL float64) {
+	if f.hasRight && top >= f.rightBottom-floatEdgeEpsilon {
+		f.setAside(false)
+	}
+
 	if !f.hasRight || bottom > f.rightBottom {
 		f.rightBottom = bottom
 	}
@@ -177,41 +187,21 @@ const floatEdgeEpsilon = 1e-6
 // shape-outside contour, that contour's per-line interval replaces the
 // rectangular edge for that side.
 func (f *floatState) exclusion(contentX, contentW, y, cy float64) (float64, float64) {
-	outX, outW := contentX, contentW
-	top := y + cy
+	from, to, top := contentX, contentX+contentW, y+cy
 
-	if f.hasLeft && f.leftBottom > top+floatEdgeEpsilon {
-		if f.leftShape != nil {
-			if edge, ok := f.leftShape.bandRightEdge(top, f.band); ok && edge > outX {
-				outW -= edge - outX
-				outX = edge
-			}
-		} else if f.leftEdge > outX {
-			outW -= f.leftEdge - outX
-			outX = f.leftEdge
-		}
+	for _, row := range f.above {
+		from, to = f.exclude(row, from, to, top)
 	}
 
-	if f.hasRight && f.rightBottom > top+floatEdgeEpsilon {
-		limit := f.rightEdge
-		if f.rightShape != nil {
-			if edge, ok := f.rightShape.bandLeftEdge(top, f.band); ok {
-				limit = edge
-			} else {
-				limit = contentX + contentW // no intrusion at this y
-			}
-		}
-
-		if limit < outX+outW {
-			outW = limit - outX
-		}
+	if f.hasLeft {
+		from, to = f.exclude(f.lastRow(true), from, to, top)
 	}
 
-	if outW < 0 {
-		outW = 0
+	if f.hasRight {
+		from, to = f.exclude(f.lastRow(false), from, to, top)
 	}
 
-	return outX, outW
+	return from, max(to-from, 0)
 }
 
 // clearY returns the canvas Y just past any float that still shortens the

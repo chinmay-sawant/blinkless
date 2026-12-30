@@ -544,7 +544,7 @@ func cascadeRawWithInline(
 	}
 
 	applyRevertLayerRollback(wins, losers)
-	revertVerticalAlign(wins, node)
+	settleWideKeywords(wins, node)
 
 	if len(wins) == 0 {
 		if ctx != nil && ctx.cascadeProps != nil {
@@ -593,25 +593,6 @@ func writeCascadeWinners(
 	}
 }
 
-// revertVerticalAlign rolls vertical-align: revert back to the user-agent
-// value, which table rows and cells rely on. Without one, the property is left
-// undeclared. Other properties have no per-property revert yet.
-func revertVerticalAlign(wins map[string]cascadeWin, node *html.Node) {
-	const prop = "vertical-align"
-
-	if win, ok := wins[prop]; !ok || resetValue(win.value) != resetRevert {
-		return
-	}
-
-	delete(wins, prop)
-
-	for _, d := range uaRulesForNode(node) {
-		if d.Prop == prop {
-			wins[prop] = cascadeWin{value: d.Value, order: cascadeUAOrder}
-		}
-	}
-}
-
 // cascadePseudoRaw returns the winning declarations for a generated
 // ::before/::after box. Pseudo-elements have no inline attribute or UA rule of
 // their own; their declarations come from the author rules that matched the
@@ -642,6 +623,8 @@ func cascadePseudoRaw(ctx *styleContext, node *html.Node, pseudoElem string) map
 			applyCascadeDeclaration(wins, d.Prop, d.Value, hit.a, hit.b, hit.c, hit.order, hit.layer, d.Important)
 		}
 	}
+
+	settleWideKeywords(wins, nil)
 
 	if len(wins) == 0 {
 		return nil
@@ -675,6 +658,7 @@ func applyCascadeDeclarationWithLosers(
 	important bool,
 ) {
 	prop, value = remapVendorDeclaration(prop, value)
+	value = wideShorthandValue(prop, value)
 
 	if prop == allProperty {
 		applyReset(wins, cascadeWin{
@@ -1871,6 +1855,8 @@ func engineSupportsPropertyUncached(prop, value string) bool {
 	if effectiveProp != prop {
 		effectiveValue = remapWebkitValue(prop, value)
 	}
+
+	effectiveValue = usedViewportUnits(effectiveProp, effectiveValue, probeViewportWidth, probeViewportWidth)
 
 	var scratch ResolvedStyle
 

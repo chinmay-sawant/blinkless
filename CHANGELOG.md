@@ -27,6 +27,20 @@ and are not listed here.
 - `:any-link` matches like `:link`; it used to match nothing.
 - `input`, `select`, `textarea`, `meter` and `progress` keep their face and text with a flex or grid `display`. They were laid out as empty containers.
 - `margin: auto` centers a box that `max-width` alone keeps narrower than its container.
+- Viewport units (`vw`, `vh`, `vmin`, `vmax` and their `sv`, `lv` and `dv` forms) work in every length, and `vh` inside `calc()` always measures the height of the viewport.
+- `margin: auto` centers a block-level `img` or `svg`, and a block-level `svg` keeps its left margin.
+- An SVG file used as an image takes its size from its `width` and `height`, not from its `viewBox`.
+- `initial`, `unset` and `revert` reset the position, border, background and color of an element, where they gave wrong values.
+- The padding of an image in a line is room around the picture, instead of stretching it.
+- The width and height of a button include its padding and border.
+- `white-space: nowrap` keeps images and inline-blocks on one line, not only words.
+- Floats and other boxes that fit their content count the `min-width` of an inline-block, blocks inside one, and all items of a flex row.
+- Text beside a float ends at that float, also when a later float of the same side sits below it.
+- Media and container size queries accept lengths written with `calc()`, `min()`, `max()` and `clamp()`.
+- `url()` addresses written with CSS escapes, such as `\"` in an inline SVG, are read.
+- Boxes, flex items and table columns sized by their content no longer make room for absolutely positioned descendants.
+- Boxes sized by content with `white-space: nowrap` no longer count collapsed spaces and line breaks.
+- Boxes sized by their content make room for the `min-width` of the boxes inside.
 
 ## 0.2.4 (2026-12-27)
 

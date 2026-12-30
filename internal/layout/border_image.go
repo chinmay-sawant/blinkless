@@ -848,7 +848,7 @@ func borderImageSliceBytes(ref *imageRef, src image.Rectangle) ([]byte, error) {
 		return data, nil
 	}
 
-	data, err := cropBorderImage(ref.data, src)
+	data, err := cropBorderImage(ref.data, ref.pixelRect(src))
 	if err != nil {
 		return nil, err
 	}
