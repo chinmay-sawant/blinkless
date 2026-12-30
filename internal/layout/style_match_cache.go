@@ -407,10 +407,13 @@ func (ctx *styleContext) canonicalClassAttrKey(value string) string {
 	return key
 }
 
+// anyID is no id a document can have: the parser replaces NUL.
+const anyID = "\x00"
+
 // idSignature returns the part of an id that selectors can tell apart, and
 // whether there is any. Ids are mostly unique, so an id no selector singles out
 // must not reach the signature, or no two elements would ever share one. When
-// only [id] tests it, the empty value stands for every id.
+// only [id] tests it, anyID stands for every id.
 func (ctx *styleContext) idSignature(id string) (string, bool) {
 	if ctx != nil && id != "" && (id == ctx.state.Focus || id == ctx.state.Hover || id == ctx.state.Active) {
 		return id, true
@@ -426,7 +429,7 @@ func (ctx *styleContext) idSignature(id string) (string, bool) {
 		return id, true
 	}
 
-	return "", presence
+	return anyID, presence
 }
 
 // signatureAttr returns attr as it enters the signature, and whether it does.

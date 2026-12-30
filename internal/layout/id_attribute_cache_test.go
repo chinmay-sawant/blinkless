@@ -89,3 +89,28 @@ func TestIDAttributeSelectorsMatchThroughCache(t *testing.T) {
 		})
 	}
 }
+
+// An empty id is an id of its own to one rule and like any other to the next.
+func TestIDAttributePresenceBesideEmptyValue(t *testing.T) {
+	t.Parallel()
+
+	for _, body := range []string{`<i id="x">x</i><i id="">x</i><i>x</i>`, `<i id="">x</i><i id="x">x</i><i>x</i>`} {
+		ctx := &styleContext{sheets: []*css.Stylesheet{sheet(t, `[id] { color: red } [id=""] { margin: 0 }`)}}
+
+		for _, node := range idCacheElements(mustParse(t, body), "i") {
+			value, found := node.AttrValue("id")
+			want := 0
+
+			if found {
+				want = 1
+				if value == "" {
+					want = 2
+				}
+			}
+
+			if got := len(ctx.matchedRules(node, "")); got != want {
+				t.Errorf("%s: id %q matches %d rules, want %d", body, value, got, want)
+			}
+		}
+	}
+}
