@@ -56,6 +56,7 @@ const (
 	pseudoClassIs           = "is"
 	pseudoClassWhere        = "where"
 	pseudoClassLink         = "link"
+	pseudoClassAnyLink      = "any-link"
 	pseudoClassVisited      = "visited"
 	pseudoClassChecked      = "checked"
 	pseudoClassFocus        = "focus"
@@ -111,6 +112,8 @@ type Stylesheet struct {
 	// parsedItems counts selectors and declarations parsed into this sheet so a
 	// single huge rule cannot bypass maxParsedRules.
 	parsedItems int `exhaustruct:"optional"`
+	// nest is the style rule being parsed, nil outside of one.
+	nest *nestParent `exhaustruct:"optional"`
 }
 
 // ImportRule is one @import. URL is the raw url("...") or unquoted path.
@@ -180,6 +183,9 @@ type Selector struct {
 	specValid bool `exhaustruct:"optional"`
 	has       bool `exhaustruct:"optional"`
 	hasValid  bool `exhaustruct:"optional"`
+	// chain is how many nesting levels an :is() made from '&' leads through.
+	// maxParseDepth keeps it small.
+	chain uint8 `exhaustruct:"optional"`
 }
 
 // SelectorPart is one compound selector. Combinator describes how it links to
@@ -564,13 +570,9 @@ func parseTopLevelRule(src string, str *Stylesheet, order *int) (string, error) 
 	}
 
 	if selText != "" {
-		r, ok, err := parseOneRule(str, selText, block, "all", nil, order)
+		str.Rules, err = appendStyleRule(str.Rules, str, selText, block, "all", nil, order, 0)
 		if err != nil {
 			return "", err
-		}
-
-		if ok {
-			str.Rules = append(str.Rules, r)
 		}
 	}
 
@@ -707,6 +709,10 @@ func parseRuleList(
 		return nil, nil
 	}
 
+	if str.nest != nil {
+		return parseNestedBody(str, media, contQ, block, orderPtr, depth)
+	}
+
 	var rules []Rule
 
 	for block != "" {
@@ -748,13 +754,9 @@ func parseRuleList(
 
 		block = rem
 
-		r, ok, err := parseOneRule(str, selText, declBlock, media, contQ, orderPtr)
+		rules, err = appendStyleRule(rules, str, selText, declBlock, media, contQ, orderPtr, depth)
 		if err != nil {
 			return nil, err
-		}
-
-		if ok {
-			rules = append(rules, r)
 		}
 
 		if *orderPtr > maxParsedRules {
@@ -1034,6 +1036,8 @@ func stripComments(src string) string {
 
 			start = end
 			idx = end - 1
+		case c == '\\':
+			idx++ // an escaped quote or slash opens nothing
 		case (c == '"' || c == '\'') && !noClose[c]:
 			end, closed := scanQuoted(src, idx, c)
 			if !closed {
@@ -1069,6 +1073,8 @@ func findBlock(src string) (int, error) {
 			}
 
 			idx = end - 1
+		case '\\':
+			idx++
 		case '(', '[':
 			depth++
 		case ')', ']':
@@ -1138,9 +1144,9 @@ func parenDepthExceedsMax(src string) bool {
 // Byte sets for the hot scanners below. Each scanner only acts on a few
 // bytes, so a table lookup lets it skip plain text without a switch.
 var (
-	blockScanBytes   = byteSet("{}\"'")
-	preludeScanBytes = byteSet("\"'()[]{;")
-	commentScanBytes = byteSet("/\"'")
+	blockScanBytes   = byteSet("{}\"'\\")
+	preludeScanBytes = byteSet("\"'()[]{;\\")
+	commentScanBytes = byteSet("/\"'\\")
 )
 
 func byteSet(chars string) (set [256]bool) {
@@ -1169,6 +1175,8 @@ func takeBlock(src string, open int) (string, string, error) {
 			if depth == 0 {
 				return src[open+1 : idx], src[idx+1:], nil
 			}
+		case '\\':
+			idx++
 		case '"', '\'':
 			end, closed := scanQuoted(src, idx, src[idx])
 			if !closed {
@@ -1231,7 +1239,7 @@ func splitTopLevel(str string, sep byte) []string {
 
 // topLevelSpecial marks the bytes splitTopLevelCapped must look at besides sep.
 var topLevelSpecial = [256]bool{
-	'"': true, '\'': true, '(': true, ')': true, '[': true, ']': true, '{': true, '}': true,
+	'"': true, '\'': true, '(': true, ')': true, '[': true, ']': true, '{': true, '}': true, '\\': true,
 }
 
 // splitTopLevelCapped splits on sep outside parens, brackets and quotes. When
@@ -1260,6 +1268,8 @@ func splitTopLevelCapped(str string, sep byte, limit int) ([]string, bool) {
 		case '"', '\'':
 			end, _ := scanQuoted(str, idx, str[idx])
 			idx = end - 1
+		case '\\':
+			idx++
 		case '(', '[', '{':
 			depth++
 		case ')', ']', '}':

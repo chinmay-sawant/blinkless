@@ -9,8 +9,8 @@ import "github.com/chinmay-sawant/blinkless/internal/html"
 
 // floatAdjoins reports an adjoining float before node.
 func (e *engine) floatAdjoins(node *html.Node) bool {
-	for level := node; level.Parent != nil && level.Name != htmlBodyName; level = level.Parent {
-		parent := level.Parent
+	for level := node; level.Parent != nil && level.Name != htmlBodyName; level = e.boxParent(level) {
+		parent := e.boxParent(level)
 		if !e.topPassesThrough(parent, e.stylePtr(parent)) {
 			return false
 		}

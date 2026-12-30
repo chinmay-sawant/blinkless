@@ -441,7 +441,7 @@ func rasterizeCanvas(ctx context.Context, data []byte, maxSide int) (pngBytes []
 	// Intrinsic CSS-pixel size from viewBox / width / height attributes.
 	targetW, targetH := svgCSSPixelSize(data, maxSide)
 	dpmm := canvasDPMM(canvasW, canvasH, targetW, targetH) *
-		crispScale(data, dpmmScaleFactor(targetW, targetH, maxSide))
+		crispScale(data, intrinsicScale(data, dpmmScaleFactor(targetW, targetH, maxSide), targetW, targetH, maxSide))
 	pixelW, pixelH := canvasW*dpmm, canvasH*dpmm
 
 	if math.IsNaN(pixelW) || math.IsNaN(pixelH) || pixelW < 0.5 || pixelH < 0.5 ||

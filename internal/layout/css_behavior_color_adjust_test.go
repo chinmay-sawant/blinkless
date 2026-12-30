@@ -12,7 +12,8 @@ import "testing"
 
 // TestBehaviorColorSchemeDarkDefaults is color-scheme: a dark root resolves
 // the #121212 canvas fill with #e8e8e8 default text while normal and light
-// keep the transparent canvas with black text. Only the html root's value is
+// keep the transparent canvas with black text. A root that supports both is
+// light, the preference the media queries report. Only the html root's value is
 // consumed; nested values stay parsed and inherited (fixture-63 prose).
 func TestBehaviorColorSchemeDarkDefaults(t *testing.T) {
 	t.Parallel()
@@ -20,7 +21,7 @@ func TestBehaviorColorSchemeDarkDefaults(t *testing.T) {
 	canvasChannel := float64(darkSchemeCanvasByte) / 255
 	textChannel := float64(darkSchemeTextByte) / 255
 
-	for _, scheme := range []string{"dark", "light dark", "dark light", "only dark"} {
+	for _, scheme := range []string{"dark", "only dark"} {
 		canvas := defaultCanvasForScheme(scheme)
 		if canvas != [4]float64{canvasChannel, canvasChannel, canvasChannel, 1} {
 			t.Errorf("canvas for %q = %v, want opaque #121212", scheme, canvas)
@@ -31,7 +32,7 @@ func TestBehaviorColorSchemeDarkDefaults(t *testing.T) {
 		}
 	}
 
-	for _, scheme := range []string{"normal", "light", "only light"} {
+	for _, scheme := range []string{"normal", "light", "only light", "light dark", "dark light"} {
 		if canvas := defaultCanvasForScheme(scheme); canvas != [4]float64{} {
 			t.Errorf("canvas for %q = %v, want transparent (paper)", scheme, canvas)
 		}

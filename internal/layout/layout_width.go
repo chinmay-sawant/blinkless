@@ -57,7 +57,11 @@ func resolveBlockWidth(eng *engine, node *html.Node, style *ResolvedStyle, avail
 		width += style.horizontalChrome(eng)
 	}
 
-	width = clampBlockMinMax(eng, style, availW, width)
+	clamped := clampBlockMinMax(eng, style, availW, width)
+	// max-width leaves room beside an auto-width box, and CSS 2.1 section 10.4
+	// has the margins computed again with that width as the specified one.
+	definiteW = definiteW || clamped < width && availW < indefiniteContentCap
+	width = clamped
 	margL = eng.usedMarginLeft(node, style, definiteW, width, availW, margL, margR)
 
 	return width, margL

@@ -277,9 +277,9 @@ func (e *engine) wordSpaceBreakNeighbors(node *html.Node) (bool, bool) {
 // empty text are not content, so a br on the far side of them still counts.
 func (e *engine) wordSpaceBreakFrom(node *html.Node, forward bool) bool {
 	for node != nil {
-		sib := wordSpaceSibling(node, forward)
+		sib := e.wordSpaceSibling(node, forward)
 		if sib == nil {
-			parent := node.Parent
+			parent := e.boxParent(node)
 			if !e.wordSpaceInlineBoundary(parent) {
 				return false
 			}
@@ -331,15 +331,16 @@ func (e *engine) wordSpaceBreakInElement(node *html.Node, forward bool) (bool, b
 		return true, false
 	}
 
-	if !e.wordSpaceInlineBoundary(node) || len(node.Children) == 0 {
+	if !e.wordSpaceInlineBoundary(node) || len(e.boxChildren(node)) == 0 {
 		return false, e.wordSpaceInlineBoundary(node)
 	}
 
 	var inner *html.Node
 	if forward {
-		inner = node.Children[0]
+		inner = e.boxChildren(node)[0]
 	} else {
-		inner = node.Children[len(node.Children)-1]
+		children := e.boxChildren(node)
+		inner = children[len(children)-1]
 	}
 
 	return e.wordSpaceBreakInside(inner, forward)
@@ -367,12 +368,12 @@ func (e *engine) wordSpaceInlineBoundary(node *html.Node) bool {
 }
 
 // wordSpaceSibling returns the adjacent child of node's parent.
-func wordSpaceSibling(node *html.Node, forward bool) *html.Node {
+func (e *engine) wordSpaceSibling(node *html.Node, forward bool) *html.Node {
 	if node == nil || node.Parent == nil {
 		return nil
 	}
 
-	kids := node.Parent.Children
+	kids := e.boxChildren(e.boxParent(node))
 
 	for idx, child := range kids {
 		if child != node {

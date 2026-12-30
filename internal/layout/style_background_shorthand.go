@@ -1,10 +1,14 @@
 package layout
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/css"
 )
+
+// backgroundColorInitial is the initial value of background-color.
+const backgroundColorInitial = "transparent"
 
 // BackgroundShorthandLayer is one comma-separated layer of a background
 // shorthand value, with the tokens the cascade expansion does not read
@@ -79,13 +83,35 @@ func ParseBackgroundShorthand(value string) (BackgroundShorthand, bool) {
 	return out, true
 }
 
+// backgroundLayersAccepted reports whether value is a background shorthand that
+// names neither a color nor an image, such as "0 0" or "no-repeat". It is valid
+// and resets both.
+func backgroundLayersAccepted(value string) bool {
+	parsed, ok := ParseBackgroundShorthand(value)
+	if !ok {
+		return false
+	}
+
+	for _, layer := range parsed.Layers {
+		for _, token := range strings.Fields(layer.Position + " " + layer.Size) {
+			// ParseLength also reads a bare number, which only zero may be here.
+			number, _, isLength := css.ParseLength(token)
+			if isLength && number != 0 && strings.ContainsRune("0123456789.", rune(token[len(token)-1])) {
+				return false
+			}
+		}
+	}
+
+	return true
+}
+
 // ExpandBackgroundShorthand turns a parsed background shorthand into the
 // longhand declarations the painter reads. Components the shorthand names
 // expand per layer (comma-joined, missing layers take the longhand
-// initial); components it does not name emit nothing, matching the
-// present-only expansion expandBackgroundDeclaration already does for
-// color and image. The integrator patch replaces the body of
-// expandBackgroundDeclaration with a call to this parser (see report).
+// initial). A component no layer names takes its longhand initial too: the
+// shorthand resets every longhand it covers (CSS Backgrounds 3, section 3.10),
+// so background: none clears an earlier background-color.
+// background-blend-mode is not one of them and is emitted only when named.
 func ExpandBackgroundShorthand(value string) ([]BackgroundShorthandDecl, bool) {
 	parsed, ok := ParseBackgroundShorthand(value)
 	if !ok {
@@ -94,9 +120,12 @@ func ExpandBackgroundShorthand(value string) ([]BackgroundShorthandDecl, bool) {
 
 	decls := make([]BackgroundShorthandDecl, 0, 8)
 
-	if parsed.Color != "" {
-		decls = append(decls, BackgroundShorthandDecl{Prop: "background-color", Val: parsed.Color})
+	color := parsed.Color
+	if color == "" {
+		color = backgroundColorInitial
 	}
+
+	decls = append(decls, BackgroundShorthandDecl{Prop: "background-color", Val: color})
 
 	decls = appendBackgroundShorthandList(decls, parsed, "background-image", "none",
 		func(layer BackgroundShorthandLayer) string { return layer.Image })
@@ -112,8 +141,11 @@ func ExpandBackgroundShorthand(value string) ([]BackgroundShorthandDecl, bool) {
 		func(layer BackgroundShorthandLayer) string { return layer.Origin })
 	decls = appendBackgroundShorthandList(decls, parsed, "background-clip", "border-box",
 		func(layer BackgroundShorthandLayer) string { return layer.Clip })
-	decls = appendBackgroundShorthandList(decls, parsed, "background-blend-mode", "normal",
-		func(layer BackgroundShorthandLayer) string { return layer.Blend })
+
+	if slices.ContainsFunc(parsed.Layers, func(layer BackgroundShorthandLayer) bool { return layer.Blend != "" }) {
+		decls = appendBackgroundShorthandList(decls, parsed, "background-blend-mode", "normal",
+			func(layer BackgroundShorthandLayer) string { return layer.Blend })
+	}
 
 	return decls, true
 }
@@ -133,7 +165,7 @@ func appendBackgroundShorthandList(
 	}
 
 	if !anySet {
-		return decls
+		return append(decls, BackgroundShorthandDecl{Prop: prop, Val: initial})
 	}
 
 	parts := make([]string, 0, len(parsed.Layers))

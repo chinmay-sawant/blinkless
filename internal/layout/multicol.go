@@ -675,7 +675,7 @@ func (e *engine) multicolSplitsLines(items []multicolItem) bool {
 		return false
 	}
 
-	return !slices.ContainsFunc(node.Children, func(child *html.Node) bool {
+	return !slices.ContainsFunc(e.boxChildren(node), func(child *html.Node) bool {
 		return !e.multicolInlineOnly(child)
 	})
 }
@@ -691,7 +691,7 @@ func (e *engine) multicolInlineOnly(node *html.Node) bool {
 		return true
 	}
 
-	return e.verticalInlineElement(node, style) && !slices.ContainsFunc(node.Children, func(child *html.Node) bool {
+	return e.verticalInlineElement(node, style) && !slices.ContainsFunc(e.boxChildren(node), func(child *html.Node) bool {
 		return !e.multicolInlineOnly(child)
 	})
 }

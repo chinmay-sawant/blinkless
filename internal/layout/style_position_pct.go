@@ -30,7 +30,13 @@ func setInsetSide(p *stylePositioning, side posSide, value string, fsize, ctxW f
 	if f, ok := pureInsetPercent(value); ok {
 		frac, isPc = f, true
 	} else {
-		pt, auto = marginLenAuto(value, fsize, ctxW)
+		switch resetValue(value) {
+		case resetInitial, resetUnset, resetRevert, resetRevertLayer:
+			// The offsets are not inherited, and start as auto.
+			auto = true
+		default:
+			pt, auto = marginLenAuto(value, fsize, ctxW)
+		}
 	}
 
 	switch side {
@@ -67,7 +73,7 @@ func (e *engine) parentIsFlexOrGrid(node *html.Node) bool {
 		return false
 	}
 
-	parent := e.stylePtr(node.Parent)
+	parent := e.stylePtr(e.boxParent(node))
 
 	return parent != nil && isFlexOrGridDisplay(parent.Display)
 }
