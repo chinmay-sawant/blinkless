@@ -959,6 +959,7 @@ func (e *engine) layoutBlockChild(
 		boxX, boxW = floats.exclusion(contentX, contentW, posY, curY)
 	}
 
+	slotW := boxW
 	boxX, boxW = e.insetImageMargins(node, cstate, boxX, boxW)
 
 	// CSS Align: non-stretch justify-self on a width:auto block treats the
@@ -989,6 +990,8 @@ func (e *engine) layoutBlockChild(
 	if cblock == nil {
 		return curY, marginStrut{}, nil
 	}
+
+	e.placeReplacedBlock(node, cstate, cblock, slotW)
 
 	if !clearance && !exclusionApplies(cstate) && cblock.height <= marginEpsilon && e.isSelfCollapsing(node, cstate) {
 		return beforeMargin, e.selfCollapsedMargin(cblock, cstate, adjoining), cblock
