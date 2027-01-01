@@ -37,6 +37,12 @@ var reuseCases = []reuseCase{
 			`<div class="shad">a</div><div class="cpath stick"></div>`},
 	},
 	{
+		name: "gradient row at a rounded height", width: 724,
+		css: ".rem{font-size:.8rem} .gcur{background:linear-gradient(currentColor,#fff);min-height:9px}",
+		frames: []string{`<a>a<div class="rem">t<div>i</div>b<hr></div></a><table><tr class="gcur"><th>i</th></tr></table>`,
+			`<a>a<div class="rem">t<div>i</div><ul>1<li><br>g</li></ul>b<hr></div></a><table><tr class="gcur"><th>i</th></tr></table>`},
+	},
+	{
 		name: "underline of an item built left of the page", width: 384,
 		css: ".flr{float:right;width:40px;height:30px;background:#ccc} .flexr{display:flex;flex-direction:row-reverse}",
 		frames: []string{`<a class="flr flexr" href="#top">incomprehensibilities<b>1</b></a>`,

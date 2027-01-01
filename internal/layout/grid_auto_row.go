@@ -393,7 +393,8 @@ func (e *engine) applyAutoRowStretch(
 			e.shiftBoxOps(item.b, 0, deltaTop)
 			item.b.y += deltaTop
 
-			if target > item.b.height {
+			// Less than the epsilon is rounding of the row position, not a stretch.
+			if target > item.b.height+marginEpsilon {
 				stretches = append(stretches, autoRowStretch{
 					idx: idx, target: target, chromeIdx: item.chromeIdx, chromeAt: item.chromeAt,
 				})
