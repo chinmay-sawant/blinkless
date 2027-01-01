@@ -86,11 +86,16 @@ func layoutContextWithStyles(
 		opCap = estimateOpCapacity(root)
 	}
 
-	ops := workspaceOps(workspace, opCap)
-
 	// Closures keep the options past the layout, so the request must not stay.
 	request := opts.reuse
 	opts.reuse = nil
+
+	if request != nil {
+		// The page is about as large as before.
+		opCap = max(opCap, len(request.ops)+len(request.ops)/16)
+	}
+
+	ops := workspaceOps(workspace, opCap)
 
 	eng := newEngine(ctx, opts, faces, font, styles, containers, ops)
 	eng.storeChunks = storeChunks

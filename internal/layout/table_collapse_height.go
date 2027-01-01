@@ -20,17 +20,22 @@ func (e *engine) collapsedRowEdges(tableBox *box, cellData [][]*box, nRows, nCol
 		return rowEdges{}
 	}
 
-	all := &box{}
+	count := 0
+	for _, cells := range cellData {
+		count += len(cells)
+	}
+
+	all := make([]borderCell, 0, count)
 
 	for _, cells := range cellData {
 		for _, cell := range cells {
 			cell.rowSpan = max(cell.rowSpan, 1)
-			all.children = append(all.children, cell)
 			cell.kind = boxKindCell
+			all = append(all, borderCellOf(cell))
 		}
 	}
 
-	edges := rowEdges{grid: buildCollapsedGrid(all, nRows, nCols)}
+	edges := rowEdges{grid: buildCollapsedGrid(all, nRows, nCols, axisHorizontal)}
 	if edges.grid.nRows == 0 {
 		return edges
 	}

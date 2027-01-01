@@ -16,15 +16,15 @@ func (e *engine) collapsedColumnEdges(table *box, placed []tcell, nRows, nCols i
 		return colEdges{}
 	}
 
-	all := &box{children: make([]*box, 0, len(placed))}
-	for _, p := range placed {
-		all.children = append(all.children, &box{
-			kind: boxKindCell, style: e.stylePtr(p.node),
-			row: p.row, rowSpan: max(p.rSpan, 1), col: p.col, span: p.cSpan,
-		})
+	all := make([]borderCell, len(placed))
+	for idx, p := range placed {
+		all[idx] = borderCell{
+			borders: e.stylePtr(p.node).borders(),
+			row:     p.row, rowSpan: max(p.rSpan, 1), col: p.col, span: p.cSpan,
+		}
 	}
 
-	edges := colEdges{grid: buildCollapsedGrid(all, nRows, nCols)}
+	edges := colEdges{grid: buildCollapsedGrid(all, nRows, nCols, axisVertical)}
 	if edges.grid.nRows == 0 {
 		return edges
 	}

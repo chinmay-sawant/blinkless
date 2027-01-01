@@ -379,7 +379,7 @@ func (e *engine) cloneReuseBoxes(idx int32, start int, deltaX, deltaY float64) *
 		clone.lastBaseline = moveBaseline(old.lastBaseline, item.moveY)
 
 		if old.repaintBackground != nil {
-			clone.repaintBackground = e.backgroundRepainter(item.style)
+			clone.repaintBackground = e.backgroundRepainter(item.style, clone.node)
 		}
 
 		if len(old.rowTops) > 0 {

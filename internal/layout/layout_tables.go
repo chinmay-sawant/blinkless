@@ -364,7 +364,7 @@ func (e *engine) emitTableCells(
 		// row; precompute both once in O(cells) instead of scanning all cells
 		// per edge.
 		xList := gridColumnEdges(posX+padL, colW)
-		grid := buildCollapsedGrid(tableBox, len(rowHeights), len(xList)-1)
+		grid := buildCollapsedGrid(borderCellsOf(tableBox), len(rowHeights), len(xList)-1, axisHorizontal|axisVertical)
 
 		poll := newCtxPoll(e.ctx)
 		for rowIdx, cells := range cellData {
@@ -1197,84 +1197,126 @@ func mergeCollapsedEdge(edge *collapsedEdge, cand border) {
 }
 
 // buildCollapsedGrid resolves every horizontal and vertical collapsed table
-// border and interior rowspan/colspan cover flag in one linear pass over the
-// table's cells.
-func buildCollapsedGrid(tableBox *box, nRows, nCols int) collapsedGrid {
+// border and interior rowspan/colspan cover flag in linear passes over the
+// table's cells. Only the edges want names are filled in.
+func buildCollapsedGrid(cells []borderCell, nRows, nCols int, want borderAxis) collapsedGrid {
 	if nRows <= 0 || nCols <= 0 {
 		return collapsedGrid{}
 	}
 
 	grid := collapsedGrid{
-		nRows:  nRows,
-		nCols:  nCols,
-		hEdges: make([]collapsedEdge, (nRows+1)*nCols),
-		vEdges: make([]collapsedEdge, nRows*(nCols+1)),
+		nRows: nRows,
+		nCols: nCols,
 	}
 
-	for _, cell := range tableBox.children {
-		if cell.kind != boxKindCell {
-			continue
+	if want&axisHorizontal != 0 {
+		grid.hEdges = make([]collapsedEdge, (nRows+1)*nCols)
+		for idx := range cells {
+			grid.addHorizontal(&cells[idx])
 		}
+	}
 
-		borders := cell.style.borders()
-		cStart := max(0, cell.col)
-		cEnd := min(nCols, cell.col+cell.span)
-
-		if cell.row >= 0 && cell.row <= nRows && borderVisible(borders.BorderTop) {
-			base := cell.row * nCols
-			for c := cStart; c < cEnd; c++ {
-				mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderTop)
-			}
-		}
-
-		if endRow := cell.row + cell.rowSpan; endRow >= 0 && endRow <= nRows && borderVisible(borders.BorderBottom) {
-			base := endRow * nCols
-			for c := cStart; c < cEnd; c++ {
-				mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderBottom)
-			}
-		}
-
-		if cell.rowSpan > 1 && cell.row >= 0 {
-			bEnd := min(nRows, cell.row+cell.rowSpan)
-			for b := max(1, cell.row+1); b < bEnd; b++ {
-				base := b * nCols
-				for c := cStart; c < cEnd; c++ {
-					grid.hEdges[base+c].covered = true
-				}
-			}
-		}
-
-		rStart := max(0, cell.row)
-		rEnd := min(nRows, cell.row+cell.rowSpan)
-
-		if cell.col >= 0 && cell.col <= nCols && borderVisible(borders.BorderLeft) {
-			for r := rStart; r < rEnd; r++ {
-				mergeCollapsedEdge(&grid.vEdges[r*(nCols+1)+cell.col], borders.BorderLeft)
-			}
-		}
-
-		if endCol := cell.col + cell.span; endCol >= 0 && endCol <= nCols && borderVisible(borders.BorderRight) {
-			for r := rStart; r < rEnd; r++ {
-				mergeCollapsedEdge(&grid.vEdges[r*(nCols+1)+endCol], borders.BorderRight)
-			}
-		}
-
-		if cell.span > 1 && cell.row >= 0 {
-			rs := max(1, cell.rowSpan)
-			rowEnd := min(nRows, cell.row+rs)
-			bStart := max(1, cell.col+1)
-			bEnd := min(nCols, cell.col+cell.span)
-
-			for r := cell.row; r < rowEnd; r++ {
-				base := r * (nCols + 1)
-				for b := bStart; b < bEnd; b++ {
-					grid.vEdges[base+b].covered = true
-				}
-			}
+	if want&axisVertical != 0 {
+		grid.vEdges = make([]collapsedEdge, nRows*(nCols+1))
+		for idx := range cells {
+			grid.addVertical(&cells[idx])
 		}
 	}
 
 	return grid
+}
+
+// borderAxis selects the edges buildCollapsedGrid resolves.
+type borderAxis uint8
+
+const (
+	axisHorizontal borderAxis = 1 << iota
+	axisVertical
+)
+
+// borderCell is what the collapsed grid reads of a cell.
+type borderCell struct {
+	borders                 *styleBorders
+	row, rowSpan, col, span int
+}
+
+func borderCellOf(cell *box) borderCell {
+	return borderCell{borders: cell.style.borders(), row: cell.row, rowSpan: cell.rowSpan, col: cell.col, span: cell.span}
+}
+
+// borderCellsOf lists the cells of a built table.
+func borderCellsOf(tableBox *box) []borderCell {
+	cells := make([]borderCell, 0, len(tableBox.children))
+
+	for _, cell := range tableBox.children {
+		if cell.kind == boxKindCell {
+			cells = append(cells, borderCellOf(cell))
+		}
+	}
+
+	return cells
+}
+
+// addHorizontal merges the top and bottom borders of one cell.
+func (grid *collapsedGrid) addHorizontal(cell *borderCell) {
+	cStart := max(0, cell.col)
+	cEnd := min(grid.nCols, cell.col+cell.span)
+
+	if cell.row >= 0 && cell.row <= grid.nRows && borderVisible(cell.borders.BorderTop) {
+		base := cell.row * grid.nCols
+		for c := cStart; c < cEnd; c++ {
+			mergeCollapsedEdge(&grid.hEdges[base+c], cell.borders.BorderTop)
+		}
+	}
+
+	if endRow := cell.row + cell.rowSpan; endRow >= 0 && endRow <= grid.nRows && borderVisible(cell.borders.BorderBottom) {
+		base := endRow * grid.nCols
+		for c := cStart; c < cEnd; c++ {
+			mergeCollapsedEdge(&grid.hEdges[base+c], cell.borders.BorderBottom)
+		}
+	}
+
+	if cell.rowSpan > 1 && cell.row >= 0 {
+		bEnd := min(grid.nRows, cell.row+cell.rowSpan)
+		for b := max(1, cell.row+1); b < bEnd; b++ {
+			base := b * grid.nCols
+			for c := cStart; c < cEnd; c++ {
+				grid.hEdges[base+c].covered = true
+			}
+		}
+	}
+}
+
+// addVertical merges the left and right borders of one cell.
+func (grid *collapsedGrid) addVertical(cell *borderCell) {
+	rStart := max(0, cell.row)
+	rEnd := min(grid.nRows, cell.row+cell.rowSpan)
+
+	if cell.col >= 0 && cell.col <= grid.nCols && borderVisible(cell.borders.BorderLeft) {
+		for r := rStart; r < rEnd; r++ {
+			mergeCollapsedEdge(&grid.vEdges[r*(grid.nCols+1)+cell.col], cell.borders.BorderLeft)
+		}
+	}
+
+	if endCol := cell.col + cell.span; endCol >= 0 && endCol <= grid.nCols && borderVisible(cell.borders.BorderRight) {
+		for r := rStart; r < rEnd; r++ {
+			mergeCollapsedEdge(&grid.vEdges[r*(grid.nCols+1)+endCol], cell.borders.BorderRight)
+		}
+	}
+
+	if cell.span > 1 && cell.row >= 0 {
+		rs := max(1, cell.rowSpan)
+		rowEnd := min(grid.nRows, cell.row+rs)
+		bStart := max(1, cell.col+1)
+		bEnd := min(grid.nCols, cell.col+cell.span)
+
+		for r := cell.row; r < rowEnd; r++ {
+			base := r * (grid.nCols + 1)
+			for b := bStart; b < bEnd; b++ {
+				grid.vEdges[base+b].covered = true
+			}
+		}
+	}
 }
 
 // expandRowOpRange includes [start,end] paint ops in every cell of the row so
@@ -1354,7 +1396,7 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 // skipBorders is set for border-collapse tables whose grid is stroked once
 // by the parent table (avoids doubled/gapped per-cell edges).
 func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clipRect) {
-	sty := *cell.style
+	sty := cell.style
 	start := len(e.ops)
 
 	hideEmpty := isEmptyCellHidden(e, cell, sty)
@@ -1365,11 +1407,11 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 	}
 
 	if !skipBorders && !hideEmpty && !hidden {
-		e.emitBorders(sty, cell.x, cell.y, cell.w, cell.height)
+		e.emitBorders(*sty, cell.x, cell.y, cell.w, cell.height)
 	}
 
 	contentStart := len(e.ops)
-	curX, contentW := e.contentBox(cell.x, cell.w, &sty)
+	curX, contentW := e.contentBox(cell.x, cell.w, sty)
 	curX, contentW = curX+cell.borderShiftX, contentW-cell.borderExtraX
 	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width) + cell.borderShift
 	curY = cellVerticalAlignOffset(cell, curY)
@@ -1382,8 +1424,8 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 		e.imgMaxW = contentW
 	}
 
-	enclose := e.pushBFCFloats(sty, curX, contentW)
-	previousCB := e.setCellVerticalLimit(&sty)
+	enclose := e.pushBFCFloatsForcePtr(sty, curX, contentW, false)
+	previousCB := e.setCellVerticalLimit(sty)
 	// A row that fits a page moves to the next page whole, so columns inside it
 	// must not also break at the page edges of the unpaginated canvas.
 	strip := e.inFlowStrip
@@ -1391,7 +1433,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 	if wholeRow {
 		e.inFlowStrip++
 	}
-	e.flowCell(cell, &sty, contentW, curX, curY, strip)
+	e.flowCell(cell, sty, contentW, curX, curY, strip)
 	if wholeRow {
 		e.inFlowStrip--
 	}
@@ -1483,7 +1525,7 @@ func isEmptyTableCell(cell *box) bool {
 	return !cell.hasInk
 }
 
-func isEmptyCellHidden(e *engine, cell *box, sty ResolvedStyle) bool {
+func isEmptyCellHidden(e *engine, cell *box, sty *ResolvedStyle) bool {
 	if cell == nil || e == nil {
 		return false
 	}

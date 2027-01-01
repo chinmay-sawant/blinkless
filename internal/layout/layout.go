@@ -808,8 +808,10 @@ type engine struct {
 	// same element's inline runs are not wrapped in a second group.
 	blendGroup      *BlendGroup
 	blendGroupOwner *ResolvedStyle
-	nextGroupID     int
-	stickySeq       int // monotonically increasing sticky box IDs (for Op.StickyID)
+	// repainters are the background repainters boxes of one style share.
+	repainters  map[*ResolvedStyle]sharedRepainter
+	nextGroupID int
+	stickySeq   int // monotonically increasing sticky box IDs (for Op.StickyID)
 	// transformCBDepth counts ancestors with transform≠none; fixed→absolute CB.
 	transformCBDepth int
 	// imgMaxW > 0 clamps replaced <img> boxes to this containing-block width

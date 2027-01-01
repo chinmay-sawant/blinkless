@@ -158,6 +158,8 @@ type reuseState struct {
 	opSum    uint64
 	opLen    int
 	counts   ReuseCounts
+	// storage is the pooled header of the lists above (layout_reuse_pool.go).
+	storage *reuseStorage
 
 	prev    *reuseState
 	prevOps []Op
@@ -210,7 +212,7 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 		return
 	}
 
-	state := &reuseState{opts: opts, at: -1}
+	state := newReuseState(opts)
 	state.collect(e, root)
 	e.reuse = state
 
@@ -222,10 +224,11 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 
 	state.prev, state.prevOps = prev.reuse, request.ops
 
-	// The page is about as large as before. Growing step by step would copy
-	// both lists several times.
-	e.ops = slices.Grow(e.ops, len(request.ops)+len(request.ops)/8)
-	state.recs = make([]boxReuse, 0, len(prev.reuse.recs)+len(prev.reuse.recs)/8)
+	// The page is about as large as before. Growing step by step would copy the
+	// records several times.
+	state.recs = slices.Grow(state.recs, len(prev.reuse.recs)+len(prev.reuse.recs)/8)
+	state.cells = slices.Grow(state.cells, len(prev.reuse.cells)+len(prev.reuse.cells)/16)
+	state.cellNodes = slices.Grow(state.cellNodes, cap(state.cells))
 
 	state.compare()
 }
@@ -250,9 +253,10 @@ func (e *engine) finishReuse(res *Result) {
 	}
 
 	state.opLen, state.opSum = len(res.Ops), sumReuseOps(res.Ops)
-	state.prev, state.prevOps, state.match, state.class = nil, nil, nil, nil
+	// match, class and cellNodes hold no pointers and wait for recycle.
+	state.prev, state.prevOps = nil, nil
 	state.chrome, state.over, state.boxes = nil, nil, nil
-	state.cellNodes, state.index = nil, nil
+	state.index = nil
 	res.reuse = state
 	e.reuse = nil
 }
