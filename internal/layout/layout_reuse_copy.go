@@ -60,6 +60,15 @@ func (e *engine) reuseSubtree(node *html.Node, scope *reuseScope) *box {
 		return nil
 	}
 
+	// A grid stretches an item by painting its chrome again at the height of the
+	// row, which needs the entry the build of the item leaves behind.
+	if scope.env.parentFlexOrGrid && hasPotentialChrome(current, nil) {
+		switch e.stylePtr(e.boxParent(node)).Display {
+		case displayGrid, displayInlineGrid:
+			return nil
+		}
+	}
+
 	// Only subtrees with equal hashes match, and the hash is of the content the
 	// kept layout saw, even if the host edited the old tree since. This rules
 	// out a collision.

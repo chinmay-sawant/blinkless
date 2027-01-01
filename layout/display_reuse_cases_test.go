@@ -75,6 +75,10 @@ var reuseCases = []reuseCase{
 			`<div class="dark"><div class="fix">t</div><section class="bcur"></section></div>`},
 	},
 	{
+		name: "grid item stretched by a new neighbor", css: ".bg{background:#eef} .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}",
+		frames: []string{`<div class="grid"><div class="bg"></div></div>`, `<div class="grid">a<div class="bg"></div></div>`},
+	},
+	{
 		name: "shadow moved off its grid", css: ".shad{box-shadow:0 2px 5px rgba(0,0,0,.4)}",
 		frames: []string{`<p style="height:10px"></p><div class="shad">a</div>`, `<p style="height:10.7px"></p><div class="shad">a</div>`},
 	},

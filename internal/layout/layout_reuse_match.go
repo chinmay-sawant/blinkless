@@ -464,7 +464,7 @@ func reusePlainStyle(style *ResolvedStyle) bool {
 
 	return styleInternEqualEffects(&effects, &initialStyleEffects) &&
 		styleInternEqualPositioning(&positioning, &initialStylePositioning) &&
-		style.fragmentation().FlowInto == "" && style.fragmentation().FlowFrom == "" &&
+		style.declared().BorderBoundary == "" && style.fragmentation().FlowInto == "" && style.fragmentation().FlowFrom == "" &&
 		!strings.Contains(strings.ToLower(style.background().BackgroundImage), backgroundURLPrefix) &&
 		style.borders().BorderImageSource == ""
 }
