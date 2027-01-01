@@ -23,6 +23,9 @@ type reuseNode struct {
 	cell int32
 	// plain marks a subtree reuse can handle at all.
 	plain bool
+	// shadow marks a subtree with a box-shadow, whose layers sit on a grid of
+	// the canvas (snapShadowCoord).
+	shadow bool
 }
 
 // reuseClass orders how a subtree compares with its previous version.
@@ -50,6 +53,7 @@ func (s *reuseState) add(e *engine, node *html.Node, parent int32, plain *reuseP
 	if node.Type == html.ElementNode {
 		entry.style = e.styles[node]
 		entry.plain = plain.element(node, entry.style)
+		entry.shadow = entry.style != nil && entry.style.effects().BoxShadowSet
 		entry.hash = blockFPMixUint(entry.hash, maphash.String(reuseSeed, node.Name))
 
 		var attrs uint64
@@ -76,6 +80,7 @@ func (s *reuseState) add(e *engine, node *html.Node, parent int32, plain *reuseP
 		at := s.add(e, child, idx, plain)
 		entry.hash = blockFPMixUint(entry.hash, s.nodes[at].hash)
 		entry.plain = entry.plain && s.nodes[at].plain
+		entry.shadow = entry.shadow || s.nodes[at].shadow
 	}
 
 	entry.hash = blockFPMixUint(entry.hash, uint64(len(node.Children)))

@@ -81,6 +81,11 @@ func (e *engine) reuseSubtree(node *html.Node, scope *reuseScope) *box {
 	moveX, moveY := scope.posX-rec.posX, scope.posY-rec.posY
 	deltaX, deltaY := moveX-(rec.box.x-rec.x), moveY-(rec.box.y-rec.y)
 
+	if !exactReuseMove(rec.posX, scope.posX, now.shadow) || !exactReuseMove(rec.posY, scope.posY, now.shadow) ||
+		math.Abs(rec.box.y) > maxReusePosition {
+		return nil
+	}
+
 	e.copyReuseOps(kept, counter-rec.idBase, deltaX, deltaY)
 
 	recolored := false
@@ -117,6 +122,26 @@ func (e *engine) reuseSubtree(node *html.Node, scope *reuseScope) *box {
 
 	return root
 }
+
+// exactReuseMove reports whether layout at the position now gives what moving a
+// layout from the position old gives. Shadow layers snap to a grid, so a move
+// that is not a multiple of it changes them. Far outside the page, where a
+// forced break puts content on a canvas without pages, the coordinates
+// themselves are rounded.
+func exactReuseMove(old, now float64, shadow bool) bool {
+	move := now - old
+
+	return move == 0 || math.Abs(old) < maxReusePosition && math.Abs(now) < maxReusePosition &&
+		(!shadow || math.Abs(move-snapShadowCoord(move)) < shadowGridTolerance)
+}
+
+const (
+	// maxReusePosition keeps the rounding of a coordinate below a millionth of
+	// a point.
+	maxReusePosition = 1e9
+	// shadowGridTolerance leaves room for the rounding of long sums.
+	shadowGridTolerance = 1e-9
+)
 
 // untouched reports whether the box is still as its build left it, apart from a
 // move.

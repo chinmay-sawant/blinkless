@@ -1,6 +1,10 @@
 package layout
 
-import "github.com/chinmay-sawant/blinkless/internal/html"
+import (
+	"math"
+
+	"github.com/chinmay-sawant/blinkless/internal/html"
+)
 
 // Table cells. A table is one box whose cells depend on each other, so a row
 // that comes or goes changes the whole table and it is laid out again. Almost
@@ -202,7 +206,7 @@ func (e *engine) flowCell(cell *box, sty *ResolvedStyle, contentW, contentX, con
 // copyCell appends the kept content operations of a cell at its new place.
 func (e *engine) copyCell(cell *box, kept *cellReuse, contentX, contentY float64) bool {
 	old, ops := kept.box, e.reuse.prevOps
-	if old.clipCut || old.w != kept.w || old.height != kept.h || len(old.children) != 0 || old.opStart < 0 || old.opEnd >= len(ops) {
+	if old.clipCut || math.Abs(old.y) > maxReusePosition || old.w != kept.w || old.height != kept.h || len(old.children) != 0 || old.opStart < 0 || old.opEnd >= len(ops) {
 		return false
 	}
 
@@ -225,7 +229,14 @@ func (e *engine) copyCell(cell *box, kept *cellReuse, contentX, contentY float64
 	}
 
 	moveX, moveY := contentX-kept.contentX, contentY-kept.contentY
-	e.copyReuseOps(ops[from:end], e.nextOpID-kept.idBase, moveX-(old.x-kept.x), moveY-(old.y-kept.y))
+	deltaX, deltaY := moveX-(old.x-kept.x), moveY-(old.y-kept.y)
+
+	shadow := e.reuse.nodes[e.reuse.cellNodes[-cell.reuseIdx-1]].shadow
+	if !exactReuseMove(kept.contentX, contentX, shadow) || !exactReuseMove(kept.contentY, contentY, shadow) {
+		return false
+	}
+
+	e.copyReuseOps(ops[from:end], e.nextOpID-kept.idBase, deltaX, deltaY)
 	e.nextOpID += kept.ids
 	cell.firstBaseline = moveBaseline(kept.firstBaseline, moveY)
 	cell.lastBaseline = moveBaseline(kept.lastBaseline, moveY)

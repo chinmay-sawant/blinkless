@@ -64,6 +64,10 @@ var reuseCases = []reuseCase{
 		frames: []string{`<div class=""><div class="fix"></div><section class="bcur"></section></div>`,
 			`<div class="dark"><div class="fix">t</div><section class="bcur"></section></div>`},
 	},
+	{
+		name: "shadow moved off its grid", css: ".shad{box-shadow:0 2px 5px rgba(0,0,0,.4)}",
+		frames: []string{`<p style="height:10px"></p><div class="shad">a</div>`, `<p style="height:10.7px"></p><div class="shad">a</div>`},
+	},
 }
 
 func TestDisplayReuseCases(t *testing.T) {
