@@ -88,9 +88,9 @@ func relayoutBuildEscalatingWith(
 			firstResize = err
 		}
 
-		// A moved grid refuses instead of widening: the table check compares
-		// the whole grid, and a wider range would re-place the table without
-		// that check, so the size change ends here.
+		// A table that changed its own size refuses instead of widening: the
+		// columns of an auto-width table follow every cell, so the full layout
+		// places it. A grid that moves inside the same border box splices.
 		if target.box != nil && target.box.kind == boxKindTable {
 			return nil, firstResize
 		}

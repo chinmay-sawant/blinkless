@@ -74,32 +74,39 @@ func walkOperationOwnersParents(boxNode *box, parent int, placedIndex *int, owne
 				end = len(owners) - 1
 			}
 
-			lastCur := -2
-			lastRes := -1
-
-			for index := boxNode.opStart; index <= end; index++ {
-				cur := owners[index]
-				if cur < 0 || cur == parent {
-					owners[index] = owner
-
-					continue
-				}
-
-				if cur == lastCur {
-					owners[index] = lastRes
-
-					continue
-				}
-
-				res := closestOwnerParents(cur, owner, parents)
-				lastCur, lastRes = cur, res
-				owners[index] = res
-			}
+			claimOwners(owners, boxNode.opStart, end, owner, parent, parents)
 		}
 	}
 
 	for _, child := range boxNode.children {
 		walkOperationOwnersParents(child, owner, placedIndex, owners, parents)
+	}
+}
+
+// claimOwners gives the operations from first to last to owner, the box being
+// walked. An operation an unrelated box already holds, such as the border two
+// table cells share, goes to the closest box around both.
+func claimOwners(owners []int, first, last, owner, parent int, parents []int) {
+	lastCur := -2
+	lastRes := -1
+
+	for index := first; index <= last; index++ {
+		cur := owners[index]
+		if cur < 0 || cur == parent {
+			owners[index] = owner
+
+			continue
+		}
+
+		if cur == lastCur {
+			owners[index] = lastRes
+
+			continue
+		}
+
+		res := closestOwnerParents(cur, owner, parents)
+		lastCur, lastRes = cur, res
+		owners[index] = res
 	}
 }
 
@@ -141,10 +148,7 @@ func elementAncestorParents(ancestor, child int, parents []int) bool {
 // the head stays, the window is recomputed from the new box subtree, and
 // the tail shifts into place with owner values after the old window moved by
 // the element delta. The window recompute seeds the deepest visible element
-// ancestor and overwrites in document order, so the deepest covering element
-// wins, the rule the full walk applies: overlapping ranges nest, and a later
-// writer in document order is always a descendant-or-self of the earlier
-// ones covering the same operation.
+// ancestor and applies the rule of the full walk.
 func spliceOwnerWindow(
 	owners []int, start, oldCount, newCount, seed, elemBase, oldElemCount int, newBox *box,
 ) []int {
@@ -172,68 +176,52 @@ func spliceOwnerWindow(
 }
 
 // writeOwnerWindow recomputes the owners of the spliced window from the new
-// box subtree and returns the element count it holds. The seed covers gaps
-// no subtree box paints; every element box in document order overwrites its
-// range intersected with the window. It mirrors walkOperationOwnersParents
-// over children only: table cells never own operations.
+// box subtree and returns the element count it holds. It applies the rule of
+// walkOperationOwnersParents with the subtree's own element numbers, then moves
+// them to elemBase. The seed covers gaps no subtree box paints.
 func writeOwnerWindow(owners []int, start, newCount, seed, elemBase int, newBox *box) int {
-	end := start + newCount
-	if end > len(owners) {
-		end = len(owners)
-	}
-
-	if start < 0 {
-		start = 0
-	}
+	end := min(start+newCount, len(owners))
+	start = max(start, 0)
 
 	for index := start; index < end; index++ {
-		owners[index] = seed
+		owners[index] = -1
 	}
 
-	local := 0
+	var (
+		parents []int
+		walk    func(node *box, parent int)
+	)
 
-	var walk func(node *box)
-
-	walk = func(node *box) {
+	walk = func(node *box, parent int) {
 		if node == nil {
 			return
 		}
 
 		if node.node != nil && node.node.Type == html.ElementNode {
-			writeOwnerRange(owners, node.opStart, node.opEnd, start, end, elemBase+local)
+			owner := len(parents)
+			parents = append(parents, parent)
 
-			local++
+			if node.opEnd >= node.opStart {
+				claimOwners(owners, max(node.opStart, start), min(node.opEnd, end-1), owner, parent, parents)
+			}
+
+			parent = owner
 		}
 
 		for _, child := range node.children {
-			walk(child)
+			walk(child, parent)
 		}
 	}
 
-	walk(newBox)
+	walk(newBox, -1)
 
-	return local
-}
-
-// writeOwnerRange overwrites owners with owner over the intersection of
-// [opStart, opEnd] and the spliced window [start, end). It mirrors the
-// walkOperationOwnersParents rule that table cells never own operations.
-func writeOwnerRange(owners []int, opStart, opEnd, start, end, owner int) {
-	if opStart > opEnd {
-		return
+	for index := start; index < end; index++ {
+		if owners[index] < 0 {
+			owners[index] = seed
+		} else {
+			owners[index] += elemBase
+		}
 	}
 
-	from := opStart
-	if from < start {
-		from = start
-	}
-
-	to := opEnd
-	if to >= end {
-		to = end - 1
-	}
-
-	for index := from; index <= to; index++ {
-		owners[index] = owner
-	}
+	return len(parents)
 }

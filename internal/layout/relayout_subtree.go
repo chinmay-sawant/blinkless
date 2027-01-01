@@ -216,8 +216,7 @@ func checkRelayoutTarget(prev *Result, target *relayoutTarget) error {
 }
 
 // checkRelayoutBox rejects the element itself: the document root carries the
-// canvas fill. A table box re-runs the whole table and keeps only unmoved
-// grids (see relayoutSameTable).
+// canvas fill. A table box re-runs the whole table.
 func checkRelayoutBox(target *relayoutTarget) error {
 	if target.parent == nil {
 		return fmt.Errorf("%w: the element is the root of the document", errSubtreeNotSplicable)
@@ -1000,13 +999,8 @@ func relayoutBuild(
 		stampBoxTransforms(newBox, IdentityMatrix(), eng.ops, opts.Media)
 	}
 
-	if !relayoutSameTable(newBox, target.box) && !relayoutOutOfFlowSpliceOK(target, newBox) {
-		return nil, fmt.Errorf(
-			"%w: the element is %gx%g at (%g, %g), the patch makes it %gx%g at (%g, %g)",
-			errSubtreeResized,
-			target.box.w, target.box.height, target.box.x, target.box.y,
-			newBox.w, newBox.height, newBox.x, newBox.y,
-		)
+	if !relayoutSamePlace(newBox, target.box) && !relayoutOutOfFlowSpliceOK(target, newBox) {
+		return nil, relayoutResizedError(newBox, target.box)
 	}
 
 	return newBox, nil
@@ -1318,23 +1312,34 @@ func relayoutSameBox(left, right *box) bool {
 		sameStrut(left.escapeBottom, right.escapeBottom)
 }
 
-// relayoutSameTable reports whether a rebuilt subtree keeps its place: a
-// non-table delegates to relayoutSameBox, a table compares the whole grid
-// with sameBoxGeometry so only an unmoved grid splices.
-func relayoutSameTable(newBox, kept *box) bool {
-	if newBox == nil || kept == nil {
+// relayoutSamePlace reports whether a rebuilt subtree keeps the place of the
+// kept one. A table is rebuilt and spliced whole, so its columns and rows may
+// move inside an unmoved border box: nothing outside the table reads them.
+func relayoutSamePlace(newBox, kept *box) bool {
+	if newBox == nil || kept == nil || (newBox.kind == boxKindTable) != (kept.kind == boxKindTable) {
 		return false
 	}
 
-	if kept.kind != boxKindTable && newBox.kind != boxKindTable {
-		return relayoutSameBox(newBox, kept)
+	return relayoutSameBox(newBox, kept)
+}
+
+// relayoutResizedError says what about the rebuilt box no longer fits the place
+// of the kept one.
+func relayoutResizedError(newBox, kept *box) error {
+	if relayoutNear(newBox.w, kept.w) && relayoutNear(newBox.height, kept.height) &&
+		relayoutNear(newBox.x, kept.x) && relayoutNear(newBox.y, kept.y) {
+		return fmt.Errorf(
+			"%w: the border box stays, but its type or the margin that passes through its bottom edge changed",
+			errSubtreeResized,
+		)
 	}
 
-	if kept.kind != boxKindTable || newBox.kind != boxKindTable {
-		return false
-	}
-
-	return sameBoxGeometry(newBox, kept)
+	return fmt.Errorf(
+		"%w: the element is %gx%g at (%g, %g), the patch makes it %gx%g at (%g, %g)",
+		errSubtreeResized,
+		kept.w, kept.height, kept.x, kept.y,
+		newBox.w, newBox.height, newBox.x, newBox.y,
+	)
 }
 
 // relayoutNear reports whether two lengths are the same length.
