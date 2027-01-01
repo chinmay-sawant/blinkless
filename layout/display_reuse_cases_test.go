@@ -30,6 +30,12 @@ var reuseCases = []reuseCase{
 		frames: []string{`<h3 style="border:1px solid red"></h3><table><td></td></table>`,
 			`<h3 style="border:1px solid red"></h3><table><td></td></table>`},
 	},
+	{
+		name: "sticky box after a copy",
+		css:  ".shad{box-shadow:0 2px 5px rgba(0,0,0,.4)} .cpath{clip-path:inset(2px)} .stick{position:sticky;top:0;background:#fff}",
+		frames: []string{`<div class="shad">a</div><div class="cpath stick"></div>`,
+			`<div class="shad">a</div><div class="cpath stick"></div>`},
+	},
 }
 
 func TestDisplayReuseCases(t *testing.T) {

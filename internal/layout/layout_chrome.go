@@ -1140,6 +1140,9 @@ func (e *engine) finalizeChrome(root *box) {
 		// separate tree walks.
 		remapUnionRestamp(root, oldToNew, e.ops)
 		releaseOldToNew(oldToNew)
+	} else {
+		// Nothing moved, but the parent ranges and the marks are due all the same.
+		remapUnionRestamp(root, nil, e.ops)
 	}
 
 	e.applyColorAdjustPaintPolicy(root)
