@@ -799,7 +799,7 @@ func relayoutSubtreeStyles(
 	}
 	defer styleCtx.releaseMatchCache()
 
-	parent := relayoutParentStyle(target)
+	parent := relayoutParentStyle(prev, target)
 	remBase := relayoutRemBase(prev)
 
 	// Rem lengths resolve against the root's used font size, the assignment
@@ -848,10 +848,18 @@ func relayoutSubtreeStyles(
 	return styles, nil
 }
 
-// relayoutParentStyle returns the style the patched element inherits from.
-func relayoutParentStyle(target *relayoutTarget) *ResolvedStyle {
+// relayoutParentStyle returns the style the patched element inherits from. That
+// is not the style of the parent box when an element without a box lies between
+// the two: an inline element around a block, or display: contents.
+func relayoutParentStyle(prev *Result, target *relayoutTarget) *ResolvedStyle {
 	if target.parent == nil || target.parent.node == nil || target.parent.style == nil {
 		return nil
+	}
+
+	if up := target.box.node.Parent; up != nil && up != target.parent.node {
+		if style := prev.styles[up]; style != nil {
+			return style
+		}
 	}
 
 	if target.parent.node.Name == documentNodeName {
