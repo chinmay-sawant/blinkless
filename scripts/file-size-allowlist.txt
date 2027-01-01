@@ -10,10 +10,10 @@ internal/html/html.go	2022
 internal/html/tree.go	2123
 internal/layout/anchor_position.go	2119
 internal/layout/flex.go	2286
-internal/layout/inline_paint.go	2205
-internal/layout/layout.go	2581
+internal/layout/inline_paint.go	2209
+internal/layout/layout.go	2594
 internal/layout/layout_svg.go	2107
-internal/layout/relayout_subtree.go	3434
+internal/layout/relayout_subtree.go	3476
 internal/layout/style_intern_gen.go	2040
 internal/layout/style_properties.go	2001
 internal/layout/style_value_accept.go	2171
