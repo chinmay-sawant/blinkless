@@ -176,6 +176,23 @@ type reuseState struct {
 	// boxes lists the subtree being copied, whose root is the node boxBase.
 	boxes   []reuseBox
 	boxBase int32
+	// columns counts the multi-column containers being built.
+	columns int
+}
+
+// reuseColumns turns reuse off inside a multi-column container until the
+// returned function runs. Its content is built in one place and then cut into
+// columns by comparing positions, and the rounding of a move is enough to put a
+// line on the other side of a cut.
+func (e *engine) reuseColumns() func() {
+	state := e.reuse
+	if state == nil {
+		return func() {}
+	}
+
+	state.columns++
+
+	return func() { state.columns-- }
 }
 
 // startReuse prepares e to record and to reuse. It does nothing for a layout
@@ -364,10 +381,10 @@ func (e *engine) reuseCounters() [4]int {
 }
 
 // reuseEnvOf reads the inputs of one build. It reports false inside an active
-// float, a paint group or a multi-column strip, and while an ancestor overrides
+// float, a paint group or a multi-column container, and while an ancestor overrides
 // the style of an element below node.
 func (e *engine) reuseEnvOf(node *html.Node, availW float64) (reuseEnv, bool) {
-	if e.savedBFCFloats != nil || e.blendGroup != nil || e.inFlowStrip > 0 ||
+	if e.reuse.columns > 0 || e.savedBFCFloats != nil || e.blendGroup != nil || e.inFlowStrip > 0 ||
 		e.blendMode != "" && e.blendMode != blendNormal {
 		return reuseEnv{}, false
 	}

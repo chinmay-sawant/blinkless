@@ -41,6 +41,12 @@ var reuseCases = []reuseCase{
 		frames: []string{`<section><a><div>4</div></a></section>`, `x<section><a><div>4</div></a></section>`},
 	},
 	{
+		name: "columns cut by position", width: 304,
+		css: ".bcur{border:2px solid} .cols{columns:2} .grida{display:grid;grid-template-columns:auto 1fr} .abs{position:absolute;right:4px;top:3px}",
+		frames: []string{`<a class="abs cols">a<b>b</b><br class="bcur grida"></a>`,
+			`<a class="abs cols">a<b>b</b><br class="bcur grida"></a>`},
+	},
+	{
 		name: "gradient row at a rounded height", width: 724,
 		css: ".rem{font-size:.8rem} .gcur{background:linear-gradient(currentColor,#fff);min-height:9px}",
 		frames: []string{`<a>a<div class="rem">t<div>i</div>b<hr></div></a><table><tr class="gcur"><th>i</th></tr></table>`,

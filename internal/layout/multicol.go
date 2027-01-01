@@ -134,6 +134,8 @@ func (e *engine) buildMulticol(node *html.Node, style ResolvedStyle, availW, x, 
 	segs := e.collectMulticolSegs(node)
 	prevSpannerH := 0.0
 
+	defer e.reuseColumns()()
+
 	for segIdx, seg := range segs {
 		if seg.spanner {
 			bandTop := yPos + curY
