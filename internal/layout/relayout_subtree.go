@@ -815,6 +815,14 @@ func relayoutSubtreeStyles(
 	tag := subtreeStyleDocTagOf(prev, opts)
 	store := rentSubtreeStyleStore(tag)
 	styleCtx.memo = store.memo
+
+	// Resolve against the cross-layout records a full layout uses, so a patch
+	// after a size change does not repeat cascades an earlier pass resolved.
+	if set := styleCtx.sharedStyles(); set != nil {
+		store.shared = set
+		styleCtx.memo.shared = set
+	}
+
 	styles := make(map[*html.Node]*ResolvedStyle)
 
 	// A failed pass is dropped, never pooled: only a complete pass owns
@@ -843,6 +851,9 @@ func relayoutSubtreeStyles(
 			styles[ancestor.node] = ancestor.style
 		}
 	}
+
+	// The pooled store must not keep the shared set of this environment.
+	store.shared, store.memo.shared = nil, nil
 
 	putSubtreeStyleStore(prev, tag, store)
 
