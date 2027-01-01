@@ -378,7 +378,9 @@ func (e *engine) cloneReuseBoxes(idx int32, start int, deltaX, deltaY float64) *
 		clone.firstBaseline = moveBaseline(old.firstBaseline, item.moveY)
 		clone.lastBaseline = moveBaseline(old.lastBaseline, item.moveY)
 
-		if old.repaintBackground != nil {
+		// The repainter of an equal background paints the same layers: it takes the
+		// geometry as an argument, and plain elements load no images.
+		if old.repaintBackground != nil && (state.class == nil || state.class[idx+item.node] != reuseSame) {
 			clone.repaintBackground = e.backgroundRepainter(item.style, clone.node)
 		}
 

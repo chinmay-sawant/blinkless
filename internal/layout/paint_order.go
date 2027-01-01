@@ -1,7 +1,9 @@
 package layout
 
 import (
+	"cmp"
 	"slices"
+	"sync"
 )
 
 const (
@@ -62,23 +64,85 @@ func sortPaintIndices(ops []Op, idxs []int) {
 		return
 	}
 
-	alreadySorted := true
+	splitPaintOrder(ops, idxs, nil, maxPaintSplits)
+}
+
+// paintScratchPool holds the lists splitPaintOrder moves operations through.
+var paintScratchPool sync.Pool //nolint:gochecknoglobals // free list shared by every layout, like the chunk pools.
+
+// maxPaintSplits bounds the passes of splitPaintOrder over one page.
+const maxPaintSplits = 6
+
+// splitPaintOrder sorts idxs by paint order. Most operations of a page share a
+// few places in the order, backgrounds and content, with a header or an overlay
+// around them. One pass puts the operations of one place next to each other in
+// source order, and the rest is sorted in turn.
+func splitPaintOrder(ops []Op, idxs, scratch []int, splits int) {
+	sorted := true
 
 	for i := range len(idxs) - 1 {
 		if comparePaintOrder(ops, idxs[i], idxs[i+1]) > 0 {
-			alreadySorted = false
+			sorted = false
 
 			break
 		}
 	}
 
-	if alreadySorted {
+	if sorted {
 		return
 	}
 
-	slices.SortStableFunc(idxs, func(a, b int) int {
-		return comparePaintOrder(ops, a, b)
-	})
+	if splits == 0 {
+		slices.SortStableFunc(idxs, func(a, b int) int {
+			return comparePaintOrder(ops, a, b)
+		})
+
+		return
+	}
+
+	if scratch == nil {
+		held, ok := paintScratchPool.Get().(*[]int)
+		if !ok {
+			held = new([]int)
+		}
+
+		defer paintScratchPool.Put(held)
+
+		*held = resized(*held, len(idxs))
+		scratch = *held
+	}
+
+	pivot := &ops[idxs[len(idxs)/2]]
+	kept, before, after := 0, 0, len(idxs)
+	ascending := true
+
+	for _, idx := range idxs {
+		switch order := comparePaintPlace(&ops[idx], pivot); {
+		case order < 0:
+			scratch[before] = idx
+			before++
+		case order > 0:
+			after--
+			scratch[after] = idx
+		default:
+			ascending = ascending && (kept == 0 || idxs[kept-1] <= idx)
+			idxs[kept] = idx
+			kept++
+		}
+	}
+
+	if !ascending {
+		slices.Sort(idxs[:kept])
+	}
+
+	copy(idxs[before:], idxs[:kept])
+	copy(idxs, scratch[:before])
+	// The operations after the pivot were written from the end.
+	copy(idxs[after:], scratch[after:len(idxs)])
+	slices.Reverse(idxs[after:])
+
+	splitPaintOrder(ops, idxs[:before], scratch, splits-1)
+	splitPaintOrder(ops, idxs[after:], scratch, splits-1)
 }
 
 func hasGroups(ops []Op, idxs []int) bool {
@@ -292,8 +356,15 @@ func appendSortedPaintItems(ops []Op, items []paintOrderItem, out *[]int) {
 }
 
 func comparePaintOrder(ops []Op, left, right int) int {
-	leftOp, rightOp := &ops[left], &ops[right]
+	if order := comparePaintPlace(&ops[left], &ops[right]); order != 0 {
+		return order
+	}
 
+	return cmp.Compare(left, right)
+}
+
+// comparePaintPlace compares two operations without their place in the source.
+func comparePaintPlace(leftOp, rightOp *Op) int {
 	var leftZ, rightZ int32
 	if leftOp.ZIndexSet {
 		leftZ = leftOp.ZIndex
@@ -333,14 +404,6 @@ func comparePaintOrder(ops []Op, left, right int) int {
 			return -1
 		}
 
-		return 1
-	}
-
-	if left < right {
-		return -1
-	}
-
-	if left > right {
 		return 1
 	}
 

@@ -181,6 +181,9 @@ type reuseState struct {
 	// boxes lists the subtree being copied, whose root is the node boxBase.
 	boxes   []reuseBox
 	boxBase int32
+	// envParent is the parent reuseParentOf looked at last, with its answer.
+	envParent                  *html.Node
+	envFlexItem, envFlexOrGrid bool
 	// columns counts the multi-column containers being built.
 	columns int
 }
@@ -256,7 +259,7 @@ func (e *engine) finishReuse(res *Result) {
 	// match, class and cellNodes hold no pointers and wait for recycle.
 	state.prev, state.prevOps = nil, nil
 	state.chrome, state.over, state.boxes = nil, nil, nil
-	state.index = nil
+	state.index, state.envParent = nil, nil
 	res.reuse = state
 	e.reuse = nil
 }
@@ -409,11 +412,29 @@ func (e *engine) reuseEnvOf(node *html.Node, availW float64) (reuseEnv, bool) {
 		}
 	}
 
+	flexItem, flexOrGrid := e.reuseParentOf(node)
+
 	return reuseEnv{
 		availW: availW, imgMaxW: e.imgMaxW, inlineCBW: e.inlineCBW, flowCB: e.flowCB, flowWritingMode: e.flowWritingMode,
 		transformDepth: e.transformCBDepth, imgIndefinite: e.imgCBIndefinite,
-		flexItem: e.isFlexItemNode(node), parentFlexOrGrid: e.parentIsFlexOrGrid(node),
+		flexItem: flexItem, parentFlexOrGrid: flexOrGrid,
 	}, true
+}
+
+// reuseParentOf reports whether the box around node is a flex container, and
+// whether it is a flex or grid container. The cells of a row ask in turn.
+func (e *engine) reuseParentOf(node *html.Node) (bool, bool) {
+	state := e.reuse
+	if len(e.styleOverrides) > 0 || len(e.syntheticStyles) > 0 {
+		return e.isFlexItemNode(node), e.parentIsFlexOrGrid(node)
+	}
+
+	if node.Parent == nil || state.envParent != node.Parent {
+		state.envParent = node.Parent
+		state.envFlexItem, state.envFlexOrGrid = e.isFlexItemNode(node), e.parentIsFlexOrGrid(node)
+	}
+
+	return state.envFlexItem, state.envFlexOrGrid
 }
 
 // reuseStyleSlab is how many private style copies one allocation holds.
