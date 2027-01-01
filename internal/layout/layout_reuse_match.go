@@ -2,6 +2,7 @@ package layout
 
 import (
 	"hash/maphash"
+	"slices"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -41,7 +42,7 @@ var reuseSeed = maphash.MakeSeed()
 
 // collect lists the nodes of a document with their hashes and styles.
 func (s *reuseState) collect(e *engine, root *html.Node) {
-	s.nodes = make([]reuseNode, 0, 2*len(e.styles)+1)
+	s.nodes = slices.Grow(s.nodes, 2*len(e.styles)+1)
 	plain := newReusePlain(e)
 	s.add(e, root, -1, plain)
 }
@@ -110,7 +111,7 @@ func (s *reuseState) find(node *html.Node) int32 {
 // compare pairs the nodes with the previous document and classifies every
 // paired subtree.
 func (s *reuseState) compare() {
-	s.match = make([]int32, len(s.nodes))
+	s.match = resized(s.match, len(s.nodes))
 	for idx := range s.match {
 		s.match[idx] = -1
 	}
@@ -121,7 +122,7 @@ func (s *reuseState) compare() {
 
 	s.pair(0, 0)
 
-	s.class = make([]reuseClass, len(s.nodes))
+	s.class = resized(s.class, len(s.nodes))
 	for idx := range s.class {
 		s.class[idx] = reuseSame
 	}
@@ -130,6 +131,11 @@ func (s *reuseState) compare() {
 	type stylePair struct{ old, now *ResolvedStyle }
 
 	known := make(map[stylePair]reuseClass)
+
+	var (
+		last      stylePair
+		lastClass reuseClass
+	)
 
 	// Children come after their parent, so one backward pass folds every
 	// subtree into its root.
@@ -143,13 +149,17 @@ func (s *reuseState) compare() {
 			old := &s.prev.nodes[from]
 			pair := stylePair{old: old.style, now: node.style}
 
-			class, ok := known[pair]
-			if !ok {
-				class = compareReuseStyle(old.style, node.style)
-				known[pair] = class
+			if pair != last {
+				class, ok := known[pair]
+				if !ok {
+					class = compareReuseStyle(old.style, node.style)
+					known[pair] = class
+				}
+
+				last, lastClass = pair, class
 			}
 
-			s.class[idx] = min(s.class[idx], class)
+			s.class[idx] = min(s.class[idx], lastClass)
 		}
 
 		if node.parent >= 0 {
@@ -397,12 +407,17 @@ type reusePlain struct {
 	before, after  bool
 	lastStyle      *ResolvedStyle
 	lastStylePlain bool
+	// known holds the verdict per style, since equal styles share one value.
+	known map[*ResolvedStyle]bool
 }
 
 func newReusePlain(e *engine) *reusePlain {
 	index := e.styleRuleIndex()
 
-	return &reusePlain{e: e, before: index.HasContentPseudo(pseudoBefore), after: index.HasContentPseudo(pseudoAfter)}
+	return &reusePlain{
+		e: e, before: index.HasContentPseudo(pseudoBefore), after: index.HasContentPseudo(pseudoAfter),
+		known: map[*ResolvedStyle]bool{},
+	}
 }
 
 func (p *reusePlain) element(node *html.Node, style *ResolvedStyle) bool {
@@ -415,7 +430,13 @@ func (p *reusePlain) element(node *html.Node, style *ResolvedStyle) bool {
 	}
 
 	if style != p.lastStyle {
-		p.lastStyle, p.lastStylePlain = style, reusePlainStyle(style)
+		plain, ok := p.known[style]
+		if !ok {
+			plain = reusePlainStyle(style)
+			p.known[style] = plain
+		}
+
+		p.lastStyle, p.lastStylePlain = style, plain
 	}
 
 	return p.lastStylePlain

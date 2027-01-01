@@ -158,6 +158,8 @@ type reuseState struct {
 	opSum    uint64
 	opLen    int
 	counts   ReuseCounts
+	// storage is the pooled header of the lists above (layout_reuse_pool.go).
+	storage *reuseStorage
 
 	prev    *reuseState
 	prevOps []Op
@@ -179,6 +181,9 @@ type reuseState struct {
 	// boxes lists the subtree being copied, whose root is the node boxBase.
 	boxes   []reuseBox
 	boxBase int32
+	// envParent is the parent reuseParentOf looked at last, with its answer.
+	envParent                  *html.Node
+	envFlexItem, envFlexOrGrid bool
 	// columns counts the multi-column containers being built.
 	columns int
 }
@@ -210,18 +215,16 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 		return
 	}
 
-	state := &reuseState{opts: opts, at: -1}
-
 	// While a window is being resized, the next layout has another size again and
 	// could copy nothing, so this one only remembers its own size.
 	if prev := request.prev; prev != nil && prev.reuse != nil &&
 		(prev.reuse.opts.width != opts.width || prev.reuse.opts.height != opts.height) {
-		state.opLen = -1
-		e.reuseResized = state
+		e.reuseResized = &reuseState{opts: opts, at: -1, opLen: -1}
 
 		return
 	}
 
+	state := newReuseState(opts)
 	state.collect(e, root)
 	e.reuse = state
 
@@ -233,10 +236,11 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 
 	state.prev, state.prevOps = prev.reuse, request.ops
 
-	// The page is about as large as before. Growing step by step would copy
-	// both lists several times.
-	e.ops = slices.Grow(e.ops, len(request.ops)+len(request.ops)/8)
-	state.recs = make([]boxReuse, 0, len(prev.reuse.recs)+len(prev.reuse.recs)/8)
+	// The page is about as large as before. Growing step by step would copy the
+	// records several times.
+	state.recs = slices.Grow(state.recs, len(prev.reuse.recs)+len(prev.reuse.recs)/8)
+	state.cells = slices.Grow(state.cells, len(prev.reuse.cells)+len(prev.reuse.cells)/16)
+	state.cellNodes = slices.Grow(state.cellNodes, cap(state.cells))
 
 	state.compare()
 }
@@ -263,9 +267,10 @@ func (e *engine) finishReuse(res *Result) {
 	}
 
 	state.opLen, state.opSum = len(res.Ops), sumReuseOps(res.Ops)
-	state.prev, state.prevOps, state.match, state.class = nil, nil, nil, nil
+	// match, class and cellNodes hold no pointers and wait for recycle.
+	state.prev, state.prevOps = nil, nil
 	state.chrome, state.over, state.boxes = nil, nil, nil
-	state.cellNodes, state.index = nil, nil
+	state.index, state.envParent = nil, nil
 	res.reuse = state
 	e.reuse = nil
 }
@@ -418,11 +423,29 @@ func (e *engine) reuseEnvOf(node *html.Node, availW float64) (reuseEnv, bool) {
 		}
 	}
 
+	flexItem, flexOrGrid := e.reuseParentOf(node)
+
 	return reuseEnv{
 		availW: availW, imgMaxW: e.imgMaxW, inlineCBW: e.inlineCBW, flowCB: e.flowCB, flowWritingMode: e.flowWritingMode,
 		transformDepth: e.transformCBDepth, imgIndefinite: e.imgCBIndefinite,
-		flexItem: e.isFlexItemNode(node), parentFlexOrGrid: e.parentIsFlexOrGrid(node),
+		flexItem: flexItem, parentFlexOrGrid: flexOrGrid,
 	}, true
+}
+
+// reuseParentOf reports whether the box around node is a flex container, and
+// whether it is a flex or grid container. The cells of a row ask in turn.
+func (e *engine) reuseParentOf(node *html.Node) (bool, bool) {
+	state := e.reuse
+	if len(e.styleOverrides) > 0 || len(e.syntheticStyles) > 0 {
+		return e.isFlexItemNode(node), e.parentIsFlexOrGrid(node)
+	}
+
+	if node.Parent == nil || state.envParent != node.Parent {
+		state.envParent = node.Parent
+		state.envFlexItem, state.envFlexOrGrid = e.isFlexItemNode(node), e.parentIsFlexOrGrid(node)
+	}
+
+	return state.envFlexItem, state.envFlexOrGrid
 }
 
 // reuseStyleSlab is how many private style copies one allocation holds.

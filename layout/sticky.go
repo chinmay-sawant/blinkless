@@ -85,7 +85,8 @@ func StickyViewInto(dst, display *Display, scrollX, scrollY, viewportW, viewport
 		opDeltas map[uint64][2]float64
 	)
 
-	for index, box := range display.Boxes {
+	for index := range display.Boxes {
+		box := &display.Boxes[index]
 		constraint := box.Sticky
 
 		if constraint == nil || !constraint.Viewport {

@@ -28,15 +28,19 @@ func (e *engine) collapsedRowEdges(tableBox *box, cellData [][]*box, grid collap
 	}
 
 	if grid.nRows == 0 {
-		grid = newCollapsedGrid(nRows, nCols)
+		count := 0
+		for _, cells := range cellData {
+			count += len(cells)
+		}
 
+		all := make([]borderCell, 0, count)
 		for _, cells := range cellData {
 			for _, cell := range cells {
-				if grid.nRows > 0 {
-					grid.addCell(cell.style, cell.row, cell.rowSpan, cell.col, cell.span)
-				}
+				all = append(all, borderCellOf(cell))
 			}
 		}
+
+		grid = buildCollapsedGrid(all, nRows, nCols, axisHorizontal)
 	}
 
 	edges := rowEdges{grid: grid}
@@ -61,7 +65,7 @@ func (r rowEdges) width(row, from, to int) float64 {
 	widest := 0.0
 
 	for col := max(from, 0); col < min(to, r.grid.nCols); col++ {
-		if edge := r.grid.hEdges[row*r.grid.nCols+col]; edge.has && borderVisible(edge.side) {
+		if edge := r.grid.hEdges[row*r.grid.nCols+col]; edge.side != nil && borderVisible(*edge.side) {
 			widest = max(widest, edge.side.Width)
 		}
 	}

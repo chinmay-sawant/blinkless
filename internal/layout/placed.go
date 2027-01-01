@@ -2,6 +2,7 @@ package layout
 
 import (
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -94,12 +95,7 @@ func WalkPlacedWithOptions(res *Result, opts WalkPlacedOptions, fn func(elem *Pl
 		return
 	}
 
-	capIDs := estimatePlacedOpIDs(res)
-	if capIDs < len(res.Ops) {
-		capIDs = len(res.Ops)
-	}
-
-	allIDs := make([]uint64, 0, capIDs)
+	allIDs := newPlacedIDs(res)
 
 	opts.declared = make(map[*declaredStyle]map[string]string)
 
@@ -115,7 +111,7 @@ func WalkPlacedWithOptions(res *Result, opts WalkPlacedOptions, fn func(elem *Pl
 		textIdx = buildPlacedTextIndex(res.root.node)
 	}
 
-	walkPlacedFunc(res.root, res.Ops, -1, IdentityMatrix(), viewport, fn, &allIDs, 0, &item, opts, scroll, page, textIdx)
+	walkPlacedFunc(res.root, res.Ops, -1, IdentityMatrix(), viewport, fn, allIDs, 0, &item, opts, scroll, page, textIdx)
 }
 
 const maxPlacedTextIndexDepth = 256
@@ -264,7 +260,7 @@ func countSubtreeOpIDs(boxNode *box, nOps int) int {
 
 func walkPlacedFunc(
 	boxNode *box, ops []Op, parentIndex int, parentAccum Matrix2D, viewport svgViewport,
-	fn func(elem *PlacedElement), allIDs *[]uint64, index int, item *PlacedElement,
+	fn func(elem *PlacedElement), allIDs *placedIDs, index int, item *PlacedElement,
 	opts WalkPlacedOptions, scroll placedScrollContext, scroller placedScroller,
 	textIdx *placedTextIndex,
 ) int {
@@ -344,7 +340,7 @@ func fillPlacedMeta(
 
 func fillPlacedElement(
 	item *PlacedElement, boxNode *box, info TransformInfo, parentIndex int, ops []Op,
-	allIDs *[]uint64, opts WalkPlacedOptions, scroll placedScrollContext, scroller placedScroller,
+	allIDs *placedIDs, opts WalkPlacedOptions, scroll placedScrollContext, scroller placedScroller,
 	textIdx *placedTextIndex,
 ) {
 	sty := boxNode.style
@@ -358,7 +354,7 @@ func fillPlacedElement(
 		Action:              boxNode.node.AttrExact("data-action"),
 		ParentIndex:         parentIndex,
 		RowID:               cellRowID(boxNode),
-		OperationIDs:        appendOperationIDs(ops, boxNode.opStart, boxNode.opEnd, allIDs),
+		OperationIDs:        allIDs.within(ops, boxNode.opStart, boxNode.opEnd),
 		Animations:          nil,
 		Transitions:         nil,
 		TriggerScope:        sty.motion().Animation.TriggerScope,
@@ -662,7 +658,7 @@ func ApplySubtreeBoxPatches(
 		return false
 	}
 
-	allIDs := make([]uint64, 0, capIDs)
+	allIDs := &placedIDs{each: nil, list: make([]uint64, 0, capIDs)}
 
 	var item PlacedElement
 
@@ -676,7 +672,7 @@ func ApplySubtreeBoxPatches(
 	for idx := range batch.boxPatches {
 		patch := &batch.boxPatches[idx]
 		oldText, newText, rootTextChanged, ok := walkPatchedSubtreeBoxes(
-			res, patch, opts, &allIDs, &item, parentOf, textOf, fn,
+			res, patch, opts, allIDs, &item, parentOf, textOf, fn,
 		)
 
 		if !ok {
@@ -696,20 +692,20 @@ func ApplySubtreeBoxPatches(
 		}
 	}
 
-	emitPatchedAncestors(res.Ops, ancOrder, ancBoxes, ancNeedText, &allIDs, singleOldText, singleNewText, textOf, ancFn)
+	emitPatchedAncestors(res.Ops, ancOrder, ancBoxes, ancNeedText, allIDs, singleOldText, singleNewText, textOf, ancFn)
 
 	return true
 }
 
 func emitPatchedAncestors(
 	ops []Op, ancOrder []int, ancBoxes map[int]*box, ancNeedText map[int]*html.Node,
-	allIDs *[]uint64, oldSubtreeText, newSubtreeText string,
+	allIDs *placedIDs, oldSubtreeText, newSubtreeText string,
 	textOf func(boxIdx int) string,
 	ancFn func(boxIdx int, opIDs []uint64, text string, updateText bool),
 ) {
 	for _, ancIdx := range ancOrder {
 		anc := ancBoxes[ancIdx]
-		opIDs := appendOperationIDs(ops, anc.opStart, anc.opEnd, allIDs)
+		opIDs := allIDs.within(ops, anc.opStart, anc.opEnd)
 
 		if node, need := ancNeedText[ancIdx]; need {
 			var text string
@@ -802,7 +798,7 @@ func ancestorPlacedContext(
 
 func walkPatchedSubtreeBoxes(
 	res *Result, patch *subtreeBoxPatch, opts WalkPlacedOptions,
-	allIDs *[]uint64, item *PlacedElement,
+	allIDs *placedIDs, item *PlacedElement,
 	parentOf func(boxIdx int) int,
 	textOf func(boxIdx int) string,
 	fn func(boxIdx int, elem *PlacedElement),
@@ -905,7 +901,44 @@ func appendOperationIDs(ops []Op, start, end int, allIDs *[]uint64) []uint64 {
 		return emptyOperationIDs
 	}
 
-	return (*allIDs)[startIdx:]
+	return slices.Clip((*allIDs)[startIdx:])
+}
+
+// placedIDs hands out the operation IDs of boxes. each holds the ID of every
+// operation, and a box takes its stretch of it: the boxes around an operation
+// then share one entry instead of copying it once per level. It is nil when an
+// operation has no ID, and for a patch, which visits a few boxes only. list
+// collects the IDs then.
+type placedIDs struct {
+	each, list []uint64
+}
+
+func newPlacedIDs(res *Result) *placedIDs {
+	each := make([]uint64, len(res.Ops))
+
+	for idx := range res.Ops {
+		if res.Ops[idx].ID == 0 {
+			return &placedIDs{each: nil, list: make([]uint64, 0, max(estimatePlacedOpIDs(res), len(res.Ops)))}
+		}
+
+		each[idx] = res.Ops[idx].ID
+	}
+
+	return &placedIDs{each: each, list: nil}
+}
+
+// within returns the IDs of the operations from start to end. The slice has no
+// spare capacity, so an append by the caller copies it.
+func (p *placedIDs) within(ops []Op, start, end int) []uint64 {
+	if p.each == nil {
+		return appendOperationIDs(ops, start, end, &p.list)
+	}
+
+	if start < 0 || end < start || start >= len(p.each) {
+		return emptyOperationIDs
+	}
+
+	return slices.Clip(p.each[start:min(end+1, len(p.each))])
 }
 
 // collectOperationIDs copies the non-zero operation IDs in range into a fresh

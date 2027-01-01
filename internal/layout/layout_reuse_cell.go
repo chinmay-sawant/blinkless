@@ -40,7 +40,18 @@ type cellReuse struct {
 	emitKnown                   bool
 
 	live bool
+	// content says whether the cell holds what its match holds.
+	content reuseVerdict
 }
+
+// reuseVerdict is an answer that is worked out once.
+type reuseVerdict uint8
+
+const (
+	reuseUnknown reuseVerdict = iota
+	reuseEqual
+	reuseDiffers
+)
 
 // reuseProbe is the engine state a measuring pass has to leave alone.
 type reuseProbe struct {
@@ -105,7 +116,19 @@ func (e *engine) cellRecords(cell *box) (*cellReuse, *cellReuse, reuseClass) {
 	}
 
 	old := &state.prev.nodes[state.match[idx]]
-	if !old.plain || old.cell == 0 || !sameReuseContent(old.node, cell.node) {
+	if !old.plain || old.cell == 0 {
+		return rec, nil, reuseNone
+	}
+
+	// A cell is asked for up to four times.
+	if rec.content == reuseUnknown {
+		rec.content = reuseDiffers
+		if sameReuseContent(old.node, cell.node) {
+			rec.content = reuseEqual
+		}
+	}
+
+	if rec.content == reuseDiffers {
 		return rec, nil, reuseNone
 	}
 
@@ -263,7 +286,7 @@ func (s *reuseState) copyCellRecord(from, idx int32, item *reuseBox, idDelta uin
 		return
 	}
 
-	rec.box, rec.live = item.clone, false
+	rec.box, rec.live, rec.content = item.clone, false, reuseUnknown
 	rec.idBase += idDelta
 	rec.contentX, rec.contentY = rec.contentX+item.moveX, rec.contentY+item.moveY
 	rec.x, rec.y = rec.x+item.moveX, rec.y+item.moveY
