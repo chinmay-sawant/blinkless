@@ -289,6 +289,78 @@ func (e *engine) relayoutTopMargins(prev *Result, node *html.Node) (int, bool) {
 	return e.addTopMargins(node, false, &strut), false
 }
 
+// relayoutParentMargins returns the style a standalone build of node carries so
+// it keeps the margins its parent zeroed: the ones that pass through the
+// parent's top edge, and the ones margin-trim removes. Without it the patched
+// box reports its cascade margins where a full layout reports zero. The kept
+// box holds the zeroed copy and prev.styles the cascade, so a side that is zero
+// only on the box is one the parent took. The caller has checked that the
+// cascade margins did not change. style is the override the build already
+// carries, or nil.
+//
+// It returns false when node became empty or stopped being empty, because the
+// parent takes the bottom margin of an empty block and leaves any other.
+func (e *engine) relayoutParentMargins(
+	prev *Result, kept *box, node *html.Node, style *ResolvedStyle,
+) (*ResolvedStyle, bool) {
+	cascade := prev.styles[node]
+	if cascade == nil || kept.style == nil || kept.style == cascade {
+		return style, true
+	}
+
+	top := kept.style.MarginTop == 0 && cascade.MarginTop != 0
+	right := kept.style.MarginRight == 0 && cascade.MarginRight != 0
+	bottom := kept.style.MarginBottom == 0 && cascade.MarginBottom != 0
+	left := kept.style.MarginLeft == 0 && cascade.MarginLeft != 0
+
+	if !top && !right && !bottom && !left {
+		return style, true
+	}
+
+	if style == nil {
+		style = e.styles[node]
+	}
+
+	if style == nil {
+		return nil, true
+	}
+
+	if cascade.MarginBottom != 0 && !e.parentTrimsMargins(prev, node) && bottom != e.isSelfCollapsing(node, style) {
+		return nil, false
+	}
+
+	zeroed := *style
+
+	if top {
+		zeroed.MarginTop = 0
+	}
+
+	if right {
+		zeroed.MarginRight = 0
+	}
+
+	if bottom {
+		zeroed.MarginBottom = 0
+	}
+
+	if left {
+		zeroed.MarginLeft = 0
+	}
+
+	return &zeroed, true
+}
+
+// parentTrimsMargins reports whether margin-trim on node's parent can zero
+// node's margins.
+func (e *engine) parentTrimsMargins(prev *Result, node *html.Node) bool {
+	parent := e.boxParent(node)
+	if parent == nil || prev.styles[parent] == nil {
+		return false
+	}
+
+	return marginTrimApplies(prev.styles[parent].geometry().MarginTrim, true, true)
+}
+
 // selfCollapsedMargin returns the margins an empty block leaves for the next
 // sibling: the ones before it, its own two, and its children's.
 func (e *engine) selfCollapsedMargin(cblock *box, cstate *ResolvedStyle, adjoining marginStrut) marginStrut {

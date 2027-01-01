@@ -968,7 +968,14 @@ func relayoutBuild(
 		)
 	}
 
-	newBox := eng.buildWithStyle(node, relayoutBlockSizeOverride(eng, target), availW, posX, posY)
+	assigned, ok := eng.relayoutParentMargins(prev, target.box, node, relayoutBlockSizeOverride(eng, target))
+	if !ok {
+		return nil, fmt.Errorf(
+			"%w: the element became empty or stopped being empty, so its parent must place it again", errSubtreeResized,
+		)
+	}
+
+	newBox := eng.buildWithStyle(node, assigned, availW, posX, posY)
 	eng.popStyleOverrides(overridden)
 
 	if eng.err != nil {
