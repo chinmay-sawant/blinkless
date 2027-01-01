@@ -293,6 +293,8 @@ func controlHintKey(node *html.Node) string {
 		return strings.ToLower(node.Attribute("type"))
 	case node.Name == htmlSelect && listBoxRows(node) > 0:
 		return "list"
+	case node.Name == "a" && !node.HasAttr("href"):
+		return "nolink"
 	}
 
 	return tableHintKey(node)
