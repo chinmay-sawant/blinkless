@@ -77,7 +77,11 @@ func relayoutBuildEscalatingWith(
 
 		var sizing *relayoutTarget
 		if err == nil {
-			sizing, err = relayoutResizingTarget(prev, target, eng, newBox)
+			if sizing, err = relayoutResizingTarget(prev, target, eng, newBox); err != nil {
+				discardRelayoutEngine(eng)
+
+				return nil, err
+			}
 		}
 
 		if err == nil && sizing == nil {

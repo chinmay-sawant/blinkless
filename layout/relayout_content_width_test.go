@@ -28,6 +28,7 @@ func TestRelayoutTextResizesItsContainer(t *testing.T) {
 		"absolute":        {`<div style="position:relative;height:60px"><div style="position:absolute;right:0">`, `</div></div>`},
 		"fit content":     {`<div style="width:fit-content;border:1px solid red">`, `</div>`},
 		"nested rows":     {`<div class="f"><div class="f">`, `<i>k</i></div><b>side</b></div>`},
+		"minimum width":   {`<div>a <span style="display:inline-block;min-width:10em;padding:3px">`, `</span> b</div>`},
 		"table cell":      {`<table><tr><td>`, `</td><td>x</td></tr></table>`},
 	}
 	texts := []string{

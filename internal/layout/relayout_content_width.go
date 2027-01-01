@@ -81,7 +81,7 @@ func relayoutResizingTarget(
 			break
 		}
 
-		if contentSizedWidth(style, relayoutOwnStyle(prev, eng, target.box.node, chain[index-1].node), extent.spills) {
+		if !atMinimumWidth(eng, chain[index], style, extent.spills) && contentSizedWidth(style, relayoutOwnStyle(prev, eng, target.box.node, chain[index-1].node), extent.spills) {
 			sized = index
 		}
 	}
@@ -213,6 +213,22 @@ func contentEdges(ops []*Op, boxNode *box) (float64, bool) {
 // fixedWidth reports whether style has a width that no content changes.
 func fixedWidth(style *ResolvedStyle) bool {
 	return style.Width >= 0 && !isIntrinsicWidth(style.Width)
+}
+
+// atMinimumWidth reports whether a box is as narrow as its min-width, which its
+// content then does not change until it is wider than the box. Text controls are
+// such boxes.
+func atMinimumWidth(eng *engine, boxNode *box, style *ResolvedStyle, spills bool) bool {
+	floor := eng.scalePt(style.geometry().MinWidth)
+	if spills || floor <= 0 {
+		return false
+	}
+
+	if style.geometry().BoxSizing != borderBox {
+		floor += style.horizontalChrome(eng)
+	}
+
+	return relayoutNear(boxNode.w, floor)
 }
 
 // contentSizedWidth reports whether the content of a box decides its width.
