@@ -694,7 +694,7 @@ func sumReuseOps(ops []Op) uint64 {
 		op := &ops[idx]
 		sum = blockFPMixUint(sum, op.ID^uint64(op.Kind)<<56^uint64(len(op.Text)))
 
-		for _, value := range [...]float64{op.X, op.Y, op.W, op.H, op.R, op.G, op.B, op.Alpha, op.Size} {
+		for _, value := range [...]float64{op.X, op.Y, op.W, op.H, op.R, op.G, op.B, op.Alpha, op.Size, op.Width, op.Radius, op.RadiusY} {
 			sum = blockFPMixUint(sum, math.Float64bits(value))
 		}
 

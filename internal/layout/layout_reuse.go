@@ -77,6 +77,15 @@ func (r *Result) ReuseCounts() ReuseCounts {
 	return r.reuse.counts
 }
 
+// DropReuse forgets what a later layout could copy from r. An element patch
+// calls it: the records describe the boxes and the styles of the layout, and
+// comparing operations would miss a patch that kept their IDs and places.
+func (r *Result) DropReuse() {
+	if r != nil {
+		r.reuse = nil
+	}
+}
+
 // reuseOptions are the options a kept subtree depends on. Sheets and State are
 // absent because the cascade is their only reader for a plain element, and
 // Images because plain elements load none.

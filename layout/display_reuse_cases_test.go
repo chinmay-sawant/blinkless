@@ -43,6 +43,16 @@ var reuseCases = []reuseCase{
 			`<a>a<div class="rem">t<div>i</div><ul>1<li><br>g</li></ul>b<hr></div></a><table><tr class="gcur"><th>i</th></tr></table>`},
 	},
 	{
+		name: "class patch the template takes back", css: ".rad{border-radius:8px;background:#def} .ib{display:inline-block;padding:2px 5px;background:#dfd}",
+		frames:  []string{`<b id="b" class="ib"></b>`, `<b id="b" class="ib"></b>`},
+		patches: []reusePatch{{id: "b", attr: "class", value: "ib rad"}},
+	},
+	{
+		name:    "text patch of the same width the template takes back",
+		frames:  []string{`<p id="p">12:31</p><p>x</p>`, `<p id="p">12:31</p><p>x</p>`},
+		patches: []reusePatch{{id: "p", value: "13:21"}},
+	},
+	{
 		name: "underline of an item built left of the page", width: 384,
 		css: ".flr{float:right;width:40px;height:30px;background:#ccc} .flexr{display:flex;flex-direction:row-reverse}",
 		frames: []string{`<a class="flr flexr" href="#top">incomprehensibilities<b>1</b></a>`,

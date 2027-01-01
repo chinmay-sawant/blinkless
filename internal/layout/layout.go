@@ -331,7 +331,7 @@ func cloneResult(res *Result, shareStyles bool) *Result {
 	}
 
 	clone := *res
-	clone.refs = 0
+	clone.refs, clone.reuse = 0, nil
 	clone.Ops = cloneOpsWithOptions(res.Ops, shareStyles)
 	clone.ownsOps = clone.Ops != nil
 	if shareStyles && res.styles != nil {
