@@ -121,10 +121,10 @@ func (s *reuseState) compare() {
 		s.class[idx] = reuseSame
 	}
 
-	var last struct {
-		old, now *ResolvedStyle
-		class    reuseClass
-	}
+	// Equal styles share one value, so a page has few distinct pairs.
+	type stylePair struct{ old, now *ResolvedStyle }
+
+	known := make(map[stylePair]reuseClass)
 
 	// Children come after their parent, so one backward pass folds every
 	// subtree into its root.
@@ -136,12 +136,15 @@ func (s *reuseState) compare() {
 			s.class[idx] = reuseNone
 		case node.style != nil && s.class[idx] != reuseNone:
 			old := &s.prev.nodes[from]
-			if last.old != old.style || last.now != node.style {
-				last.old, last.now = old.style, node.style
-				last.class = compareReuseStyle(old.style, node.style)
+			pair := stylePair{old: old.style, now: node.style}
+
+			class, ok := known[pair]
+			if !ok {
+				class = compareReuseStyle(old.style, node.style)
+				known[pair] = class
 			}
 
-			s.class[idx] = min(s.class[idx], last.class)
+			s.class[idx] = min(s.class[idx], class)
 		}
 
 		if node.parent >= 0 {

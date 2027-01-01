@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -62,12 +63,26 @@ type WalkPlacedOptions struct {
 	IncludeText bool
 	// LayoutScale is the placement scale, defaulting to one.
 	LayoutScale float64
+	// declared keeps the values of the styles one walk has read.
+	declared map[*declaredStyle]map[string]string
+}
+
+// declaredOf returns the declared values of sty in a map of their own. Reading
+// them looks at every stored property, and many boxes share one style.
+func (opts WalkPlacedOptions) declaredOf(sty *ResolvedStyle) map[string]string {
+	values, ok := opts.declared[sty.Declared]
+	if !ok {
+		values = declaredValues(sty)
+		opts.declared[sty.Declared] = values
+	}
+
+	return maps.Clone(values)
 }
 
 // WalkPlaced walks laid-out element boxes in document order, invoking fn for each element.
 // A nil result does nothing.
 func WalkPlaced(res *Result, fn func(elem *PlacedElement)) {
-	WalkPlacedWithOptions(res, WalkPlacedOptions{IncludeText: true, LayoutScale: 0}, fn)
+	WalkPlacedWithOptions(res, WalkPlacedOptions{IncludeText: true, LayoutScale: 0, declared: nil}, fn)
 }
 
 // WalkPlacedWithOptions walks like WalkPlaced, computing only what opts
@@ -84,6 +99,8 @@ func WalkPlacedWithOptions(res *Result, opts WalkPlacedOptions, fn func(elem *Pl
 	}
 
 	allIDs := make([]uint64, 0, capIDs)
+
+	opts.declared = make(map[*declaredStyle]map[string]string)
 
 	var item PlacedElement
 
@@ -365,7 +382,7 @@ func fillPlacedElement(
 	fillPlacedMeta(item, boxNode, sty, elementID, scroll, scroller)
 
 	if sty.Declared != nil {
-		item.Declared = declaredValues(sty)
+		item.Declared = opts.declaredOf(sty)
 	}
 
 	if opts.IncludeText {
@@ -773,6 +790,7 @@ func walkPatchedSubtreeBoxes(
 	var oldText, newText string
 	rootTextChanged := false
 
+	opts.declared = make(map[*declaredStyle]map[string]string)
 	endIdx := walkPlacedFunc(
 		patch.box, res.Ops, parentIdx, parentAccum, viewport,
 		func(elem *PlacedElement) {

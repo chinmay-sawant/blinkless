@@ -2,6 +2,7 @@ package layout
 
 import (
 	"context"
+	"slices"
 
 	pdf "github.com/chinmay-sawant/blinkless/internal/fonts"
 	"github.com/chinmay-sawant/blinkless/internal/html"
@@ -191,6 +192,12 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 	}
 
 	state.prev, state.prevOps = prev.reuse, request.ops
+
+	// The page is about as large as before. Growing step by step would copy
+	// both lists several times.
+	e.ops = slices.Grow(e.ops, len(request.ops)+len(request.ops)/8)
+	state.recs = make([]boxReuse, 0, len(prev.reuse.recs)+len(prev.reuse.recs)/8)
+
 	state.compare()
 }
 
