@@ -307,16 +307,24 @@ func (s *reuseState) moveBuilds(moveX, moveY float64) {
 
 	for at := 1; at < len(s.boxes); at++ {
 		item := &s.boxes[at]
-		if parent := &s.boxes[item.parent]; !isAtomicInline(item.style, parent.style) {
+		if parent := &s.boxes[item.parent]; !s.builtInLine(item, parent) {
 			item.moveX, item.moveY = parent.moveX, parent.moveY
 		}
 	}
 }
 
-func isAtomicInline(style, parent *ResolvedStyle) bool {
-	switch style.Display {
+// builtInLine reports a box that inline layout builds at the origin and then
+// puts on its line: an atomic inline, or a block inside an inline element, which
+// has no box itself.
+func (s *reuseState) builtInLine(item, parent *reuseBox) bool {
+	// Table rows have no box either, but their cells are placed by the table.
+	if item.old.kind != boxKindCell && s.nodes[s.boxBase+item.node].parent != s.boxBase+parent.node {
+		return true
+	}
+
+	switch item.style.Display {
 	case cssDisplayInlineBlock, displayInlineFlex, displayInlineGrid:
-		return !isFlexOrGridDisplay(parent.Display)
+		return !isFlexOrGridDisplay(parent.style.Display)
 	default:
 		return false
 	}

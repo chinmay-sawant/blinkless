@@ -37,6 +37,10 @@ var reuseCases = []reuseCase{
 			`<div class="shad">a</div><div class="cpath stick"></div>`},
 	},
 	{
+		name:   "block inside an inline element",
+		frames: []string{`<section><a><div>4</div></a></section>`, `x<section><a><div>4</div></a></section>`},
+	},
+	{
 		name: "gradient row at a rounded height", width: 724,
 		css: ".rem{font-size:.8rem} .gcur{background:linear-gradient(currentColor,#fff);min-height:9px}",
 		frames: []string{`<a>a<div class="rem">t<div>i</div>b<hr></div></a><table><tr class="gcur"><th>i</th></tr></table>`,
