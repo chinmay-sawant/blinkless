@@ -30,7 +30,7 @@ func TestShareCellSideBorders(t *testing.T) {
 	edges := colEdges{grid: collapsedGrid{nRows: 1, nCols: 2, vEdges: make([]collapsedEdge, 3)}}
 
 	for i := range edges.grid.vEdges {
-		edges.grid.vEdges[i] = collapsedEdge{has: true, side: border{Width: 8, Style: "solid"}}
+		edges.grid.vEdges[i] = collapsedEdge{side: &border{Width: 8, Style: "solid"}}
 	}
 
 	eng := &engine{}

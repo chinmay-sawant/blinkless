@@ -57,7 +57,7 @@ func (r rowEdges) width(row, from, to int) float64 {
 	widest := 0.0
 
 	for col := max(from, 0); col < min(to, r.grid.nCols); col++ {
-		if edge := r.grid.hEdges[row*r.grid.nCols+col]; edge.has && borderVisible(edge.side) {
+		if edge := r.grid.hEdges[row*r.grid.nCols+col]; edge.side != nil && borderVisible(*edge.side) {
 			widest = max(widest, edge.side.Width)
 		}
 	}

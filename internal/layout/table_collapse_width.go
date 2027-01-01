@@ -46,7 +46,7 @@ func (c colEdges) width(col, from, to int) float64 {
 	widest := 0.0
 
 	for row := max(from, 0); row < min(to, c.grid.nRows); row++ {
-		if edge := c.grid.vEdges[row*(c.grid.nCols+1)+col]; edge.has && borderVisible(edge.side) {
+		if edge := c.grid.vEdges[row*(c.grid.nCols+1)+col]; edge.side != nil && borderVisible(*edge.side) {
 			widest = max(widest, edge.side.Width)
 		}
 	}
