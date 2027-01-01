@@ -159,7 +159,7 @@ type Options struct {
 	// default, while in-package tests prove cached and uncached measurements
 	// agree.
 	blockMemoBypass bool
-	// reuse is set by LayoutReusing and taken by the engine (layout_reuse.go).
+	// reuse is set by WithPrevious and taken by the engine (layout_reuse.go).
 	reuse *reuseRequest
 	// testCfg carries the test-only switches in test_config.go. Unexported so
 	// external callers keep the defaults; public tests pass a config through
@@ -260,7 +260,7 @@ type Result struct {
 	boxesShared    bool
 	anchorsKnown   bool
 	hasAnchors     bool
-	reuse          *reuseState // what LayoutReusing can copy from this result
+	reuse          *reuseState // what WithPrevious can copy from this result
 
 	// Pages maps page index → indices into Ops of the ops painted on that
 	// page. Filled by Paint using its pagination semantics (an op goes to

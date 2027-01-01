@@ -149,7 +149,7 @@ func (p *reusePlayer) patch(patches []reusePatch) {
 			continue
 		}
 
-		next := p.prev
+		var next *Display
 
 		switch patch.kind {
 		case 0, 1:

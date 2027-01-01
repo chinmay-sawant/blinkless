@@ -37,8 +37,8 @@ func layoutDisplay(ctx context.Context, root *html.Node, opts ilayout.Options, o
 	}
 
 	if prev := options.Previous; prev != nil {
-		return ilayout.LayoutReusing(ctx, root, opts, prev.result, prev.Ops)
+		return ilayout.WithPrevious(ctx, root, opts, prev.result, prev.Ops)
 	}
 
-	return ilayout.LayoutReusing(ctx, root, opts, nil, nil)
+	return ilayout.WithPrevious(ctx, root, opts, nil, nil)
 }

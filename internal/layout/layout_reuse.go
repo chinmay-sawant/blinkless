@@ -58,11 +58,11 @@ type reuseRequest struct {
 	ops  []Op
 }
 
-// LayoutReusing is LayoutContext for a host that lays out successive versions
+// WithPrevious is LayoutContext for a host that lays out successive versions
 // of one page. prev is the result of the previous call, or nil, and ops are its
 // operations as the host holds them now: operations the host edited in place
 // disable the reuse. prev is only read, and the result never refers to it.
-func LayoutReusing(ctx context.Context, root *html.Node, opts Options, prev *Result, ops []Op) (*Result, error) {
+func WithPrevious(ctx context.Context, root *html.Node, opts Options, prev *Result, ops []Op) (*Result, error) {
 	opts.reuse = &reuseRequest{prev: prev, ops: ops}
 
 	return LayoutContext(ctx, root, opts)

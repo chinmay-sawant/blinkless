@@ -194,9 +194,9 @@ func newReuseRig(t *testing.T, cssText string) *reuseRig {
 func (r *reuseRig) frame(name, body string) ReuseCounts {
 	r.t.Helper()
 
-	got, err := LayoutReusing(r.t.Context(), mustParse(r.t, body), r.opts, r.prev, prevOpsOf(r.prev))
+	got, err := WithPrevious(r.t.Context(), mustParse(r.t, body), r.opts, r.prev, prevOpsOf(r.prev))
 	if err != nil {
-		r.t.Fatalf("%s: LayoutReusing: %v", name, err)
+		r.t.Fatalf("%s: WithPrevious: %v", name, err)
 	}
 
 	want, err := Layout(mustParse(r.t, body), r.opts)
@@ -805,12 +805,12 @@ func TestReuseKeepsPreviousResult(t *testing.T) {
 	light := reuseTheme(false, `<div class="list">`+reuseCards(1, 2, 3)+`</div><table><tr><td>a</td><td>b</td></tr></table>`)
 	dark := reuseTheme(true, `<p>moves</p><div class="list">`+reuseCards(2, 3)+`</div><table><tr><td>a</td><td>b</td></tr></table>`)
 
-	first, err := LayoutReusing(t.Context(), mustParse(t, light), opts, nil, nil)
+	first, err := WithPrevious(t.Context(), mustParse(t, light), opts, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err = LayoutReusing(t.Context(), mustParse(t, dark), opts, first, first.Ops); err != nil {
+	if _, err = WithPrevious(t.Context(), mustParse(t, dark), opts, first, first.Ops); err != nil {
 		t.Fatal(err)
 	}
 

@@ -13,7 +13,7 @@ internal/layout/flex.go	2286
 internal/layout/inline_paint.go	2209
 internal/layout/layout.go	2594
 internal/layout/layout_svg.go	2107
-internal/layout/relayout_subtree.go	3476
+internal/layout/relayout_subtree.go	3487
 internal/layout/style_intern_gen.go	2040
 internal/layout/style_properties.go	2001
 internal/layout/style_value_accept.go	2171

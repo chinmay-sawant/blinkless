@@ -20,7 +20,9 @@ const reuseDisplayCSS = `<style>*{box-sizing:border-box}body{margin:0;background
 .av{width:44px;height:44px;border-radius:22px;background:linear-gradient(135deg,#ff8a5b,#b05bff)}
 .tag{display:inline-block;padding:3px 9px;background:#e7ebf5}</style>`
 
-func reuseDisplayPage(dark bool, first, count int) string {
+func reuseDisplayPage(dark bool, first int) string {
+	const count = 8
+
 	var out strings.Builder
 
 	out.WriteString(`<html><head>` + reuseDisplayCSS + `</head><body><div class="`)
@@ -111,7 +113,7 @@ func sameDisplay(t *testing.T, name string, got, want *layout.Display) {
 func TestDisplayReusesPrevious(t *testing.T) {
 	t.Parallel()
 
-	prev := reuseDisplay(t, reuseDisplayPage(false, 0, 8), "", nil)
+	prev := reuseDisplay(t, reuseDisplayPage(false, 0), "", nil)
 	if prev.ReuseCounts() != (layout.ReuseCounts{}) {
 		t.Fatalf("the first display reused %+v", prev.ReuseCounts())
 	}
@@ -122,11 +124,11 @@ func TestDisplayReusesPrevious(t *testing.T) {
 		hover string
 		check func(layout.ReuseCounts) bool
 	}{
-		{"same page", reuseDisplayPage(false, 0, 8), "", func(c layout.ReuseCounts) bool { return c.Reused > 0 && c.Moved == 0 }},
-		{"streamed", reuseDisplayPage(false, 1, 8), "", func(c layout.ReuseCounts) bool { return c.Moved >= 6 }},
-		{"dark", reuseDisplayPage(true, 1, 8), "", func(c layout.ReuseCounts) bool { return c.Recolored >= 1 }},
-		{"dark and streamed with hover", reuseDisplayPage(true, 2, 8), "r4", func(c layout.ReuseCounts) bool { return c.Moved >= 6 }},
-		{"light", reuseDisplayPage(false, 2, 8), "r4", func(c layout.ReuseCounts) bool { return c.Recolored >= 1 }},
+		{"same page", reuseDisplayPage(false, 0), "", func(c layout.ReuseCounts) bool { return c.Reused > 0 && c.Moved == 0 }},
+		{"streamed", reuseDisplayPage(false, 1), "", func(c layout.ReuseCounts) bool { return c.Moved >= 6 }},
+		{"dark", reuseDisplayPage(true, 1), "", func(c layout.ReuseCounts) bool { return c.Recolored >= 1 }},
+		{"dark and streamed with hover", reuseDisplayPage(true, 2), "r4", func(c layout.ReuseCounts) bool { return c.Moved >= 6 }},
+		{"light", reuseDisplayPage(false, 2), "r4", func(c layout.ReuseCounts) bool { return c.Recolored >= 1 }},
 	}
 
 	for _, frame := range frames {
