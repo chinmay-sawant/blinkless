@@ -1336,8 +1336,11 @@ func relayoutSameBox(left, right *box) bool {
 // relayoutSamePlace reports whether a rebuilt subtree keeps the place of the
 // kept one. A table is rebuilt and spliced whole, so its columns and rows may
 // move inside an unmoved border box: nothing outside the table reads them.
+// The rebuild had only the kept width as its room, so a table that wants more or
+// less of it now has to be placed by its parent.
 func relayoutSamePlace(newBox, kept *box) bool {
-	if newBox == nil || kept == nil || (newBox.kind == boxKindTable) != (kept.kind == boxKindTable) {
+	if newBox == nil || kept == nil || (newBox.kind == boxKindTable) != (kept.kind == boxKindTable) ||
+		newBox.squeeze != kept.squeeze {
 		return false
 	}
 
@@ -1350,7 +1353,7 @@ func relayoutResizedError(newBox, kept *box) error {
 	if relayoutNear(newBox.w, kept.w) && relayoutNear(newBox.height, kept.height) &&
 		relayoutNear(newBox.x, kept.x) && relayoutNear(newBox.y, kept.y) {
 		return fmt.Errorf(
-			"%w: the border box stays, but its type or the margin that passes through its bottom edge changed",
+			"%w: the border box stays, but its type, the margin that passes through its bottom edge or the width it wants changed",
 			errSubtreeResized,
 		)
 	}

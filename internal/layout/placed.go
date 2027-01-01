@@ -17,6 +17,7 @@ type PlacedElement struct {
 	Action              string
 	Text                string
 	ParentIndex         int
+	RowID               string // see cellRowID
 	OperationIDs        []uint64
 	Animations          []AnimationRecord
 	Transitions         []TransitionRecord
@@ -356,6 +357,7 @@ func fillPlacedElement(
 		Tag:                 boxNode.node.Name,
 		Action:              boxNode.node.AttrExact("data-action"),
 		ParentIndex:         parentIndex,
+		RowID:               cellRowID(boxNode),
 		OperationIDs:        appendOperationIDs(ops, boxNode.opStart, boxNode.opEnd, allIDs),
 		Animations:          nil,
 		Transitions:         nil,
@@ -387,6 +389,27 @@ func fillPlacedElement(
 
 	if opts.IncludeText {
 		item.Text = textIdx.textOf(boxNode.node)
+	}
+}
+
+// cellRowID returns the id of the row that holds a table cell, or of the row
+// group when the row has none. Rows and row groups have no box, so a cell is
+// the only box that can name them.
+func cellRowID(boxNode *box) string {
+	row := boxNode.node.Parent
+	if boxNode.style.Display != displayTableCell || row == nil {
+		return ""
+	}
+
+	if id := row.AttrExact("id"); id != "" || row.Parent == nil {
+		return id
+	}
+
+	switch row.Parent.Name {
+	case htmlTbody, htmlThead, htmlTfoot:
+		return row.Parent.AttrExact("id")
+	default:
+		return ""
 	}
 }
 

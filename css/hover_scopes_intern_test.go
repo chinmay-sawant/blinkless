@@ -132,8 +132,8 @@ func TestHoverMemoSignatureSharedAcrossHoverIDs(t *testing.T) {
 	}
 	nextHit := hoverMemoMatch(entry, idx, node, tag, attrs, next, pseudo)
 
-	if got, want := memoLen(entry)-base, ids+1; got != want {
-		t.Fatalf("memo grew by %d keys for %d hover ids, want %d", got, ids, want)
+	if got := memoLen(entry) - base; got != 1 {
+		t.Fatalf("memo grew by %d keys for %d hover ids, want 1", got, ids)
 	}
 	if got := entrySigPoolSize(entry); got != 1 {
 		t.Fatalf("entry retains %d canonical signatures for one node, want 1", got)
@@ -150,7 +150,7 @@ func TestHoverMemoSignatureSharedAcrossHoverIDs(t *testing.T) {
 		t.Fatalf("steady hover re-evaluated to %v, want %v", got, nextHit)
 	}
 
-	if got, want := memoLen(entry)-base, ids+1; got != want {
+	if got, want := memoLen(entry)-base, 1; got != want {
 		t.Fatalf("repeat evaluations grew memo to %d new keys, want %d (no growth)", got, want)
 	}
 }
@@ -239,7 +239,7 @@ func TestHoverMemoCapClearStaysBoundedAndCorrect(t *testing.T) {
 	inserted := 0
 	for i := range maxHoverMemoPerEntry + extra {
 		old := styled.state
-		old.Hover = "flood-" + strconv.Itoa(i)
+		old.Focus = "flood-" + strconv.Itoa(i)
 		hoverMemoMatch(entry, idx, node, tag, attrs, old, pseudo)
 		inserted++
 	}

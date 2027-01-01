@@ -59,16 +59,16 @@ type hoverListEntry struct {
 
 // hoverMemoKey identifies one element-local match outcome. sel is the index
 // in the cached selector list, tag and attrs are the element signature,
-// pseudo is the ::before/::after pass, and focus/hover/active is the match
-// state for that single evaluation.
+// pseudo is the ::before/::after pass, focus/active is the match state for
+// that single evaluation, and hovered is whether :hover matches the element.
 type hoverMemoKey struct {
-	sel    int
-	tag    string
-	attrs  string
-	pseudo string
-	focus  string
-	hover  string
-	active string
+	sel     int
+	tag     string
+	attrs   string
+	pseudo  string
+	focus   string
+	active  string
+	hovered bool
 }
 
 // HoverChangedScopes returns the IDs of subtrees containing elements whose
@@ -88,8 +88,7 @@ func (d *Document) HoverChangedScopes(previous string) ([]string, bool) {
 		return nil, true
 	}
 
-	old := d.state
-	old.Hover = previous
+	old := icss.NewMatchState(d.root, d.state.Focus, previous, d.state.Active)
 
 	entry := cachedHoverList(d.sheets)
 	if len(entry.selectors) == 0 {
@@ -211,12 +210,10 @@ func hoverMatchChangedCached(node *html.Node, entry *hoverListEntry, old, next i
 	return false
 }
 
-// hoverIsEndpoint reports whether node is the element whose hover state
-// changed between old and next.
+// hoverIsEndpoint reports whether the hover state of node differs between old
+// and next. An element that contains both hovered elements stays hovered.
 func hoverIsEndpoint(node *html.Node, old, next icss.MatchState) bool {
-	elementID := node.AttrExact("id")
-
-	return elementID != "" && (elementID == old.Hover || elementID == next.Hover)
+	return old.Hovered(node) != next.Hovered(node)
 }
 
 // hoverPseudoOf returns the selector's final pseudo-element, empty when it
@@ -248,13 +245,13 @@ func hoverMemoMatch(
 	entry *hoverListEntry, idx int, node *html.Node, tag, attrs string, state icss.MatchState, pseudo string,
 ) bool {
 	key := hoverMemoKey{
-		sel:    idx,
-		tag:    tag,
-		attrs:  attrs,
-		pseudo: pseudo,
-		focus:  state.Focus,
-		hover:  state.Hover,
-		active: state.Active,
+		sel:     idx,
+		tag:     tag,
+		attrs:   attrs,
+		pseudo:  pseudo,
+		focus:   state.Focus,
+		active:  state.Active,
+		hovered: state.Hovered(node),
 	}
 
 	entry.mu.RLock()

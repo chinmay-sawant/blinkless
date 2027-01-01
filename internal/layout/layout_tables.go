@@ -103,6 +103,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		gridHint = chrome
 	default:
 		e.autoTableWidths(cellData, colW, colMin, gridAvail-chrome)
+		tableBox.squeeze = tableSqueezeOf(colW, colMin, chrome, gridAvail)
 		if minTableW > 0 {
 			sumMax, _ := columnWidthSums(colW, colMin, chrome)
 			if sumMax < minTableW {
@@ -144,6 +145,28 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 	e.placeTableCaption(tableBox, capNode, side, captionW, gridW, posX, posY)
 
 	return tableBox
+}
+
+// tableSqueeze says how the room a parent gave limited an auto-width table.
+type tableSqueeze uint8
+
+const (
+	tableFits  tableSqueeze = iota // every column has its preferred width
+	tableTight                     // the table is as wide as the room
+	tableFloor                     // the columns are at their minimum and stick out
+)
+
+func tableSqueezeOf(colW, colMin []float64, chrome, availW float64) tableSqueeze {
+	sumMax, sumMin := columnWidthSums(colW, colMin, chrome)
+
+	switch {
+	case sumMax <= max(availW, sumMin)+relayoutEpsilon:
+		return tableFits
+	case sumMin < availW-relayoutEpsilon:
+		return tableTight
+	default:
+		return tableFloor
+	}
 }
 
 func (e *engine) layoutTableGrid(

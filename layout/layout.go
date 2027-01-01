@@ -21,6 +21,11 @@ type Box struct {
 	// ParentIndex is the index of this element's nearest element ancestor in
 	// Display.Boxes. A top-level element uses -1.
 	ParentIndex int
+	// RowID is the id of the table row that holds this cell, or of its row
+	// group when the row has none. It is empty on any other element. Rows and
+	// row groups have no box of their own, so a host finds them through their
+	// cells.
+	RowID string
 	// OperationIDs identifies paint operations emitted by this element's
 	// subtree. A host can use these IDs to capture the element without guessing
 	// ownership from overlapping rectangles.
@@ -357,6 +362,7 @@ func fillBoxFrom(dst *Box, item *ilayout.PlacedElement) {
 	dst.Action = item.Action
 	dst.Text = item.Text
 	dst.ParentIndex = item.ParentIndex
+	dst.RowID = item.RowID
 	dst.OperationIDs = item.OperationIDs
 
 	if len(item.Animations) > 0 {

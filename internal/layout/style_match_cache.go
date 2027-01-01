@@ -369,6 +369,9 @@ type matchCacheKey struct {
 	tag    string
 	attrs  string
 	pseudo string
+	// hovered is whether :hover matches, which an ancestor of the hovered
+	// element shares with it and not with the elements that look like it.
+	hovered bool
 }
 
 // matchCacheEntry is one cached signature: the pruned source-order candidates
@@ -388,7 +391,10 @@ type matchCacheEntry struct {
 // match ASCII case-insensitively) and namespace-qualified so foreign elements
 // never alias HTML ones.
 func (ctx *styleContext) matchSignature(node *html.Node, pseudoElem string) matchCacheKey {
-	return matchCacheKey{tag: ctx.matchTag(node), attrs: ctx.canonicalNodeAttrKey(node), pseudo: pseudoElem}
+	return matchCacheKey{
+		tag: ctx.matchTag(node), attrs: ctx.canonicalNodeAttrKey(node), pseudo: pseudoElem,
+		hovered: ctx.state.Hovered(node),
+	}
 }
 
 func (ctx *styleContext) canonicalClassAttrKey(value string) string {

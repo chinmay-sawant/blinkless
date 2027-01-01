@@ -1844,6 +1844,7 @@ type box struct {
 	// build itself reads. posSeqSet is false for a box pushZ has not numbered.
 	posSeqBase, posSeq int32
 	posSeqSet          bool
+	squeeze            tableSqueeze
 	clipCut            bool  // an overflow clip cut one of its ops (layout_reuse_clip.go)
 	reuseIdx           int32 // one more than the box's record (layout_reuse.go)
 	// opStart/opEnd bound the inclusive range of e.ops indices that this
