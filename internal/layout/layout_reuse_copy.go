@@ -224,6 +224,11 @@ func (s *reuseState) copiedStyle(used, old, now *ResolvedStyle) *ResolvedStyle {
 	kept.Color, kept.BGColor, kept.CustomProps = now.Color, now.BGColor, now.CustomProps
 	kept.backgroundGroup, kept.bordersGroup, kept.effectsGroup = now.backgroundGroup, now.bordersGroup, now.effectsGroup
 
+	// TextColorWins may differ where no text fill paints.
+	if used.inlineTextGroup == old.inlineTextGroup {
+		kept.inlineTextGroup = now.inlineTextGroup
+	}
+
 	if s.over == nil {
 		s.over = map[reuseOverrideKey]*ResolvedStyle{}
 	}
