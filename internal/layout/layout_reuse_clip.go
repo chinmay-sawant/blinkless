@@ -54,7 +54,7 @@ func (e *engine) clipBoxOp(boxNode *box, idx int, clip clipRect) {
 func (e *engine) clipCellOp(cell *box, idx int, clip clipRect) {
 	if e.reuse == nil {
 		clipPaintOp(&e.ops[idx], clip)
-	} else if clipOpCuts(&e.ops[idx], clip) {
+	} else if !e.reuse.isDeferred(e.ops[idx].ID) && clipOpCuts(&e.ops[idx], clip) {
 		cell.markClipCut([]int{idx})
 	}
 }
@@ -75,7 +75,9 @@ func (e *engine) clipBoxContent(boxNode *box, from int, clip clipRect) {
 	var cut []int
 
 	for idx := from; idx < len(e.ops); idx++ {
-		if clipOpCuts(&e.ops[idx], clip) {
+		// A copy holds the chrome of its boxes already. Layout adds that after
+		// this clip, and the walk over the finished tree clips it.
+		if !e.reuse.isDeferred(e.ops[idx].ID) && clipOpCuts(&e.ops[idx], clip) {
 			cut = append(cut, idx)
 		}
 	}
@@ -99,4 +101,28 @@ func (b *box) markClipCut(cut []int) {
 			child.markClipCut(cut)
 		}
 	}
+}
+
+const reuseWordBits = 64
+
+// markDeferred notes operations layout holds back until the tree is built.
+func (s *reuseState) markDeferred(ops []Op) {
+	if s == nil {
+		return
+	}
+
+	for idx := range ops {
+		word := ops[idx].ID / reuseWordBits
+		for uint64(len(s.deferred)) <= word {
+			s.deferred = append(s.deferred, 0)
+		}
+
+		s.deferred[word] |= 1 << (ops[idx].ID % reuseWordBits)
+	}
+}
+
+func (s *reuseState) isDeferred(id uint64) bool {
+	word := id / reuseWordBits
+
+	return word < uint64(len(s.deferred)) && s.deferred[word]&(1<<(id%reuseWordBits)) != 0
 }

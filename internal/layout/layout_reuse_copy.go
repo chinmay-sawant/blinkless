@@ -284,7 +284,13 @@ func (e *engine) copyReuseOps(kept []Op, idDelta uint64, deltaX, deltaY float64)
 
 	for idx := start; idx < len(e.ops); idx++ {
 		op := &e.ops[idx]
+		held := e.reuse.prev.isDeferred(op.ID)
 		op.ID += idDelta
+
+		if held {
+			e.reuse.markDeferred(e.ops[idx : idx+1])
+		}
+
 		op.ZIndex, op.ZIndexSet = clampInt32(e.zIndex), e.zIndexSet
 		op.Positioned, op.PositionedSeq = e.positioned, clampInt32(e.posSeq)
 

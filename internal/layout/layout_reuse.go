@@ -148,13 +148,16 @@ type boxReuse struct {
 // reuseState belongs to one layout. nodes, recs and the fingerprint stay with
 // its Result for the next layout; the rest is dropped when the layout ends.
 type reuseState struct {
-	opts   reuseOptions
-	nodes  []reuseNode
-	recs   []boxReuse
-	cells  []cellReuse
-	opSum  uint64
-	opLen  int
-	counts ReuseCounts
+	opts  reuseOptions
+	nodes []reuseNode
+	recs  []boxReuse
+	cells []cellReuse
+	// deferred has a bit per operation ID, set for the chrome layout holds back
+	// until the whole tree is built. An early overflow clip does not reach it.
+	deferred []uint64
+	opSum    uint64
+	opLen    int
+	counts   ReuseCounts
 
 	prev    *reuseState
 	prevOps []Op

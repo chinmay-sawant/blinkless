@@ -749,6 +749,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 
 	if !chromeMustSpliceImmediately(sty) {
 		saved := e.packDeferredChrome(chrome)
+		e.reuse.markDeferred(saved)
 		e.deferredChrome = append(e.deferredChrome, chromeEntry{at: insertAt, ops: saved, b: boxNode})
 		if boxNode != nil {
 			if boxNode.deferredChrome == nil {

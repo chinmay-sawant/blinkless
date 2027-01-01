@@ -75,6 +75,11 @@ var reuseCases = []reuseCase{
 			`<div class="dark"><div class="fix">t</div><section class="bcur"></section></div>`},
 	},
 	{
+		name: "empty box in nested scroll boxes", css: ".scr{overflow:auto;height:60px} .contain{contain:content} .bg{background:#eef}", width: 363,
+		frames: []string{`<div class="scr"><div class="contain"><div class="bg"></div></div></div>`,
+			`<div class="scr"><div class="contain"><div class="bg"></div></div></div>`},
+	},
+	{
 		name: "grid item stretched by a new neighbor", css: ".bg{background:#eef} .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}",
 		frames: []string{`<div class="grid"><div class="bg"></div></div>`, `<div class="grid">a<div class="bg"></div></div>`},
 	},
