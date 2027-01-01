@@ -60,9 +60,8 @@ type StyleOverride struct {
 // only a re-place of the containing block reflows them. The target must be a
 // block or table box that is not the document root and whose own border box keeps its
 // geometry; when it does not, the pass returns ErrOverrideReflow so the host
-// can fall back to a full layout. A float, a sticky box, or an
-// anchored box inside the target is refused for the same reasons
-// RelayoutSubtree refuses them.
+// can fall back to a full layout. A float or an anchored box inside the target
+// is refused for the same reasons RelayoutSubtree refuses them.
 //
 // prev must carry the retained layout state. An empty override list delegates
 // to RelayoutSubtree, so the call is the ordinary element patch.

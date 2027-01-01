@@ -32,8 +32,11 @@ func relayoutEnterAncestorPaint(eng *engine, target *relayoutTarget) bool {
 			}
 		}
 
-		eng.enterStackingContext(style, initiatesBlendGroup(style), true)
-		eng.stampPushZ(style, true)
+		// z-index applies where pushZ applies it: on a positioned box or a flex
+		// or grid item.
+		zApplies := style.Position != "" && style.Position != positionStatic || eng.parentIsFlexOrGrid(ancestor.node)
+		eng.enterStackingContext(style, initiatesBlendGroup(style), zApplies)
+		eng.stampPushZ(style, zApplies)
 
 		if style.Position == positionFixed && !containingBlock {
 			viewportFixed = true

@@ -315,9 +315,11 @@ func checkRelayoutAncestors(target *relayoutTarget) error {
 }
 
 // checkRelayoutSubtree rejects a subtree that leaves the normal flow, floats,
-// sticks, anchors, or feeds a named flow. Each of those places the box from
-// state the kept result does not carry. An out-of-flow box is the exception
-// when its containing block is inside the subtree or is the known viewport.
+// anchors, or feeds a named flow. Each of those places the box from state the
+// kept result does not carry. An out-of-flow box is the exception when its
+// containing block is inside the subtree or is the known viewport. A sticky box
+// is placed in flow, and the host moves it, so only its number needs keeping
+// (see relayoutKeepStickyIDs).
 func checkRelayoutSubtree(root *box, rootNode *html.Node, styles map[*html.Node]*ResolvedStyle) error {
 	var walk func(boxNode *box) error
 
@@ -453,8 +455,6 @@ func relayoutSubtreeReason(style *ResolvedStyle) string {
 		return "the subtree holds a float"
 	case style.Position == positionAbsolute || style.Position == positionFixed:
 		return relayoutOutOfFlowReason
-	case style.Position == positionSticky:
-		return "the subtree holds a sticky box"
 	case len(style.positioning().AnchorNames) > 0 || style.positioning().PositionAnchor != "":
 		return "the subtree holds an anchored element"
 	case style.fragmentation().FlowInto != "" || style.fragmentation().FlowFrom != "":
@@ -991,8 +991,9 @@ func relayoutBuild(
 		eng.markOpsFixed(0, len(eng.ops)-1)
 	}
 
+	relayoutKeepStickyIDs(eng, prev, target, newBox)
 	relayoutApplyDocumentColor(eng, prev, node)
-	relayoutApplyAncestorClip(eng, target)
+	relayoutApplyAncestorClip(eng, target, newBox)
 
 	if eng.needsXformStamp {
 		propagatePerspective(newBox)
@@ -1353,7 +1354,7 @@ func relayoutNear(left, right float64) bool {
 // paint-order key to stay the same. A false result only sends the splice down
 // the allocating path, which is always correct.
 func relayoutPaintOnlyWindow(
-	prev *Result, target *relayoutTarget, newBox *box, start, oldCount int, newOps []Op,
+	prev *Result, target *relayoutTarget, newBox *box, start, oldCount int, newOps []Op, scale float64,
 ) bool {
 	if len(newOps) != oldCount {
 		return false
@@ -1368,6 +1369,11 @@ func relayoutPaintOnlyWindow(
 	}
 
 	if !sameDescendantText(target.box, newBox) {
+		return false
+	}
+
+	scroll := stickyScrollAbove(target, scale)
+	if !sameStickyConstraints(target.box, newBox, scroll, scroll) {
 		return false
 	}
 
@@ -1630,7 +1636,7 @@ func relayoutApplyDocumentColor(eng *engine, prev *Result, node *html.Node) {
 // relayoutApplyAncestorClip clips the new operations to the padding box of
 // the ancestors that clip paint. The fresh engine knows the clips inside the
 // subtree; the clips above it live in the kept result.
-func relayoutApplyAncestorClip(eng *engine, target *relayoutTarget) {
+func relayoutApplyAncestorClip(eng *engine, target *relayoutTarget, newBox *box) {
 	var clip *clipRect
 
 	for _, ancestor := range target.ancestors {
@@ -1638,11 +1644,32 @@ func relayoutApplyAncestorClip(eng *engine, target *relayoutTarget) {
 		clip = next
 	}
 
-	if clip == nil || clip.empty() || len(eng.ops) == 0 {
+	if clip == nil {
+		return
+	}
+
+	recordAncestorClip(newBox, clip)
+
+	if clip.empty() || len(eng.ops) == 0 {
 		return
 	}
 
 	clipOpsRange(eng.ops, 0, len(eng.ops)-1, *clip)
+}
+
+// recordAncestorClip narrows the clip every box of a standalone build reports
+// by the clip of the boxes above it.
+func recordAncestorClip(boxNode *box, clip *clipRect) {
+	own := *clip
+	if boxNode.overflowClip != nil {
+		own = intersectClip(*clip, *boxNode.overflowClip)
+	}
+
+	boxNode.overflowClip = &own
+
+	for _, child := range boxNode.children {
+		recordAncestorClip(child, clip)
+	}
 }
 
 // relayoutWindow returns the operation range the element's box owned and the
@@ -3052,7 +3079,7 @@ func relayoutSpliceOne(
 	// A geometry- and pagination-neutral patch overwrites its operation
 	// window in place: the box list, the ranges, the owners, and the order all
 	// stay put, so the host can build the display by reusing the previous one.
-	if relayoutPaintOnlyWindow(prev, target, newBox, start, oldCount, eng.ops) {
+	if relayoutPaintOnlyWindow(prev, target, newBox, start, oldCount, eng.ops, eng.scale) {
 		commitPaintOnlyWindow(prev, thread, target, newBox, styles, start, oldCount, eng.ops, oldDamage, hasOld, out)
 		if out.PaintOnly && foundBox && newBox != nil && newBox.node == node {
 			state.paintTargets = append(state.paintTargets, batchPaintTarget{
