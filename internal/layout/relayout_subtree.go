@@ -967,7 +967,11 @@ func relayoutBuild(
 	}
 
 	availW, posX, posY := relayoutOrigin(eng, target, opts)
-	viewportFixed := relayoutEnterAncestorPaint(eng, target)
+
+	viewportFixed, err := relayoutEnterAncestorPaint(eng, prev, target)
+	if err != nil {
+		return nil, err
+	}
 
 	overridden, moved := eng.relayoutTopMargins(prev, node)
 	if moved {
