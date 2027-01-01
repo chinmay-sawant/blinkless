@@ -211,6 +211,17 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 	}
 
 	state := &reuseState{opts: opts, at: -1}
+
+	// While a window is being resized, the next layout has another size again and
+	// could copy nothing, so this one only remembers its own size.
+	if prev := request.prev; prev != nil && prev.reuse != nil &&
+		(prev.reuse.opts.width != opts.width || prev.reuse.opts.height != opts.height) {
+		state.opLen = -1
+		e.reuseResized = state
+
+		return
+	}
+
 	state.collect(e, root)
 	e.reuse = state
 
@@ -234,6 +245,8 @@ func (e *engine) startReuse(root *html.Node, request *reuseRequest) {
 func (e *engine) finishReuse(res *Result) {
 	state := e.reuse
 	if state == nil {
+		res.reuse, e.reuseResized = e.reuseResized, nil
+
 		return
 	}
 

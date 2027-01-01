@@ -827,3 +827,32 @@ func TestReuseKeepsPreviousResult(t *testing.T) {
 		t.Fatal(diff)
 	}
 }
+
+// A layout in another size copies nothing and records nothing. The next one in
+// that size records, and the one after it copies.
+func TestReuseAfterResize(t *testing.T) {
+	t.Parallel()
+
+	page := `<html><body><div><p>one</p><p>two</p></div><div><p>three</p></div></body></html>`
+
+	var prev *Result
+
+	for step, want := range []struct {
+		width  float64
+		copied bool
+	}{{400, false}, {400, true}, {300, false}, {200, false}, {200, false}, {200, true}} {
+		opts := relayoutOptionsForCSS(t, "")
+		opts.Width = want.width
+
+		next, err := WithPrevious(t.Context(), mustParse(t, page), opts, prev, prevOpsOf(prev))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := next.ReuseCounts().Reused > 0; got != want.copied {
+			t.Errorf("step %d at %g: copied %v, want %v", step, want.width, got, want.copied)
+		}
+
+		prev = next
+	}
+}

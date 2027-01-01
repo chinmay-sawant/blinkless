@@ -987,6 +987,8 @@ type engine struct {
 	chromeFloor int
 	nextOpID    uint64
 	reuse       *reuseState // layout_reuse.go; nil unless the host asked
+	// reuseResized is the state of a layout that only remembers its size.
+	reuseResized *reuseState
 	// faceByStyle caches faceFor results for this Layout run (family hash +
 	// weight/italic). Avoids repeating registry lookups on every measure call.
 	faceByStyle map[faceStyleKey]*pdf.Font
