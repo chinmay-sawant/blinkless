@@ -141,7 +141,7 @@ func (e *engine) buildTable(node *html.Node, style ResolvedStyle, availW, posX, 
 		}
 	}
 
-	e.layoutTableGrid(tableBox, style, rows, cellData, colW, spacingH, spacingV, nCols, gridX, tableY)
+	e.layoutTableGrid(tableBox, style, rows, cellData, sides.grid, colW, spacingH, spacingV, nCols, gridX, tableY)
 	e.placeTableCaption(tableBox, capNode, side, captionW, gridW, posX, posY)
 
 	return tableBox
@@ -171,11 +171,16 @@ func tableSqueezeOf(colW, colMin []float64, chrome, availW float64) tableSqueeze
 
 func (e *engine) layoutTableGrid(
 	tableBox *box, style ResolvedStyle, rows [][]*html.Node, cellData [][]*box,
-	colW []float64, spacingH, spacingV float64, nCols int, posX, tableY float64,
+	grid collapsedGrid, colW []float64, spacingH, spacingV float64, nCols int, posX, tableY float64,
 ) {
+	// A table can end in rows without cells, which cellData leaves out.
+	if grid.nRows != len(cellData) || grid.nCols != len(colW) {
+		grid = collapsedGrid{}
+	}
+
 	padL := e.scalePt(style.PaddingLeft) + e.scalePt(style.borders().BorderLeft.Width) + tableBox.borderShiftX
 	rowHeights, rowTops, curY := e.measureTableRows(
-		tableBox, rows, cellData, colW, spacingH, spacingV, nCols, posX, tableY, padL,
+		tableBox, rows, cellData, grid, colW, spacingH, spacingV, nCols, posX, tableY, padL,
 	)
 	if e.checkContext() {
 		return
@@ -188,7 +193,7 @@ func (e *engine) layoutTableGrid(
 
 	e.emitTableBackground(tableBox, &style, clipRect{x: posX, y: tableY, w: tableBox.w, h: tableHeight})
 
-	e.emitTableCells(tableBox, style, posX, tableY, tableHeight, padL, colW, rowTops, rowHeights, cellData)
+	e.emitTableCells(tableBox, style, posX, tableY, tableHeight, padL, colW, rowTops, rowHeights, cellData, grid)
 }
 
 func (e *engine) attachCaption(tableBox *box, capNode *html.Node, tableW, posX, posY float64) *box {
@@ -369,7 +374,7 @@ func (e *engine) tableVSpacing(style ResolvedStyle) float64 {
 // cells (pagination moves them together).
 func (e *engine) emitTableCells(
 	tableBox *box, sty ResolvedStyle, posX, posY, tableHeight, padL float64,
-	colW, rowTops, rowHeights []float64, cellData [][]*box,
+	colW, rowTops, rowHeights []float64, cellData [][]*box, grid collapsedGrid,
 ) {
 	collapse := sty.fragmentation().BorderCollapse == borderCollapseValue
 	// Separate borders: stroke the table box. Collapsed grids include the
@@ -387,7 +392,9 @@ func (e *engine) emitTableCells(
 		// row; precompute both once in O(cells) instead of scanning all cells
 		// per edge.
 		xList := gridColumnEdges(posX+padL, colW)
-		grid := buildCollapsedGrid(tableBox, len(rowHeights), len(xList)-1)
+		if grid.nRows == 0 {
+			grid = buildCollapsedGrid(tableBox, len(rowHeights), len(xList)-1)
+		}
 
 		poll := newCtxPoll(e.ctx)
 		for rowIdx, cells := range cellData {
@@ -804,7 +811,7 @@ func (e *engine) tableWidthHint(st ResolvedStyle, availW float64) float64 {
 // row heights: single-row cells first, then rowspan growth, then final tops
 // and cell heights. Returns rowHeights, rowTops and the content height.
 func (e *engine) measureTableRows(
-	tableBox *box, rows [][]*html.Node, cellData [][]*box, colW []float64,
+	tableBox *box, rows [][]*html.Node, cellData [][]*box, grid collapsedGrid, colW []float64,
 	spacingH, spacingV float64, nCols int, posX, posY, padL float64,
 ) ([]float64, []float64, float64) {
 	// Ink flags live on the cell boxes in cellData (recorded once at build
@@ -813,7 +820,7 @@ func (e *engine) measureTableRows(
 	nRows := len(cellData)
 	rowHeights := make([]float64, nRows)
 	rowTops := make([]float64, nRows)
-	edges := e.collapsedRowEdges(tableBox, cellData, nRows, len(colW))
+	edges := e.collapsedRowEdges(tableBox, cellData, grid, nRows, len(colW))
 	curY := e.scalePt(tableBox.style.PaddingTop) + e.scalePt(tableBox.style.borders().BorderTop.Width) + spacingV +
 		edges.outerTop
 	// Measure each cell at its final column width; row height from single-row
@@ -1223,81 +1230,91 @@ func mergeCollapsedEdge(edge *collapsedEdge, cand border) {
 // border and interior rowspan/colspan cover flag in one linear pass over the
 // table's cells.
 func buildCollapsedGrid(tableBox *box, nRows, nCols int) collapsedGrid {
+	grid := newCollapsedGrid(nRows, nCols)
+	if grid.nRows == 0 {
+		return grid
+	}
+
+	for _, cell := range tableBox.children {
+		if cell.kind == boxKindCell {
+			grid.addCell(cell.style, cell.row, cell.rowSpan, cell.col, cell.span)
+		}
+	}
+
+	return grid
+}
+
+func newCollapsedGrid(nRows, nCols int) collapsedGrid {
 	if nRows <= 0 || nCols <= 0 {
 		return collapsedGrid{}
 	}
 
-	grid := collapsedGrid{
+	return collapsedGrid{
 		nRows:  nRows,
 		nCols:  nCols,
 		hEdges: make([]collapsedEdge, (nRows+1)*nCols),
 		vEdges: make([]collapsedEdge, nRows*(nCols+1)),
 	}
+}
 
-	for _, cell := range tableBox.children {
-		if cell.kind != boxKindCell {
-			continue
+// addCell merges the borders of one cell into the edges around it.
+func (grid *collapsedGrid) addCell(style *ResolvedStyle, row, rowSpan, col, span int) {
+	borders := style.borders()
+	cStart := max(0, col)
+	cEnd := min(grid.nCols, col+span)
+
+	if row >= 0 && row <= grid.nRows && borderVisible(borders.BorderTop) {
+		base := row * grid.nCols
+		for c := cStart; c < cEnd; c++ {
+			mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderTop)
 		}
+	}
 
-		borders := cell.style.borders()
-		cStart := max(0, cell.col)
-		cEnd := min(nCols, cell.col+cell.span)
+	if endRow := row + rowSpan; endRow >= 0 && endRow <= grid.nRows && borderVisible(borders.BorderBottom) {
+		base := endRow * grid.nCols
+		for c := cStart; c < cEnd; c++ {
+			mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderBottom)
+		}
+	}
 
-		if cell.row >= 0 && cell.row <= nRows && borderVisible(borders.BorderTop) {
-			base := cell.row * nCols
+	if rowSpan > 1 && row >= 0 {
+		bEnd := min(grid.nRows, row+rowSpan)
+		for b := max(1, row+1); b < bEnd; b++ {
+			base := b * grid.nCols
 			for c := cStart; c < cEnd; c++ {
-				mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderTop)
-			}
-		}
-
-		if endRow := cell.row + cell.rowSpan; endRow >= 0 && endRow <= nRows && borderVisible(borders.BorderBottom) {
-			base := endRow * nCols
-			for c := cStart; c < cEnd; c++ {
-				mergeCollapsedEdge(&grid.hEdges[base+c], borders.BorderBottom)
-			}
-		}
-
-		if cell.rowSpan > 1 && cell.row >= 0 {
-			bEnd := min(nRows, cell.row+cell.rowSpan)
-			for b := max(1, cell.row+1); b < bEnd; b++ {
-				base := b * nCols
-				for c := cStart; c < cEnd; c++ {
-					grid.hEdges[base+c].covered = true
-				}
-			}
-		}
-
-		rStart := max(0, cell.row)
-		rEnd := min(nRows, cell.row+cell.rowSpan)
-
-		if cell.col >= 0 && cell.col <= nCols && borderVisible(borders.BorderLeft) {
-			for r := rStart; r < rEnd; r++ {
-				mergeCollapsedEdge(&grid.vEdges[r*(nCols+1)+cell.col], borders.BorderLeft)
-			}
-		}
-
-		if endCol := cell.col + cell.span; endCol >= 0 && endCol <= nCols && borderVisible(borders.BorderRight) {
-			for r := rStart; r < rEnd; r++ {
-				mergeCollapsedEdge(&grid.vEdges[r*(nCols+1)+endCol], borders.BorderRight)
-			}
-		}
-
-		if cell.span > 1 && cell.row >= 0 {
-			rs := max(1, cell.rowSpan)
-			rowEnd := min(nRows, cell.row+rs)
-			bStart := max(1, cell.col+1)
-			bEnd := min(nCols, cell.col+cell.span)
-
-			for r := cell.row; r < rowEnd; r++ {
-				base := r * (nCols + 1)
-				for b := bStart; b < bEnd; b++ {
-					grid.vEdges[base+b].covered = true
-				}
+				grid.hEdges[base+c].covered = true
 			}
 		}
 	}
 
-	return grid
+	rStart := max(0, row)
+	rEnd := min(grid.nRows, row+rowSpan)
+
+	if col >= 0 && col <= grid.nCols && borderVisible(borders.BorderLeft) {
+		for r := rStart; r < rEnd; r++ {
+			mergeCollapsedEdge(&grid.vEdges[r*(grid.nCols+1)+col], borders.BorderLeft)
+		}
+	}
+
+	if endCol := col + span; endCol >= 0 && endCol <= grid.nCols && borderVisible(borders.BorderRight) {
+		for r := rStart; r < rEnd; r++ {
+			mergeCollapsedEdge(&grid.vEdges[r*(grid.nCols+1)+endCol], borders.BorderRight)
+		}
+	}
+
+	if span > 1 && row >= 0 {
+		rs := max(1, rowSpan)
+		rowEnd := min(grid.nRows, row+rs)
+		bStart := max(1, col+1)
+		bEnd := min(grid.nCols, col+span)
+
+		for r := row; r < rowEnd; r++ {
+			base := r * (grid.nCols + 1)
+			for b := bStart; b < bEnd; b++ {
+				grid.vEdges[base+b].covered = true
+			}
+		}
+	}
 }
 
 // expandRowOpRange includes [start,end] paint ops in every cell of the row so
@@ -1377,10 +1394,10 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 // skipBorders is set for border-collapse tables whose grid is stroked once
 // by the parent table (avoids doubled/gapped per-cell edges).
 func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clipRect) {
-	sty := *cell.style
+	sty := cell.style
 	start := len(e.ops)
 
-	hideEmpty := isEmptyCellHidden(e, cell, sty)
+	hideEmpty := isEmptyCellHidden(e, cell, *sty)
 	hidden := sty.Visibility == overflowHidden || sty.Visibility == borderCollapseValue
 
 	if !hideEmpty && !hidden {
@@ -1388,11 +1405,11 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 	}
 
 	if !skipBorders && !hideEmpty && !hidden {
-		e.emitBorders(sty, cell.x, cell.y, cell.w, cell.height)
+		e.emitBorders(*sty, cell.x, cell.y, cell.w, cell.height)
 	}
 
 	contentStart := len(e.ops)
-	curX, contentW := e.contentBox(cell.x, cell.w, &sty)
+	curX, contentW := e.contentBox(cell.x, cell.w, sty)
 	curX, contentW = curX+cell.borderShiftX, contentW-cell.borderExtraX
 	curY := cell.y + e.scalePt(sty.PaddingTop) + e.scalePt(sty.borders().BorderTop.Width) + cell.borderShift
 	curY = cellVerticalAlignOffset(cell, curY)
@@ -1405,8 +1422,8 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 		e.imgMaxW = contentW
 	}
 
-	enclose := e.pushBFCFloats(sty, curX, contentW)
-	previousCB := e.setCellVerticalLimit(&sty)
+	enclose := e.pushBFCFloats(*sty, curX, contentW)
+	previousCB := e.setCellVerticalLimit(sty)
 	// A row that fits a page moves to the next page whole, so columns inside it
 	// must not also break at the page edges of the unpaginated canvas.
 	strip := e.inFlowStrip
@@ -1414,7 +1431,7 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 	if wholeRow {
 		e.inFlowStrip++
 	}
-	e.flowCell(cell, &sty, contentW, curX, curY, strip)
+	e.flowCell(cell, sty, contentW, curX, curY, strip)
 	if wholeRow {
 		e.inFlowStrip--
 	}

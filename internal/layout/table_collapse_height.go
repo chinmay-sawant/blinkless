@@ -15,22 +15,31 @@ type rowEdges struct {
 	outerTop, outerBottom float64
 }
 
-func (e *engine) collapsedRowEdges(tableBox *box, cellData [][]*box, nRows, nCols int) rowEdges {
+func (e *engine) collapsedRowEdges(tableBox *box, cellData [][]*box, grid collapsedGrid, nRows, nCols int) rowEdges {
 	if tableBox.style.fragmentation().BorderCollapse != borderCollapseValue {
 		return rowEdges{}
 	}
 
-	all := &box{}
-
 	for _, cells := range cellData {
 		for _, cell := range cells {
 			cell.rowSpan = max(cell.rowSpan, 1)
-			all.children = append(all.children, cell)
 			cell.kind = boxKindCell
 		}
 	}
 
-	edges := rowEdges{grid: buildCollapsedGrid(all, nRows, nCols)}
+	if grid.nRows == 0 {
+		grid = newCollapsedGrid(nRows, nCols)
+
+		for _, cells := range cellData {
+			for _, cell := range cells {
+				if grid.nRows > 0 {
+					grid.addCell(cell.style, cell.row, cell.rowSpan, cell.col, cell.span)
+				}
+			}
+		}
+	}
+
+	edges := rowEdges{grid: grid}
 	if edges.grid.nRows == 0 {
 		return edges
 	}
