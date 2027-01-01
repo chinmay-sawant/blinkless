@@ -25,6 +25,11 @@ var reuseCases = []reuseCase{
 		frames: []string{`<table id="t"><td><code id="c" class="iflex">two  spaces</code></td></table>`,
 			`<table><th><sub class="iflex">t</sub></th></table><table id="t"><td><code id="c" class="iflex">two  spaces</code></td></table>`},
 	},
+	{
+		name: "owner of an empty row",
+		frames: []string{`<h3 style="border:1px solid red"></h3><table><td></td></table>`,
+			`<h3 style="border:1px solid red"></h3><table><td></td></table>`},
+	},
 }
 
 func TestDisplayReuseCases(t *testing.T) {

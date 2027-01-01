@@ -1315,6 +1315,8 @@ func (e *engine) buildCell(node *html.Node, col, span int) *box {
 	cellBox := e.allocBox(node, cellStyle, boxKindCell, 0, 0)
 	cellBox.col = col
 	cellBox.span = span
+	// A cell of a row without height is never painted and owns no operations.
+	cellBox.opEnd = -1
 	cellBox.hasInk = nodeHasTableInk(node) || e.pseudoInk(node) || e.nodeHasSizedBox(node)
 	e.cellWidths(cellBox)
 
