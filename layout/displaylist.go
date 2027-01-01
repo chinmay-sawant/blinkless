@@ -593,6 +593,35 @@ func canvasPixels(pt float64) int {
 	return int(px)
 }
 
+// parallelOrderOps is the operation count from which a second goroutine sorts
+// the paint order. Below it the sort costs about as much as the handoff.
+const parallelOrderOps = 2048
+
+// placeAndOrder walks the boxes of res and derives the operation owners and
+// the paint order. The order needs the operations only, so a large page sorts
+// them while the walk runs.
+func placeAndOrder(res *ilayout.Result, zoom float64, skipBoxes bool) (boxes []Box, parents, owners, order []int) {
+	if res == nil || len(res.Ops) < parallelOrderOps {
+		boxes, parents = collectPlacedBoxes(res, zoom, skipBoxes)
+		owners, order = emitOwnersAndOrder(res, parents)
+
+		return boxes, parents, owners, order
+	}
+
+	var sorting sync.WaitGroup
+
+	sorting.Go(func() {
+		order = ilayout.PaintOrderBuf(res.Ops, rentIntSlice(len(res.Ops)))
+	})
+
+	boxes, parents = collectPlacedBoxes(res, zoom, skipBoxes)
+	owners = ilayout.OperationOwnersFromParentsBuf(res, parents, rentIntSlice(len(res.Ops)))
+
+	sorting.Wait()
+
+	return boxes, parents, owners, order
+}
+
 // newDisplay builds the public display list from a placement.
 //
 // The retained layout state is opt-in. Without it the placement is dropped
@@ -608,8 +637,7 @@ func newDisplay(
 	retain bool,
 	skipBoxes bool,
 ) *Display {
-	boxes, parents := collectPlacedBoxes(res, zoom, skipBoxes)
-	owners, order := emitOwnersAndOrder(res, parents)
+	boxes, parents, owners, order := placeAndOrder(res, zoom, skipBoxes)
 
 	if parents != nil {
 		releaseIntSlice(parents)
