@@ -74,11 +74,27 @@ func relayoutBuildEscalatingWith(
 
 		//nolint:contextcheck // the engine keeps the context and reads it at its recursion boundaries
 		newBox, err := relayoutBuild(eng, prev, target, target.box.node, opts)
+
+		var sizing *relayoutTarget
 		if err == nil {
+			sizing, err = relayoutResizingTarget(prev, target, eng, newBox)
+		}
+
+		if err == nil && sizing == nil {
 			return &relayoutBuiltTarget{target: target, styles: styles, eng: eng, box: newBox}, nil
 		}
 
 		discardRelayoutEngine(eng)
+
+		if sizing != nil {
+			if firstResize == nil {
+				firstResize = errSubtreeResized
+			}
+
+			target = sizing
+
+			continue
+		}
 
 		if !errors.Is(err, errSubtreeResized) {
 			return nil, err

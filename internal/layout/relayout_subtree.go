@@ -51,7 +51,7 @@ const relayoutEpsilon = 1e-6
 //
 // The element is first laid out in the width the kept box carries, so a grid
 // item is placed in its own track and a flex item in its own line. That width
-// is the kept one, so a width the content drives is not seen as a change.
+// is the kept one; relayoutResizingTarget finds a width the content drives.
 //
 // The height is the check that catches a content change, and a size change
 // widens the patch instead of refusing it: the element's parent is re-placed
