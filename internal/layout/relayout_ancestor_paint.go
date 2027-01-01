@@ -45,13 +45,8 @@ func relayoutEnterAncestorPaint(eng *engine, target *relayoutTarget) bool {
 		containingBlock = containingBlock || fixedContainingBlock(style)
 	}
 
-	return viewportFixed
-}
+	// The subtree counts from here; relayoutPlaceSeqs fits its numbers in.
+	eng.posSeqStart = eng.posSeqNext
 
-// relayoutSeedSubtreeSeq numbers the subtree's positioned elements from where
-// the full layout did, so an unchanged subtree gets the numbers its old ops had.
-func relayoutSeedSubtreeSeq(eng *engine, target *relayoutTarget) {
-	if target.box.posSeqSet {
-		eng.posSeqNext = int(target.box.posSeqBase)
-	}
+	return viewportFixed
 }

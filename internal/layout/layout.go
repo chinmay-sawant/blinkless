@@ -949,9 +949,14 @@ type engine struct {
 	nextStackCtx int32
 	zItemOK      bool
 	// posSeq stamps ops with the innermost positioned element; posSeqNext
-	// numbers them in document order, posSeqStep apart (0 means
+	// numbers them as they are built, posSeqStep apart (0 means
 	// posSeqStride, see blend_group_scope.go).
 	posSeq, posSeqNext, posSeqStep int
+	// posSeqStart is the counter this engine started numbering at, above the
+	// numbers of a patch's ancestors. posSeqOrder lists the ranks in paint
+	// order once a late-built box moved (paint_seq.go); nil means as built.
+	posSeqStart int
+	posSeqOrder []int
 	// absCBStack holds the padding boxes of the open containing-block
 	// ancestors (abs_cb_frame.go). absCBHeightUnknown marks the next
 	// out-of-flow build as one whose containing-block height is still auto.
@@ -1821,11 +1826,11 @@ type box struct {
 	stickyRightSet   bool
 	stickyBottomSet  bool
 	stickyLeftSet    bool
-	// posSeqBase and posSeq are the positioned numbering this box got in the
-	// full layout: the counter before it and its own number (0 when it is not
-	// positioned). A standalone relayout reuses them so the ops it splices in
-	// sort against the untouched ops with the same numbers. posSeqSet is
-	// false for a box no full layout has numbered.
+	// posSeq is the positioned number of this box, 0 when it is not
+	// positioned. A standalone relayout reuses the numbers of the subtree it
+	// replaces, so the ops it splices in sort against the untouched ones.
+	// posSeqBase is the counter before the box was built, which only the
+	// build itself reads. posSeqSet is false for a box pushZ has not numbered.
 	posSeqBase, posSeq int32
 	posSeqSet          bool
 	// opStart/opEnd bound the inclusive range of e.ops indices that this

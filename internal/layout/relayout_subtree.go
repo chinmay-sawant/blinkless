@@ -961,8 +961,6 @@ func relayoutBuild(
 	availW, posX, posY := relayoutOrigin(eng, target, opts)
 	viewportFixed := relayoutEnterAncestorPaint(eng, target)
 
-	relayoutSeedSubtreeSeq(eng, target)
-
 	overridden, moved := eng.relayoutTopMargins(prev, node)
 	if moved {
 		return nil, fmt.Errorf(
@@ -985,6 +983,10 @@ func relayoutBuild(
 	// merge is scoped to the subtree's own operation window, and it remaps
 	// the ranges of the boxes it placed.
 	eng.finalizeChrome(newBox)
+
+	if err := relayoutPlaceSeqs(eng, prev, target, newBox); err != nil {
+		return nil, err
+	}
 
 	if viewportFixed {
 		eng.markOpsFixed(0, len(eng.ops)-1)

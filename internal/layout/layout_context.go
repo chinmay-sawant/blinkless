@@ -67,6 +67,7 @@ func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error)
 	// Merge deferred background/border ops before stamping sticky/fixed flags
 	// and CSS transforms (those passes need final op indices).
 	eng.finalizeChrome(boxNode)
+	eng.applySeqOrder(boxNode)
 
 	boxesCap := len(eng.boxChunks) * defaultBoxChunkSize
 	if boxesCap < minBoxesCap {

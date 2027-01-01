@@ -96,10 +96,9 @@ func (e *engine) popZ(scope blendScope, boxNode *box) {
 }
 
 // posSeqStride is the gap a full layout leaves between the numbers of two
-// positioned elements. A standalone relayout numbers its subtree one apart
-// inside the gap that follows its base, so the elements it splices in sort
-// after every earlier untouched element and before every later one, even when
-// the subtree gains or loses positioned elements.
+// positioned elements. A standalone relayout whose subtree gains positioned
+// elements puts their numbers inside that gap, so they sort after every earlier
+// untouched element and before every later one.
 const posSeqStride = 256
 
 // blendScope captures the state pushZ overrides for one element so popZ can
@@ -117,7 +116,7 @@ type blendScope struct {
 	beginMark int
 	// seqBase is the positioned counter before this element numbered itself,
 	// and ownSeq its own number, 0 when the element is not positioned. popZ
-	// copies both onto the box so a later standalone relayout can reuse them.
+	// copies both onto the box (see paint_seq.go).
 	seqBase, ownSeq int
 }
 

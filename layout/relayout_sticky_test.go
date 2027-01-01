@@ -94,6 +94,11 @@ var stickyEdits = []stickyEdit{
 	{id: "label", text: "Last"},
 	{id: "extra", class: "pinned"},
 	{id: "extra", text: "pinned text"},
+	{id: "boxhead", text: "list 3"},
+	{id: "wrap", class: "clip"},
+	{id: "label", text: "Done"},
+	{id: "extra", class: "loose"},
+	{id: "foot", class: "w"},
 }
 
 // TestRelayoutStickyMatchesFullLayout patches elements on, inside, and around
