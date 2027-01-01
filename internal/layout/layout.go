@@ -983,8 +983,10 @@ type engine struct {
 	// pass (finalizeChrome) for the common non-sticky/non-fixed/non-transform
 	// path. Sticky/fixed/transform boxes still splice immediately.
 	deferredChrome []chromeEntry
-	nextOpID       uint64
-	reuse          *reuseState // layout_reuse.go; nil unless the host asked
+	// chromeFloor is the length deferredChrome had when the current build began.
+	chromeFloor int
+	nextOpID    uint64
+	reuse       *reuseState // layout_reuse.go; nil unless the host asked
 	// faceByStyle caches faceFor results for this Layout run (family hash +
 	// weight/italic). Avoids repeating registry lookups on every measure call.
 	faceByStyle map[faceStyleKey]*pdf.Font
@@ -1959,7 +1961,8 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	}
 
 	e.buildDepth++
-	defer func() { e.buildDepth-- }()
+	defer func(floor int) { e.buildDepth, e.chromeFloor = e.buildDepth-1, floor }(e.chromeFloor)
+	e.chromeFloor = len(e.deferredChrome)
 
 	sty := e.stylePtr(node)
 

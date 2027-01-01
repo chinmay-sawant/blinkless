@@ -766,11 +766,13 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 	e.ops = e.ops[:insertAt]
 	e.ops = append(e.ops, chrome...)
 	e.ops = append(e.ops, tail...)
-	// Keep deferred insert indices valid after this mid-build splice.
+	// Keep deferred insert indices valid after this mid-build splice. An entry
+	// waiting at the same index from before this box was begun belongs to an
+	// earlier element, and stays in front.
 	n := len(chrome)
 
 	for i := range e.deferredChrome {
-		if e.deferredChrome[i].at >= insertAt {
+		if e.deferredChrome[i].at > insertAt || e.deferredChrome[i].at == insertAt && i >= e.chromeFloor {
 			e.deferredChrome[i].at += n
 		}
 	}
