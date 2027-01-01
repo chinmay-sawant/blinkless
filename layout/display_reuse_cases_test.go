@@ -37,6 +37,12 @@ var reuseCases = []reuseCase{
 			`<div class="shad">a</div><div class="cpath stick"></div>`},
 	},
 	{
+		name: "underline of an item built left of the page", width: 384,
+		css: ".flr{float:right;width:40px;height:30px;background:#ccc} .flexr{display:flex;flex-direction:row-reverse}",
+		frames: []string{`<a class="flr flexr" href="#top">incomprehensibilities<b>1</b></a>`,
+			`<a class="flr flexr" href="#top"><b>1</b></a>`},
+	},
+	{
 		name: "shadow of a fixed box after a border",
 		css:  ".bcur{border:2px solid} .fix{position:fixed;right:0;bottom:0} .dark .fix{box-shadow:0 0 3px #fff}",
 		frames: []string{`<div class=""><div class="fix"></div><section class="bcur"></section></div>`,
