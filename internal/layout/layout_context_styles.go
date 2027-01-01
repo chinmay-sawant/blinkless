@@ -88,8 +88,13 @@ func layoutContextWithStyles(
 
 	ops := workspaceOps(workspace, opCap)
 
+	// Closures keep the options past the layout, so the request must not stay.
+	request := opts.reuse
+	opts.reuse = nil
+
 	eng := newEngine(ctx, opts, faces, font, styles, containers, ops)
 	eng.storeChunks = storeChunks
+	eng.startReuse(root, request)
 
 	//nolint:contextcheck // ctx is stored on the engine and read by SVG calls
 	return finalizeResult(eng, root, opts)

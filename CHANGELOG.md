@@ -10,6 +10,7 @@ and are not listed here.
 ## Unreleased
 
 ### Added
+- `layout.Options.Previous` and `Display.ReuseCounts`. A layout that gets the last display of the same page copies the subtrees and table cells that did not change, moved or recolored where needed, and lays out the rest. The result is the one a layout from nothing gives.
 - `display: contents`. The element has no box, and its children and generated content take part in the layout of the parent, in block, inline, flex, grid, table and multi-column layout.
 - CSS nesting: style rules inside style rules, `&`, and `@media`, `@supports`, `@container` and `@layer` inside a style rule. Such rules were dropped before, with the declaration after them.
 

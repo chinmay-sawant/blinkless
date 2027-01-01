@@ -160,6 +160,7 @@ func (r *Result) Release() {
 	}
 	r.boxes = nil
 	r.boxesShared = false
+	r.reuse = nil
 
 	if r.ownsOps && r.Ops != nil {
 		returnOpSlice(r.Ops)

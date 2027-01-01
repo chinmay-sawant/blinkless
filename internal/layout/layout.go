@@ -159,6 +159,8 @@ type Options struct {
 	// default, while in-package tests prove cached and uncached measurements
 	// agree.
 	blockMemoBypass bool
+	// reuse is set by LayoutReusing and taken by the engine (layout_reuse.go).
+	reuse *reuseRequest
 	// testCfg carries the test-only switches in test_config.go. Unexported so
 	// external callers keep the defaults; public tests pass a config through
 	// WithTestConfig instead.
@@ -258,6 +260,7 @@ type Result struct {
 	boxesShared    bool
 	anchorsKnown   bool
 	hasAnchors     bool
+	reuse          *reuseState // what LayoutReusing can copy from this result
 
 	// Pages maps page index → indices into Ops of the ops painted on that
 	// page. Filled by Paint using its pagination semantics (an op goes to
@@ -981,6 +984,7 @@ type engine struct {
 	// path. Sticky/fixed/transform boxes still splice immediately.
 	deferredChrome []chromeEntry
 	nextOpID       uint64
+	reuse          *reuseState // layout_reuse.go; nil unless the host asked
 	// faceByStyle caches faceFor results for this Layout run (family hash +
 	// weight/italic). Avoids repeating registry lookups on every measure call.
 	faceByStyle map[faceStyleKey]*pdf.Font
@@ -1833,6 +1837,8 @@ type box struct {
 	// build itself reads. posSeqSet is false for a box pushZ has not numbered.
 	posSeqBase, posSeq int32
 	posSeqSet          bool
+	clipCut            bool  // an overflow clip cut one of its ops (layout_reuse_clip.go)
+	reuseIdx           int32 // one more than the box's record (layout_reuse.go)
 	// opStart/opEnd bound the inclusive range of e.ops indices that this
 	// box's subtree emitted. opEnd < opStart means the box emitted nothing
 	// (e.g. boxes built during a noEmit measure pass).
@@ -1956,6 +1962,11 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 		return nil
 	}
 
+	reuse, kept := e.openReuse(node, availW, posX, posY)
+	if kept != nil {
+		return kept
+	}
+
 	// Measure builds must not record floats in the live BFC (see
 	// beginMeasureFloats). Pair with endMeasureFloats before returning.
 	measure := e.noEmit
@@ -1991,6 +2002,8 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	if measure {
 		e.endMeasureFloats()
 	}
+
+	e.closeReuse(reuse, boxNode)
 
 	return boxNode
 }

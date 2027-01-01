@@ -604,7 +604,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 	}
 
 	if overflowClipsPaint(sty.Overflow) && insertAt >= 0 && insertAt <= len(e.ops) {
-		clipOpsSlice(e.ops[insertAt:], e.paddingBoxRect(posX, posY, width, height, sty))
+		e.clipBoxContent(boxNode, insertAt, e.paddingBoxRect(posX, posY, width, height, sty))
 	}
 
 	if sty.Visibility == overflowHidden || sty.Visibility == borderCollapseValue {

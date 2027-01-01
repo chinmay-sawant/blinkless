@@ -141,6 +141,8 @@ func finalizeResult(eng *engine, root *html.Node, opts Options) (*Result, error)
 
 	res.MaxContentX, res.HasFragmentLinks = censusOps(res.Ops, opts.Width)
 
+	eng.finishReuse(res)
+
 	// The run is over: drop the per-run caches the Result did not adopt.
 	eng.releaseScratch()
 

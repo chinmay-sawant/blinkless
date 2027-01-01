@@ -1316,7 +1316,7 @@ func (e *engine) buildCell(node *html.Node, col, span int) *box {
 	cellBox.col = col
 	cellBox.span = span
 	cellBox.hasInk = nodeHasTableInk(node) || e.pseudoInk(node) || e.nodeHasSizedBox(node)
-	cellBox.contentMin, cellBox.contentW = e.measureCellMinMax(node, cellStyle)
+	e.cellWidths(cellBox)
 
 	return cellBox
 }
@@ -1324,6 +1324,11 @@ func (e *engine) buildCell(node *html.Node, col, span int) *box {
 // measureCellHeight lays out the cell at width (border-box) without emitting
 // paint ops, and stores the result on b.contentH.
 func (e *engine) measureCellHeight(boxNode *box, width float64) {
+	if e.keptCellHeight(boxNode, width-boxNode.borderExtraX) {
+		return
+	}
+
+	before := e.reuseProbe()
 	bmark := e.markBoxes()
 	smark := e.markStyles()
 	was := e.noEmit
@@ -1340,6 +1345,7 @@ func (e *engine) measureCellHeight(boxNode *box, width float64) {
 	e.noEmit = was
 	e.resetBoxes(bmark)
 	e.resetStyles(smark)
+	e.keepCellHeight(boxNode, before)
 }
 
 // emitCell paints a placed cell's background, borders and content.
@@ -1378,11 +1384,12 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 	previousCB := e.setCellVerticalLimit(&sty)
 	// A row that fits a page moves to the next page whole, so columns inside it
 	// must not also break at the page edges of the unpaginated canvas.
+	strip := e.inFlowStrip
 	wholeRow := cell.height <= e.opts.Height
 	if wholeRow {
 		e.inFlowStrip++
 	}
-	_ = e.flowChildren(cell, e.kids(cell.node), sty, contentW, curX, 0, curY)
+	e.flowCell(cell, &sty, contentW, curX, curY, strip)
 	if wholeRow {
 		e.inFlowStrip--
 	}
@@ -1406,10 +1413,10 @@ func (e *engine) emitCell(cell *box, skipBorders bool, parts map[*html.Node]clip
 
 	for i := contentStart; i < len(e.ops); i++ {
 		if e.ops[i].IsBackground {
-			clipPaintOp(&e.ops[i], pad)
+			e.clipCellOp(cell, i, pad)
 		}
 		if e.ops[i].XformSet {
-			clipPaintOp(&e.ops[i], cellClip)
+			e.clipCellOp(cell, i, cellClip)
 		}
 	}
 

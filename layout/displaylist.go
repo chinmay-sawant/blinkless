@@ -390,7 +390,7 @@ func DisplayListOptions(ctx context.Context, doc *css.Document, options Options)
 		layoutOpts.CullBottomPt = options.CullWindow.BottomPx * cssPxToPt
 	}
 
-	res, err := ilayout.LayoutContext(ctx, styled.Root, layoutOpts)
+	res, err := layoutDisplay(ctx, styled.Root, layoutOpts, options)
 	if err != nil {
 		return nil, fmt.Errorf("layout: display: %w", err)
 	}

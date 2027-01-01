@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/chinmay-sawant/blinkless/internal/settings"
 )
@@ -18,6 +19,17 @@ type Registry struct {
 	byFamily      map[string][]*Font // family → faces (any weight/style)
 	exactByFamily map[string][]*Font // exact family tokens only (bundled aliases)
 	faces         []*Font            // stable registration order for fallback scans
+	version       atomic.Uint64      // counts registrations
+}
+
+// Version changes whenever a face or an alias is registered, so a caller that
+// kept the result of earlier lookups knows when they can differ.
+func (r *Registry) Version() uint64 {
+	if r == nil {
+		return 0
+	}
+
+	return r.version.Load()
 }
 
 // NewRegistry returns an empty font registry.
@@ -45,6 +57,7 @@ func (r *Registry) AddFont(fnt *Font) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.version.Add(1)
 	if r.byFamily == nil {
 		r.byFamily = map[string][]*Font{}
 	}
@@ -81,6 +94,7 @@ func (r *Registry) AddFamilyAlias(family string, font *Font) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.version.Add(1)
 	if r.byFamily == nil {
 		r.byFamily = map[string][]*Font{}
 	}
@@ -108,6 +122,7 @@ func (r *Registry) AddExactFamilyAlias(family string, font *Font) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.version.Add(1)
 	if r.exactByFamily == nil {
 		r.exactByFamily = map[string][]*Font{}
 	}
