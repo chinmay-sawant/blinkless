@@ -1,0 +1,54 @@
+package layout
+
+import (
+	"testing"
+)
+
+// reuseCase is a page TestDisplayReuseRandom once failed on, cut down.
+type reuseCase struct {
+	name, css string
+	width     int
+	opts      Options
+	frames    []string
+	patches   []reusePatch // applied to the first frame
+}
+
+var reuseCases = []reuseCase{
+	{
+		name: "flex item in a cell measured after another one",
+		css:  ".lh{line-height:1.8} .flex{display:flex;gap:6px} .sc{transform:scale(1.1)}",
+		frames: []string{`<table><td><div class="flex lh">gamma</div></td><td><div class="sc"><div class="flex">gamma</div></div></td></table>`,
+			`<table><td><div class="flex lh">gamma</div></td><td><div class="sc"><div class="flex">gamma</div></div></td></table>`},
+	},
+	{
+		name: "text measured with a style that is gone", css: ".iflex{display:inline-flex}", width: 778,
+		frames: []string{`<table id="t"><td><code id="c" class="iflex">two  spaces</code></td></table>`,
+			`<table><th><sub class="iflex">t</sub></th></table><table id="t"><td><code id="c" class="iflex">two  spaces</code></td></table>`},
+	},
+}
+
+func TestDisplayReuseCases(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range reuseCases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			script := &reuseScript{rules: []string{test.css}, opts: test.opts}
+			script.opts.RetainState, script.opts.InsideBorders = true, true
+
+			for at, body := range test.frames {
+				frame := &reuseFrame{width: max(test.width, 300), root: &reuseDocNode{text: "<div>" + body + "</div>"}}
+				if at > 0 {
+					frame.patches = test.patches
+				}
+
+				script.frames = append(script.frames, frame)
+			}
+
+			if at, problem := script.play(&reuseRunStats{}); problem != "" {
+				t.Errorf("frame %d: %s", at, problem)
+			}
+		})
+	}
+}

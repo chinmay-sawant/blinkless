@@ -109,6 +109,10 @@ func (e *engine) measureStyleID(sty *ResolvedStyle, primary *pdf.Font, sizeBits 
 	// Cache the zero too: a full table stays full, so retrying would only
 	// repeat the lock and descriptor hash on every text run.
 	e.measureStyleIDs[ref] = styleID
+	if e.allocatedStyle(sty) {
+		e.resettableMeasures = append(e.resettableMeasures, ref)
+	}
+
 	e.lastMeasureSty, e.lastMeasureSize, e.lastMeasureID, e.hasLastMeasureID = sty, sizeBits, styleID, true
 
 	return styleID

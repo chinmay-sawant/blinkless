@@ -113,12 +113,13 @@ func flexColumnOverrideKey(
 	}, true
 }
 
-// flexBaseStyleStable reports whether style is the node's interned cascade
-// style. Override and synthetic styles are allocated in resettable style
-// chunks, so their address can later hold another record; keying the override
-// cache on such a pointer would serve a stale override for a different base.
+// flexBaseStyleStable reports whether style stays at its address for the rest
+// of the run. The cascade style of an element does. Override and synthetic
+// styles are allocated in resettable style chunks while the engine measures, so
+// their address can later hold another record; keying the override cache on such
+// a pointer would serve a stale override for a different base.
 func (e *engine) flexBaseStyleStable(node *html.Node, style *ResolvedStyle) bool {
-	return e.styles[node] == style || (e.syntheticStyles != nil && e.syntheticStyles[node] == style)
+	return e.styles[node] == style || !e.noEmit && e.syntheticStyles != nil && e.syntheticStyles[node] == style
 }
 
 var flexOverrideMapPool = sync.Pool{

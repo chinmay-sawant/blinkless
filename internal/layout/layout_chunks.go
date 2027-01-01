@@ -411,16 +411,18 @@ func putStyleChunk(chunk *[]ResolvedStyle) {
 type styleMark struct {
 	chunkIdx int
 	itemIdx  int
+	// measured is how many entries resettableMeasures held.
+	measured int
 }
 
 func (e *engine) markStyles() styleMark {
 	if len(e.styleChunks) == 0 {
-		return styleMark{chunkIdx: 0, itemIdx: 0}
+		return styleMark{chunkIdx: 0, itemIdx: 0, measured: len(e.resettableMeasures)}
 	}
 
 	last := len(e.styleChunks) - 1
 
-	return styleMark{chunkIdx: last, itemIdx: len(*e.styleChunks[last])}
+	return styleMark{chunkIdx: last, itemIdx: len(*e.styleChunks[last]), measured: len(e.resettableMeasures)}
 }
 
 func (e *engine) resetStyles(mark styleMark) {
@@ -447,10 +449,49 @@ func (e *engine) resetStyles(mark styleMark) {
 			rewound = true
 		}
 
-		if rewound && len(e.anonFlexStyles) > 0 {
-			clear(e.anonFlexStyles)
+		if rewound {
+			e.forgetResetStyles(mark)
 		}
 	}
+}
+
+// forgetResetStyles drops what the run remembers by the address of a style
+// resetStyles took back, because the next allocStyle puts another style there.
+func (e *engine) forgetResetStyles(mark styleMark) {
+	clear(e.anonFlexStyles)
+
+	e.hasLastMeasureID, e.hasLastTextFace = false, false
+	e.lastMeasureSty, e.lastTextFaceSty, e.lastFaceForSty = nil, nil, nil
+
+	// A style allocated after the mark was measured after it too.
+	if mark.measured < len(e.resettableMeasures) {
+		kept := e.resettableMeasures[:mark.measured]
+
+		for _, ref := range e.resettableMeasures[mark.measured:] {
+			if e.allocatedStyle(ref.style) {
+				kept = append(kept, ref)
+			} else {
+				delete(e.measureStyleIDs, ref)
+			}
+		}
+
+		e.resettableMeasures = kept
+	}
+}
+
+// allocatedStyle reports whether style is one allocStyle returned and
+// resetStyles has not taken back.
+func (e *engine) allocatedStyle(style *ResolvedStyle) bool {
+	for at := len(e.styleChunks) - 1; at >= 0; at-- {
+		chunk := *e.styleChunks[at]
+		for idx := range chunk {
+			if &chunk[idx] == style {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 func (e *engine) allocStyle(base *ResolvedStyle) *ResolvedStyle {
