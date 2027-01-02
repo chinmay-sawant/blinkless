@@ -77,7 +77,7 @@ func relayoutBuildEscalatingWith(
 
 		var sizing *relayoutTarget
 		if err == nil {
-			if sizing, err = relayoutResizingTarget(prev, target, eng, newBox); err != nil {
+			if sizing, err = relayoutResizingTarget(prev, target, eng, newBox); errors.Is(err, errRelayoutRangeTooLarge) {
 				discardRelayoutEngine(eng)
 
 				return nil, err

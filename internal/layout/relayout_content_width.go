@@ -98,11 +98,15 @@ func relayoutResizingTarget(
 	// A range that is most of the page costs as much as a full layout, which
 	// can copy what did not change.
 	if count := wider.box.opEnd - wider.box.opStart; count > relayoutLargeRange && count > len(prev.Ops)/2 {
-		return nil, fmt.Errorf("%w: the content sizes a box that holds most of the page", errSubtreeResized)
+		return nil, errRelayoutRangeTooLarge
 	}
 
 	return wider, nil
 }
+
+// errRelayoutRangeTooLarge ends the patch. Other refusals widen it instead,
+// which for this one would make the range larger still.
+var errRelayoutRangeTooLarge = fmt.Errorf("%w: the content sizes a box that holds most of the page", errSubtreeResized)
 
 // relayoutLargeRange is the number of operations below which a patch range is
 // never too large.

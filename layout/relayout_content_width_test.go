@@ -66,3 +66,33 @@ func TestRelayoutTextResizesItsContainer(t *testing.T) {
 		})
 	}
 }
+
+// New text inside a fixed box is patched by laying out the box around it again,
+// not refused.
+func TestRelayoutTextInFixedBoxPatches(t *testing.T) {
+	t.Parallel()
+
+	for name, style := range map[string]string{"content width": "", "set width": "width:200px"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			tree, err := html.Parse([]byte(`<html><body><div><div style="position:fixed;right:16px;bottom:16px;` + style +
+				`"><div><p id="label">All done</p></div></div></div></body></html>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			lay := func() *layout.Display { return layRetained(t, mustApply(t, tree, 500, 400, "", "", "")) }
+			display := lay()
+			tree.SetText("label", "Done!")
+
+			next, err := layout.RelayoutElements(
+				t.Context(), mustApply(t, tree, 500, 400, "", "", ""), display, []string{"label"}, layout.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			comparePatchedPage(t, "Done!", next, lay())
+		})
+	}
+}
