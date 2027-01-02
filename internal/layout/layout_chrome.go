@@ -604,7 +604,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 	}
 
 	if overflowClipsPaint(sty.Overflow) && insertAt >= 0 && insertAt <= len(e.ops) {
-		clipOpsSlice(e.ops[insertAt:], e.paddingBoxRect(posX, posY, width, height, sty))
+		e.clipBoxContent(boxNode, insertAt, e.paddingBoxRect(posX, posY, width, height, sty))
 	}
 
 	if sty.Visibility == overflowHidden || sty.Visibility == borderCollapseValue {
@@ -687,7 +687,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 		painted := len(chrome)
 		chrome = e.appendBackgroundImage(chrome, sty, posX, posY, width, height)
 		if boxNode != nil && len(chrome) > painted {
-			boxNode.repaintBackground = e.backgroundRepainter(sty)
+			boxNode.repaintBackground = e.backgroundRepainter(sty, boxNode.node)
 		}
 	}
 	if sty.effects().BoxShadowSet || sty.effects().BoxShadowRaw != "" {
@@ -749,6 +749,7 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 
 	if !chromeMustSpliceImmediately(sty) {
 		saved := e.packDeferredChrome(chrome)
+		e.reuse.markDeferred(saved)
 		e.deferredChrome = append(e.deferredChrome, chromeEntry{at: insertAt, ops: saved, b: boxNode})
 		if boxNode != nil {
 			if boxNode.deferredChrome == nil {
@@ -766,11 +767,13 @@ func (e *engine) prependChrome(insertAt int, boxNode *box, sty *ResolvedStyle, p
 	e.ops = e.ops[:insertAt]
 	e.ops = append(e.ops, chrome...)
 	e.ops = append(e.ops, tail...)
-	// Keep deferred insert indices valid after this mid-build splice.
+	// Keep deferred insert indices valid after this mid-build splice. An entry
+	// waiting at the same index from before this box was begun belongs to an
+	// earlier element, and stays in front.
 	n := len(chrome)
 
 	for i := range e.deferredChrome {
-		if e.deferredChrome[i].at >= insertAt {
+		if e.deferredChrome[i].at > insertAt || e.deferredChrome[i].at == insertAt && i >= e.chromeFloor {
 			e.deferredChrome[i].at += n
 		}
 	}
@@ -1140,6 +1143,9 @@ func (e *engine) finalizeChrome(root *box) {
 		// separate tree walks.
 		remapUnionRestamp(root, oldToNew, e.ops)
 		releaseOldToNew(oldToNew)
+	} else {
+		// Nothing moved, but the parent ranges and the marks are due all the same.
+		remapUnionRestamp(root, nil, e.ops)
 	}
 
 	e.applyColorAdjustPaintPolicy(root)

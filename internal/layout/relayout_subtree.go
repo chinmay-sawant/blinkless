@@ -51,7 +51,7 @@ const relayoutEpsilon = 1e-6
 //
 // The element is first laid out in the width the kept box carries, so a grid
 // item is placed in its own track and a flex item in its own line. That width
-// is the kept one, so a width the content drives is not seen as a change.
+// is the kept one; relayoutResizingTarget finds a width the content drives.
 //
 // The height is the check that catches a content change, and a size change
 // widens the patch instead of refusing it: the element's parent is re-placed
@@ -216,8 +216,7 @@ func checkRelayoutTarget(prev *Result, target *relayoutTarget) error {
 }
 
 // checkRelayoutBox rejects the element itself: the document root carries the
-// canvas fill. A table box re-runs the whole table and keeps only unmoved
-// grids (see relayoutSameTable).
+// canvas fill. A table box re-runs the whole table.
 func checkRelayoutBox(target *relayoutTarget) error {
 	if target.parent == nil {
 		return fmt.Errorf("%w: the element is the root of the document", errSubtreeNotSplicable)
@@ -315,9 +314,11 @@ func checkRelayoutAncestors(target *relayoutTarget) error {
 }
 
 // checkRelayoutSubtree rejects a subtree that leaves the normal flow, floats,
-// sticks, anchors, or feeds a named flow. Each of those places the box from
-// state the kept result does not carry. An out-of-flow box is the exception
-// when its containing block is inside the subtree or is the known viewport.
+// anchors, or feeds a named flow. Each of those places the box from state the
+// kept result does not carry. An out-of-flow box is the exception when its
+// containing block is inside the subtree or is the known viewport. A sticky box
+// is placed in flow, and the host moves it, so only its number needs keeping
+// (see relayoutKeepStickyIDs).
 func checkRelayoutSubtree(root *box, rootNode *html.Node, styles map[*html.Node]*ResolvedStyle) error {
 	var walk func(boxNode *box) error
 
@@ -453,8 +454,6 @@ func relayoutSubtreeReason(style *ResolvedStyle) string {
 		return "the subtree holds a float"
 	case style.Position == positionAbsolute || style.Position == positionFixed:
 		return relayoutOutOfFlowReason
-	case style.Position == positionSticky:
-		return "the subtree holds a sticky box"
 	case len(style.positioning().AnchorNames) > 0 || style.positioning().PositionAnchor != "":
 		return "the subtree holds an anchored element"
 	case style.fragmentation().FlowInto != "" || style.fragmentation().FlowFrom != "":
@@ -800,7 +799,7 @@ func relayoutSubtreeStyles(
 	}
 	defer styleCtx.releaseMatchCache()
 
-	parent := relayoutParentStyle(target)
+	parent := relayoutParentStyle(prev, target)
 	remBase := relayoutRemBase(prev)
 
 	// Rem lengths resolve against the root's used font size, the assignment
@@ -849,10 +848,18 @@ func relayoutSubtreeStyles(
 	return styles, nil
 }
 
-// relayoutParentStyle returns the style the patched element inherits from.
-func relayoutParentStyle(target *relayoutTarget) *ResolvedStyle {
+// relayoutParentStyle returns the style the patched element inherits from. That
+// is not the style of the parent box when an element without a box lies between
+// the two: an inline element around a block, or display: contents.
+func relayoutParentStyle(prev *Result, target *relayoutTarget) *ResolvedStyle {
 	if target.parent == nil || target.parent.node == nil || target.parent.style == nil {
 		return nil
+	}
+
+	if up := target.box.node.Parent; up != nil && up != target.parent.node {
+		if style := prev.styles[up]; style != nil {
+			return style
+		}
 	}
 
 	if target.parent.node.Name == documentNodeName {
@@ -960,9 +967,11 @@ func relayoutBuild(
 	}
 
 	availW, posX, posY := relayoutOrigin(eng, target, opts)
-	viewportFixed := relayoutEnterAncestorPaint(eng, target)
 
-	relayoutSeedSubtreeSeq(eng, target)
+	viewportFixed, err := relayoutEnterAncestorPaint(eng, prev, target)
+	if err != nil {
+		return nil, err
+	}
 
 	overridden, moved := eng.relayoutTopMargins(prev, node)
 	if moved {
@@ -971,7 +980,14 @@ func relayoutBuild(
 		)
 	}
 
-	newBox := eng.buildWithStyle(node, relayoutBlockSizeOverride(eng, target), availW, posX, posY)
+	assigned, ok := eng.relayoutParentMargins(prev, target.box, node, relayoutBlockSizeOverride(eng, target))
+	if !ok {
+		return nil, fmt.Errorf(
+			"%w: the element became empty or stopped being empty, so its parent must place it again", errSubtreeResized,
+		)
+	}
+
+	newBox := eng.buildWithStyle(node, assigned, availW, posX, posY)
 	eng.popStyleOverrides(overridden)
 
 	if eng.err != nil {
@@ -987,25 +1003,25 @@ func relayoutBuild(
 	// the ranges of the boxes it placed.
 	eng.finalizeChrome(newBox)
 
+	if err := relayoutPlaceSeqs(eng, prev, target, newBox); err != nil {
+		return nil, err
+	}
+
 	if viewportFixed {
 		eng.markOpsFixed(0, len(eng.ops)-1)
 	}
 
+	relayoutKeepStickyIDs(eng, prev, target, newBox)
 	relayoutApplyDocumentColor(eng, prev, node)
-	relayoutApplyAncestorClip(eng, target)
+	relayoutApplyAncestorClip(eng, target, newBox)
 
 	if eng.needsXformStamp {
 		propagatePerspective(newBox)
 		stampBoxTransforms(newBox, IdentityMatrix(), eng.ops, opts.Media)
 	}
 
-	if !relayoutSameTable(newBox, target.box) && !relayoutOutOfFlowSpliceOK(target, newBox) {
-		return nil, fmt.Errorf(
-			"%w: the element is %gx%g at (%g, %g), the patch makes it %gx%g at (%g, %g)",
-			errSubtreeResized,
-			target.box.w, target.box.height, target.box.x, target.box.y,
-			newBox.w, newBox.height, newBox.x, newBox.y,
-		)
+	if !relayoutSamePlace(newBox, target.box) && !relayoutOutOfFlowSpliceOK(target, newBox) {
+		return nil, relayoutResizedError(newBox, target.box)
 	}
 
 	return newBox, nil
@@ -1317,23 +1333,37 @@ func relayoutSameBox(left, right *box) bool {
 		sameStrut(left.escapeBottom, right.escapeBottom)
 }
 
-// relayoutSameTable reports whether a rebuilt subtree keeps its place: a
-// non-table delegates to relayoutSameBox, a table compares the whole grid
-// with sameBoxGeometry so only an unmoved grid splices.
-func relayoutSameTable(newBox, kept *box) bool {
-	if newBox == nil || kept == nil {
+// relayoutSamePlace reports whether a rebuilt subtree keeps the place of the
+// kept one. A table is rebuilt and spliced whole, so its columns and rows may
+// move inside an unmoved border box: nothing outside the table reads them.
+// The rebuild had only the kept width as its room, so a table that wants more or
+// less of it now has to be placed by its parent.
+func relayoutSamePlace(newBox, kept *box) bool {
+	if newBox == nil || kept == nil || (newBox.kind == boxKindTable) != (kept.kind == boxKindTable) ||
+		newBox.squeeze != kept.squeeze {
 		return false
 	}
 
-	if kept.kind != boxKindTable && newBox.kind != boxKindTable {
-		return relayoutSameBox(newBox, kept)
+	return relayoutSameBox(newBox, kept)
+}
+
+// relayoutResizedError says what about the rebuilt box no longer fits the place
+// of the kept one.
+func relayoutResizedError(newBox, kept *box) error {
+	if relayoutNear(newBox.w, kept.w) && relayoutNear(newBox.height, kept.height) &&
+		relayoutNear(newBox.x, kept.x) && relayoutNear(newBox.y, kept.y) {
+		return fmt.Errorf(
+			"%w: the border box stays, but its type, the margin that passes through its bottom edge or the width it wants changed",
+			errSubtreeResized,
+		)
 	}
 
-	if kept.kind != boxKindTable || newBox.kind != boxKindTable {
-		return false
-	}
-
-	return sameBoxGeometry(newBox, kept)
+	return fmt.Errorf(
+		"%w: the element is %gx%g at (%g, %g), the patch makes it %gx%g at (%g, %g)",
+		errSubtreeResized,
+		kept.w, kept.height, kept.x, kept.y,
+		newBox.w, newBox.height, newBox.x, newBox.y,
+	)
 }
 
 // relayoutNear reports whether two lengths are the same length.
@@ -1353,7 +1383,7 @@ func relayoutNear(left, right float64) bool {
 // paint-order key to stay the same. A false result only sends the splice down
 // the allocating path, which is always correct.
 func relayoutPaintOnlyWindow(
-	prev *Result, target *relayoutTarget, newBox *box, start, oldCount int, newOps []Op,
+	prev *Result, target *relayoutTarget, newBox *box, start, oldCount int, newOps []Op, scale float64,
 ) bool {
 	if len(newOps) != oldCount {
 		return false
@@ -1368,6 +1398,11 @@ func relayoutPaintOnlyWindow(
 	}
 
 	if !sameDescendantText(target.box, newBox) {
+		return false
+	}
+
+	scroll := stickyScrollAbove(target, scale)
+	if !sameStickyConstraints(target.box, newBox, scroll, scroll) {
 		return false
 	}
 
@@ -1630,7 +1665,7 @@ func relayoutApplyDocumentColor(eng *engine, prev *Result, node *html.Node) {
 // relayoutApplyAncestorClip clips the new operations to the padding box of
 // the ancestors that clip paint. The fresh engine knows the clips inside the
 // subtree; the clips above it live in the kept result.
-func relayoutApplyAncestorClip(eng *engine, target *relayoutTarget) {
+func relayoutApplyAncestorClip(eng *engine, target *relayoutTarget, newBox *box) {
 	var clip *clipRect
 
 	for _, ancestor := range target.ancestors {
@@ -1638,11 +1673,32 @@ func relayoutApplyAncestorClip(eng *engine, target *relayoutTarget) {
 		clip = next
 	}
 
-	if clip == nil || clip.empty() || len(eng.ops) == 0 {
+	if clip == nil {
+		return
+	}
+
+	recordAncestorClip(newBox, clip)
+
+	if clip.empty() || len(eng.ops) == 0 {
 		return
 	}
 
 	clipOpsRange(eng.ops, 0, len(eng.ops)-1, *clip)
+}
+
+// recordAncestorClip narrows the clip every box of a standalone build reports
+// by the clip of the boxes above it.
+func recordAncestorClip(boxNode *box, clip *clipRect) {
+	own := *clip
+	if boxNode.overflowClip != nil {
+		own = intersectClip(*clip, *boxNode.overflowClip)
+	}
+
+	boxNode.overflowClip = &own
+
+	for _, child := range boxNode.children {
+		recordAncestorClip(child, clip)
+	}
 }
 
 // relayoutWindow returns the operation range the element's box owned and the
@@ -3052,7 +3108,7 @@ func relayoutSpliceOne(
 	// A geometry- and pagination-neutral patch overwrites its operation
 	// window in place: the box list, the ranges, the owners, and the order all
 	// stay put, so the host can build the display by reusing the previous one.
-	if relayoutPaintOnlyWindow(prev, target, newBox, start, oldCount, eng.ops) {
+	if relayoutPaintOnlyWindow(prev, target, newBox, start, oldCount, eng.ops, eng.scale) {
 		commitPaintOnlyWindow(prev, thread, target, newBox, styles, start, oldCount, eng.ops, oldDamage, hasOld, out)
 		if out.PaintOnly && foundBox && newBox != nil && newBox.node == node {
 			state.paintTargets = append(state.paintTargets, batchPaintTarget{

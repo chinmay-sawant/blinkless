@@ -646,6 +646,8 @@ func subtreeResult(
 		return nil, fmt.Errorf("layout: relayout element: %w", err)
 	}
 
+	prev.result.DropReuse()
+
 	return res, nil
 }
 

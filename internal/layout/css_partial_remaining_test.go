@@ -101,7 +101,7 @@ func TestCSSPartialRemainingTablesOverflow(t *testing.T) {
 		t.Parallel()
 		b1 := border{Width: 2, Style: "solid", Color: [3]float64{1, 0, 0}}
 		b2 := border{Width: 2, Style: "solid", Color: [3]float64{0, 0, 1}}
-		res := resolveBorderConflict(b1, b2)
+		res := resolveBorderConflict(&b1, &b2)
 		if res.Color != ([3]float64{0, 0, 1}) {
 			t.Fatalf("resolveBorderConflict tie resolution = %v, want b2 (latter in source)", res.Color)
 		}

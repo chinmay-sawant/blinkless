@@ -81,7 +81,13 @@ func TestRelayoutEnterAncestorPaintStackingContext(t *testing.T) {
 				ancestors: []*box{{style: &style}},
 			}
 
-			relayoutEnterAncestorPaint(eng, target)
+			// The page holds the marker of the group the ancestor may open.
+			var mark Op
+			mark.setGroupMark(&BlendGroup{}, groupMarkBegin)
+
+			if _, err := relayoutEnterAncestorPaint(eng, &Result{Ops: []Op{mark}}, target); err != nil {
+				t.Fatal(err)
+			}
 
 			if eng.zIndexSet != tc.wantZSet {
 				t.Fatalf("zIndexSet = %v, want %v", eng.zIndexSet, tc.wantZSet)

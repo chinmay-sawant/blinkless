@@ -602,6 +602,15 @@ func (e *engine) flushDeferredFlowChildren(
 		parent.children = grown
 	}
 
+	var (
+		flow []*box
+		late []lateSeq
+	)
+
+	if parent != nil {
+		flow = parent.children
+	}
+
 	for _, target := range deferred {
 		e.absStaticX, e.absStaticY, e.absStaticSet = sx, sy, staticSet
 		if staticY, ok := e.absStaticYs[target]; ok && staticSet {
@@ -614,13 +623,20 @@ func (e *engine) flushDeferredFlowChildren(
 			delete(e.absStaticXs, target)
 		}
 
+		first := e.seqRank(e.posSeqNext)
 		ab := e.buildAbsChild(target, absCBW, absCBX, absOriginY)
 		e.absStaticSet = false
+
+		if end := e.seqRank(e.posSeqNext); end > first && len(flow) > 0 {
+			late = append(late, lateSeq{node: target, first: first, end: end})
+		}
 
 		if ab != nil && parent != nil {
 			parent.children = append(parent.children, ab)
 		}
 	}
+
+	e.orderLateSeqs(parent, flow, late)
 
 	for _, target := range deferred {
 		delete(e.absCBHeights, target)

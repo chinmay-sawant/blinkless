@@ -128,11 +128,10 @@ func TestHoverMemoFatNodeSharesOneCanonicalSignature(t *testing.T) {
 		}
 	}
 
-	// (3) Many hover ids, one canonical signature: key count grows with
-	// distinct states while the signature pool stays at one entry and the
-	// retained bytes stay near one fat backing.
-	if got, want := memoLen(entry), ids; got != want {
-		t.Fatalf("memo holds %d keys for %d hover ids, want %d", got, ids, want)
+	// (3) Many hover ids that are not this element, one outcome, one
+	// canonical signature: the retained bytes stay near one fat backing.
+	if got := memoLen(entry); got != 1 {
+		t.Fatalf("memo holds %d keys for %d hover ids, want 1", got, ids)
 	}
 	if got := entrySigPoolSize(entry); got != 1 {
 		t.Fatalf("fat node retains %d canonical signatures under %d hover ids, want 1", got, ids)
@@ -148,7 +147,7 @@ func TestHoverMemoFatNodeSharesOneCanonicalSignature(t *testing.T) {
 			t.Fatalf("pinned-%d re-evaluated to %v, want %v", i, got, first[i])
 		}
 	}
-	if got := memoLen(entry); got != ids {
-		t.Fatalf("repeat evaluations grew memo to %d keys, want %d (no growth)", got, ids)
+	if got := memoLen(entry); got != 1 {
+		t.Fatalf("repeat evaluations grew memo to %d keys, want %d (no growth)", got, 1)
 	}
 }

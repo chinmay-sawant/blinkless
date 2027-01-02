@@ -21,6 +21,11 @@ type Box struct {
 	// ParentIndex is the index of this element's nearest element ancestor in
 	// Display.Boxes. A top-level element uses -1.
 	ParentIndex int
+	// RowID is the id of the table row that holds this cell, or of its row
+	// group when the row has none. It is empty on any other element. Rows and
+	// row groups have no box of their own, so a host finds them through their
+	// cells.
+	RowID string
 	// OperationIDs identifies paint operations emitted by this element's
 	// subtree. A host can use these IDs to capture the element without guessing
 	// ownership from overlapping rectangles.
@@ -199,6 +204,16 @@ type Options struct {
 	// without it.
 	RetainState bool
 
+	// Previous is the display of the last layout of the same page. A host that
+	// renders its template again after a data change passes it with RetainState:
+	// the layout then copies every subtree that is provably the same, moved or
+	// recolored where needed, and lays out the rest. The display is the one a
+	// layout without Previous returns. Previous has to carry retained state and
+	// its own operations, as this package returned them; otherwise, and for a
+	// different canvas size, font set or paint option, nothing is copied. It is
+	// only read, and may be released as soon as the call returns.
+	Previous *Display
+
 	// CullWindow is an opt-in vertical cull band in CSS pixels. When non-nil
 	// with BottomPx > TopPx, in-flow block/flex containers with an explicit
 	// height that fall completely outside [TopPx, BottomPx] advance flow Y
@@ -347,6 +362,7 @@ func fillBoxFrom(dst *Box, item *ilayout.PlacedElement) {
 	dst.Action = item.Action
 	dst.Text = item.Text
 	dst.ParentIndex = item.ParentIndex
+	dst.RowID = item.RowID
 	dst.OperationIDs = item.OperationIDs
 
 	if len(item.Animations) > 0 {

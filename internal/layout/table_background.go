@@ -15,7 +15,7 @@ func (e *engine) emitTableBackground(tableBox *box, sty *ResolvedStyle, rect cli
 	// A top caption makes the box taller than the grid, so only a grid that
 	// fills the box can be laid out again from the box.
 	if e.emitPartBackground(sty, rect, rect) && rect.y == tableBox.y {
-		tableBox.repaintBackground = e.backgroundRepainter(sty)
+		tableBox.repaintBackground = e.backgroundRepainter(sty, tableBox.node)
 	}
 }
 
@@ -75,7 +75,7 @@ func (e *engine) emitCellBackground(cell *box, parts map[*html.Node]clipRect) {
 	}
 
 	if e.emitPartBackground(cell.style, rect, rect) {
-		cell.repaintBackground = e.backgroundRepainter(cell.style)
+		cell.repaintBackground = e.backgroundRepainter(cell.style, cell.node)
 	}
 }
 

@@ -86,10 +86,20 @@ func layoutContextWithStyles(
 		opCap = estimateOpCapacity(root)
 	}
 
+	// Closures keep the options past the layout, so the request must not stay.
+	request := opts.reuse
+	opts.reuse = nil
+
+	if request != nil {
+		// The page is about as large as before.
+		opCap = max(opCap, len(request.ops)+len(request.ops)/16)
+	}
+
 	ops := workspaceOps(workspace, opCap)
 
 	eng := newEngine(ctx, opts, faces, font, styles, containers, ops)
 	eng.storeChunks = storeChunks
+	eng.startReuse(root, request)
 
 	//nolint:contextcheck // ctx is stored on the engine and read by SVG calls
 	return finalizeResult(eng, root, opts)

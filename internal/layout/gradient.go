@@ -727,10 +727,11 @@ func renderGradientPNGWithInterp(
 		return nil, 0, 0, false
 	}
 
-	const maxGradDim = 512
+	// The slack keeps the rounding of a sum from adding a row of pixels.
+	const maxGradDim, slack = 512, 1e-6
 
-	imgW := int(math.Ceil(width))
-	imgH := int(math.Ceil(height))
+	imgW := int(math.Ceil(width - slack))
+	imgH := int(math.Ceil(height - slack))
 
 	if imgW < 1 {
 		imgW = 1

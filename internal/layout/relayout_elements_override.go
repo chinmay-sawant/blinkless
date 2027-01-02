@@ -212,7 +212,7 @@ func relayoutOverrideGroup(ctx context.Context, prev *Result, group *overrideGro
 
 	commitOverridePatch(prev, target, newBox, newOps, styles, start, oldCount, oldMax, oldFrag)
 
-	keepOverrideBase(prev, target.box.node, relayoutParentStyle(target), opts, styles)
+	keepOverrideBase(prev, target.box.node, relayoutParentStyle(prev, target), opts, styles)
 
 	return nil
 }
@@ -229,7 +229,7 @@ func overrideGroupStyles(
 	opts Options,
 ) (map[*html.Node]*ResolvedStyle, map[*html.Node]*ResolvedStyle, []styleOverride, error) {
 	styleCtx := relayoutOverrideStyleContext(ctx, prev, opts)
-	parent := relayoutParentStyle(target)
+	parent := relayoutParentStyle(prev, target)
 
 	styles := takeOverrideBase(prev, target.box.node, parent, opts)
 	if styles == nil {

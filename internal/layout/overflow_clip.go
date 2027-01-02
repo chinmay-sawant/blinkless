@@ -355,7 +355,7 @@ func (e *engine) clipExclusiveRange(boxNode *box, from, to int, active, combined
 
 		if opOwnedBy(&e.ops[i], boxNode, opOwnerClip) {
 			if active != nil && !active.empty() {
-				clipPaintOp(&e.ops[i], *active)
+				e.clipBoxOp(boxNode, i, *active)
 			}
 
 			continue
@@ -366,7 +366,7 @@ func (e *engine) clipExclusiveRange(boxNode *box, from, to int, active, combined
 			target = active
 		}
 		if target != nil && !target.empty() {
-			clipPaintOp(&e.ops[i], *target)
+			e.clipBoxOp(boxNode, i, *target)
 		}
 	}
 }

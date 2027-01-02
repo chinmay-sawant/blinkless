@@ -159,6 +159,8 @@ type Options struct {
 	// default, while in-package tests prove cached and uncached measurements
 	// agree.
 	blockMemoBypass bool
+	// reuse is set by WithPrevious and taken by the engine (layout_reuse.go).
+	reuse *reuseRequest
 	// testCfg carries the test-only switches in test_config.go. Unexported so
 	// external callers keep the defaults; public tests pass a config through
 	// WithTestConfig instead.
@@ -258,6 +260,7 @@ type Result struct {
 	boxesShared    bool
 	anchorsKnown   bool
 	hasAnchors     bool
+	reuse          *reuseState // what WithPrevious can copy from this result
 
 	// Pages maps page index → indices into Ops of the ops painted on that
 	// page. Filled by Paint using its pagination semantics (an op goes to
@@ -328,7 +331,7 @@ func cloneResult(res *Result, shareStyles bool) *Result {
 	}
 
 	clone := *res
-	clone.refs = 0
+	clone.refs, clone.reuse = 0, nil
 	clone.Ops = cloneOpsWithOptions(res.Ops, shareStyles)
 	clone.ownsOps = clone.Ops != nil
 	if shareStyles && res.styles != nil {
@@ -805,8 +808,10 @@ type engine struct {
 	// same element's inline runs are not wrapped in a second group.
 	blendGroup      *BlendGroup
 	blendGroupOwner *ResolvedStyle
-	nextGroupID     int
-	stickySeq       int // monotonically increasing sticky box IDs (for Op.StickyID)
+	// repainters are the background repainters boxes of one style share.
+	repainters  map[*ResolvedStyle]sharedRepainter
+	nextGroupID int
+	stickySeq   int // monotonically increasing sticky box IDs (for Op.StickyID)
 	// transformCBDepth counts ancestors with transform≠none; fixed→absolute CB.
 	transformCBDepth int
 	// imgMaxW > 0 clamps replaced <img> boxes to this containing-block width
@@ -949,9 +954,14 @@ type engine struct {
 	nextStackCtx int32
 	zItemOK      bool
 	// posSeq stamps ops with the innermost positioned element; posSeqNext
-	// numbers them in document order, posSeqStep apart (0 means
+	// numbers them as they are built, posSeqStep apart (0 means
 	// posSeqStride, see blend_group_scope.go).
 	posSeq, posSeqNext, posSeqStep int
+	// posSeqStart is the counter this engine started numbering at, above the
+	// numbers of a patch's ancestors. posSeqOrder lists the ranks in paint
+	// order once a late-built box moved (paint_seq.go); nil means as built.
+	posSeqStart int
+	posSeqOrder []int
 	// absCBStack holds the padding boxes of the open containing-block
 	// ancestors (abs_cb_frame.go). absCBHeightUnknown marks the next
 	// out-of-flow build as one whose containing-block height is still auto.
@@ -975,7 +985,12 @@ type engine struct {
 	// pass (finalizeChrome) for the common non-sticky/non-fixed/non-transform
 	// path. Sticky/fixed/transform boxes still splice immediately.
 	deferredChrome []chromeEntry
-	nextOpID       uint64
+	// chromeFloor is the length deferredChrome had when the current build began.
+	chromeFloor int
+	nextOpID    uint64
+	reuse       *reuseState // layout_reuse.go; nil unless the host asked
+	// reuseResized is the state of a layout that only remembers its size.
+	reuseResized *reuseState
 	// faceByStyle caches faceFor results for this Layout run (family hash +
 	// weight/italic). Avoids repeating registry lookups on every measure call.
 	faceByStyle map[faceStyleKey]*pdf.Font
@@ -994,16 +1009,19 @@ type engine struct {
 	// measureStyleIDs maps one resolved style at one scaled size to its
 	// process-wide interned measurement-style ID, so the global intern lock
 	// and descriptor hashing run once per style instead of once per text.
-	measureStyleIDs  map[measureStyleRef]uint64
-	lastMeasureSty   *ResolvedStyle
-	lastMeasureSize  uint64
-	lastMeasureID    uint64
-	hasLastMeasureID bool
-	lastTextFaceSty  *ResolvedStyle
-	lastTextFace     *pdf.Font
-	lastTextFaceSize float64
-	lastTextFaceID   uint64
-	hasLastTextFace  bool
+	measureStyleIDs map[measureStyleRef]uint64
+	// resettableMeasures lists the entries of measureStyleIDs whose style
+	// resetStyles can take back.
+	resettableMeasures []measureStyleRef
+	lastMeasureSty     *ResolvedStyle
+	lastMeasureSize    uint64
+	lastMeasureID      uint64
+	hasLastMeasureID   bool
+	lastTextFaceSty    *ResolvedStyle
+	lastTextFace       *pdf.Font
+	lastTextFaceSize   float64
+	lastTextFaceID     uint64
+	hasLastTextFace    bool
 	// textWidthByStyle partitions per-layout string widths by interned style ID
 	// so lookups use Go's fast string map path instead of hashing a 40-byte key.
 	textWidthByStyle map[uint64]map[string]float64
@@ -1160,6 +1178,8 @@ func (e *engine) releaseMeasureCaches() {
 
 		e.measureStyleIDs = nil
 	}
+
+	e.resettableMeasures = nil
 
 	e.lastMeasureSty = nil
 	e.lastMeasureSize = 0
@@ -1821,13 +1841,16 @@ type box struct {
 	stickyRightSet   bool
 	stickyBottomSet  bool
 	stickyLeftSet    bool
-	// posSeqBase and posSeq are the positioned numbering this box got in the
-	// full layout: the counter before it and its own number (0 when it is not
-	// positioned). A standalone relayout reuses them so the ops it splices in
-	// sort against the untouched ops with the same numbers. posSeqSet is
-	// false for a box no full layout has numbered.
+	// posSeq is the positioned number of this box, 0 when it is not
+	// positioned. A standalone relayout reuses the numbers of the subtree it
+	// replaces, so the ops it splices in sort against the untouched ones.
+	// posSeqBase is the counter before the box was built, which only the
+	// build itself reads. posSeqSet is false for a box pushZ has not numbered.
 	posSeqBase, posSeq int32
 	posSeqSet          bool
+	squeeze            tableSqueeze
+	clipCut            bool  // an overflow clip cut one of its ops (layout_reuse_clip.go)
+	reuseIdx           int32 // one more than the box's record (layout_reuse.go)
 	// opStart/opEnd bound the inclusive range of e.ops indices that this
 	// box's subtree emitted. opEnd < opStart means the box emitted nothing
 	// (e.g. boxes built during a noEmit measure pass).
@@ -1943,12 +1966,18 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	}
 
 	e.buildDepth++
-	defer func() { e.buildDepth-- }()
+	defer func(floor int) { e.buildDepth, e.chromeFloor = e.buildDepth-1, floor }(e.chromeFloor)
+	e.chromeFloor = len(e.deferredChrome)
 
 	sty := e.stylePtr(node)
 
 	if sty.Display == cssDisplayNone {
 		return nil
+	}
+
+	reuse, kept := e.openReuse(node, availW, posX, posY)
+	if kept != nil {
+		return kept
 	}
 
 	// Measure builds must not record floats in the live BFC (see
@@ -1986,6 +2015,8 @@ func (e *engine) build(node *html.Node, availW, posX, posY float64) *box {
 	if measure {
 		e.endMeasureFloats()
 	}
+
+	e.closeReuse(reuse, boxNode)
 
 	return boxNode
 }

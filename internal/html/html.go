@@ -1049,14 +1049,23 @@ func scanTagAttributes(src string, i int) (attrs []string, selfClosing bool, nex
 func scanTagAttributesInto(
 	src string, i int, attrs []string,
 ) ([]string, bool, int, bool) {
-	attrs = attrs[:0]
+	attrs, i, attrBytes, done := scanPlainAttributes(src, i, attrs[:0])
+	if done {
+		return attrs, false, i, true
+	}
+
+	return scanAnyAttributes(src, i, attrs, attrBytes)
+}
+
+// scanAnyAttributes is the whole attribute state machine. attrs holds the pairs
+// read before i, and attrBytes their running byte total; see appendCappedAttr.
+func scanAnyAttributes(src string, i int, attrs []string, attrBytes int) ([]string, bool, int, bool) {
 	selfClosing := false
 	nameBuf := getTagAttrBuilder()
 	defer putTagAttrBuilder(nameBuf)
 	valueBuf := getTagAttrBuilder()
 	defer putTagAttrBuilder(valueBuf)
 
-	var attrBytes int // running byte total of the stored pairs; see appendCappedAttr
 	var nameStr, valStr string
 
 	getAttrName := func() string {

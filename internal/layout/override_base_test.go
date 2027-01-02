@@ -129,7 +129,7 @@ func TestOverrideBaseMissesWhenInputsMove(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	parent := relayoutParentStyle(target)
+	parent := relayoutParentStyle(prev, target)
 	rootNode := target.box.node
 
 	keep := *prev.overrideBase

@@ -145,7 +145,9 @@ func (e *engine) appendBoxChildren(out []*html.Node, node, container *html.Node)
 func (e *engine) boxlessTextStyle(node, container *html.Node) *ResolvedStyle {
 	box, from := e.stylePtr(container), e.stylePtr(node)
 
-	style := e.allocStyle(box)
+	// contentsKids keeps the text, so its style has to outlive the measuring
+	// scope this may run in.
+	style := e.allocFlexOverrideStyle(box)
 	style.groups = nil // edits below must not reach the box's own groups
 	inheritProps(style, from, nil)
 	style.CustomProps = from.CustomProps

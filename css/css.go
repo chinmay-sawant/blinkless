@@ -102,6 +102,7 @@ type Options struct {
 	Extra            []*Sheet
 	// Focus, Hover, and Active carry the ids of the focused, hovered, and
 	// pressed elements for the stateful pseudo-classes. Empty means none.
+	// :hover also matches every ancestor of the hovered element.
 	Focus  string
 	Hover  string
 	Active string
@@ -201,7 +202,7 @@ func Apply(ctx context.Context, doc *html.Document, opts Options) (*Document, er
 		heightPx:         opts.HeightPx,
 		viewportWidthPt:  opts.ViewportWidthPt,
 		viewportHeightPt: opts.ViewportHeightPt,
-		state:            icss.MatchState{Focus: opts.Focus, Hover: opts.Hover, Active: opts.Active},
+		state:            icss.NewMatchState(root, opts.Focus, opts.Hover, opts.Active),
 		extra:            opts.Extra,
 		cache:            cache,
 		version:          root.SheetVersion(),

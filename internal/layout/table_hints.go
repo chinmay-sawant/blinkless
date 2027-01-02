@@ -81,6 +81,11 @@ func htmlDimension(value string) (string, bool) {
 		end++
 	}
 
+	// Most cells have no such attribute, and the parse error would be allocated.
+	if end == 0 {
+		return "", false
+	}
+
 	number, err := strconv.ParseFloat(value[:end], 64)
 	if err != nil || number <= 0 {
 		return "", false

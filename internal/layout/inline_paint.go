@@ -734,7 +734,7 @@ func (e *engine) decorationRuns(
 
 	spanEnd := runStart + runSpan
 	cur := runStart
-	segStart := -1.0
+	segStart := noDecoSeg
 
 	idx := 0
 
@@ -752,7 +752,7 @@ func (e *engine) decorationRuns(
 			return true
 		}
 
-		if segStart < 0 {
+		if segStart == noDecoSeg {
 			segStart = cur
 		}
 
@@ -767,10 +767,14 @@ func (e *engine) decorationRuns(
 	return segs
 }
 
+// noDecoSeg stands for no pending segment. Any real position can occur, left of
+// the page too: a flex item can be built there and moved afterwards.
+const noDecoSeg = -math.MaxFloat64
+
 // flush adds the pending segment from segStart to cur, clamped to spanEnd,
 // and clears the pending start.
 func (s *decoSegSet) flush(segStart *float64, cur, spanEnd float64) {
-	if *segStart < 0 {
+	if *segStart == noDecoSeg {
 		return
 	}
 
@@ -783,7 +787,7 @@ func (s *decoSegSet) flush(segStart *float64, cur, spanEnd float64) {
 		s.add(*segStart, end)
 	}
 
-	*segStart = -1
+	*segStart = noDecoSeg
 }
 
 // decorationAdvance clamps one rune advance to the remaining span, falling

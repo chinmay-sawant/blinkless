@@ -18,6 +18,8 @@ func TestHoverChangedScopes(t *testing.T) {
 		{"between buttons", ".button:hover{color:red}", "a", "b", []string{"a", "b"}},
 		{"descendant without ID", ".button:hover .label{color:red}", "panel", "a", []string{"a"}},
 		{"inherited parent", ".panel:hover{color:red}.button:hover{color:blue}", "panel", "b", []string{"panel", "b"}},
+		{"panel to button inside it", ".panel:hover{color:red}.button:hover{color:blue}", "panel", "a", []string{"a"}},
+		{"button into its panel", ".panel:hover{color:red}", "", "a", []string{"panel"}},
 		{"generated content", ".button:hover::before{content:'x'}", "panel", "a", []string{"a"}},
 		{"no changed selector", ".button:hover{color:red}", "panel", "", nil},
 		{"identical hover state", ".button:hover{color:red}", "a", "a", nil},

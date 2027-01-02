@@ -220,7 +220,7 @@ func resolveSingleElementStyle(
 	store := rentSubtreeStyleStore(tag)
 	styleCtx.memo = store.memo
 
-	parent := relayoutParentStyle(target)
+	parent := relayoutParentStyle(prev, target)
 	fresh := resolveElementStyleMemo(node, styleCtx, parent, store)
 	store.memo = styleCtx.memo
 

@@ -81,7 +81,11 @@ document out and returns the display list (`layout/displaylist.go`).
 `IncludePagination`, `SkipBoxes`, `PaginationVisitor`, `HostFilters`,
 `InsideBorders`, and `KeepProjection` (`layout/layout.go:178-255`).
 `layout.Options.RetainState` keeps the placement an element patch needs; it is
-off by default. `layout.UprightGlyphs`, `layout.UprightCells`, and
+off by default. `layout.Options.Previous` takes the display of the last layout
+of the same page and copies every subtree that did not change, moved or
+recolored where needed; `(*Display).ReuseCounts` reports how much was copied
+(`layout/display_reuse.go`, `internal/layout/layout_reuse.go`).
+`layout.UprightGlyphs`, `layout.UprightCells`, and
 `(*Display).ExpandUprightText` place or expand upright vertical text runs
 (`layout/upright.go:16-37`).
 

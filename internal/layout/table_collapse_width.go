@@ -16,15 +16,16 @@ func (e *engine) collapsedColumnEdges(table *box, placed []tcell, nRows, nCols i
 		return colEdges{}
 	}
 
-	all := &box{children: make([]*box, 0, len(placed))}
-	for _, p := range placed {
-		all.children = append(all.children, &box{
-			kind: boxKindCell, style: e.stylePtr(p.node),
-			row: p.row, rowSpan: max(p.rSpan, 1), col: p.col, span: p.cSpan,
-		})
+	all := make([]borderCell, len(placed))
+	for idx, p := range placed {
+		all[idx] = borderCell{
+			borders: e.stylePtr(p.node).borders(),
+			row:     p.row, rowSpan: max(p.rSpan, 1), col: p.col, span: p.cSpan,
+		}
 	}
 
-	edges := colEdges{grid: buildCollapsedGrid(all, nRows, nCols)}
+	// Row sizing and painting read the same grid.
+	edges := colEdges{grid: buildCollapsedGrid(all, nRows, nCols, axisHorizontal|axisVertical)}
 	if edges.grid.nRows == 0 {
 		return edges
 	}
@@ -46,7 +47,7 @@ func (c colEdges) width(col, from, to int) float64 {
 	widest := 0.0
 
 	for row := max(from, 0); row < min(to, c.grid.nRows); row++ {
-		if edge := c.grid.vEdges[row*(c.grid.nCols+1)+col]; edge.has && borderVisible(edge.side) {
+		if edge := c.grid.vEdges[row*(c.grid.nCols+1)+col]; edge.side != nil && borderVisible(*edge.side) {
 			widest = max(widest, edge.side.Width)
 		}
 	}

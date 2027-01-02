@@ -311,19 +311,22 @@ func newMatchBudget(chain uint8) *hasBudget {
 
 // MatchState carries the runtime state stateful pseudo-classes need: the ids
 // of the focused, hovered, and pressed elements. An empty id never matches.
+// The hovered id also covers the ancestors of its element.
 // budget is set by Matches so every :has() walk in that match shares one cap.
+// tree is set by NewMatchState and holds the hovered elements.
 type MatchState struct {
 	Focus  string
 	Hover  string
 	Active string
 	budget *hasBudget
+	tree   *hoverTree
 }
 
 // Match reports whether the selector matches the element node with no state.
 // Matching runs right to left: the last part must match n, earlier parts must
 // match ancestors/siblings per their combinators.
 func Match(s Selector, n *html.Node) bool {
-	return MatchState{Focus: "", Hover: "", Active: "", budget: nil}.Matches(s, n)
+	return MatchState{Focus: "", Hover: "", Active: "", budget: nil, tree: nil}.Matches(s, n)
 }
 
 // selectorContainsHas reports whether sel needs a :has() visit budget: it
@@ -405,7 +408,7 @@ func chargeHasVisit(state MatchState) bool {
 // MatchPseudo reports whether s selects the ::before or ::after pseudo-element
 // of n (pe is "before" or "after") with no state.
 func MatchPseudo(sel Selector, count *html.Node, pseudo string) bool {
-	return MatchState{Focus: "", Hover: "", Active: "", budget: nil}.MatchesPseudo(sel, count, pseudo)
+	return MatchState{Focus: "", Hover: "", Active: "", budget: nil, tree: nil}.MatchesPseudo(sel, count, pseudo)
 }
 
 // MatchesPseudo is MatchPseudo with pseudo-class state.
@@ -637,9 +640,10 @@ func matchLeftAdjacent(st MatchState, part SelectorPart, cur *html.Node) *html.N
 //
 // A selector is element-local when it holds a single compound (no combinator
 // to cross) whose pseudo-classes are element-bound: :link and :visited read
-// the tag and href, :checked reads the tag and attributes, and :hover,
-// :active, :focus, and :focus-visible compare the element id against the pass
-// state. Every other pseudo-class (tree-structural, :root, :has(), :not(),
+// the tag and href, :checked reads the tag and attributes, and :active,
+// :focus, and :focus-visible compare the element id against the pass state.
+// :hover counts too: whoever caches an outcome has to keep the hovered elements
+// (MatchState.Hovered) apart from the others. Every other pseudo-class (tree-structural, :root, :has(), :not(),
 // :is(), :where(), and unknown names) makes the selector contextual. The
 // final compound's pseudo-element is ignored: the selector index buckets
 // pseudo rules separately, so it is constant within one lookup.
@@ -1030,7 +1034,7 @@ func matchStatePseudo(state MatchState, name string, node *html.Node) bool {
 	case pseudoClassFocus, pseudoClassFocusVisible:
 		return matchStateID(state.Focus, node)
 	case pseudoClassHover:
-		return matchStateID(state.Hover, node)
+		return state.Hovered(node)
 	case pseudoClassActive:
 		return matchStateID(state.Active, node)
 	default:

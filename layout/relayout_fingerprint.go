@@ -463,11 +463,14 @@ func relayoutStoreFingerprint(prev *Display, doc *css.Document, elementID string
 
 // relayoutInvalidateResult drops every cached no-op fingerprint for prev's
 // retained result so an in-place patch outside RelayoutElement cannot leave
-// stale fingerprints behind.
+// stale fingerprints behind. The patched boxes and operations are no longer
+// what the result's reuse records describe, so those go too.
 func relayoutInvalidateResult(prev *Display) {
 	if prev == nil || prev.result == nil {
 		return
 	}
+
+	prev.result.DropReuse()
 
 	target := weak.Make(prev.result)
 

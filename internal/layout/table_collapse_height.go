@@ -15,22 +15,35 @@ type rowEdges struct {
 	outerTop, outerBottom float64
 }
 
-func (e *engine) collapsedRowEdges(tableBox *box, cellData [][]*box, nRows, nCols int) rowEdges {
+func (e *engine) collapsedRowEdges(tableBox *box, cellData [][]*box, grid collapsedGrid, nRows, nCols int) rowEdges {
 	if tableBox.style.fragmentation().BorderCollapse != borderCollapseValue {
 		return rowEdges{}
 	}
 
-	all := &box{}
-
 	for _, cells := range cellData {
 		for _, cell := range cells {
 			cell.rowSpan = max(cell.rowSpan, 1)
-			all.children = append(all.children, cell)
 			cell.kind = boxKindCell
 		}
 	}
 
-	edges := rowEdges{grid: buildCollapsedGrid(all, nRows, nCols)}
+	if grid.nRows == 0 {
+		count := 0
+		for _, cells := range cellData {
+			count += len(cells)
+		}
+
+		all := make([]borderCell, 0, count)
+		for _, cells := range cellData {
+			for _, cell := range cells {
+				all = append(all, borderCellOf(cell))
+			}
+		}
+
+		grid = buildCollapsedGrid(all, nRows, nCols, axisHorizontal)
+	}
+
+	edges := rowEdges{grid: grid}
 	if edges.grid.nRows == 0 {
 		return edges
 	}
@@ -52,7 +65,7 @@ func (r rowEdges) width(row, from, to int) float64 {
 	widest := 0.0
 
 	for col := max(from, 0); col < min(to, r.grid.nCols); col++ {
-		if edge := r.grid.hEdges[row*r.grid.nCols+col]; edge.has && borderVisible(edge.side) {
+		if edge := r.grid.hEdges[row*r.grid.nCols+col]; edge.side != nil && borderVisible(*edge.side) {
 			widest = max(widest, edge.side.Width)
 		}
 	}
